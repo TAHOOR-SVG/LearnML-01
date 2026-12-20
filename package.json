@@ -12,7 +12,15 @@
     "test": "node --import tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
     "@fontsource-variable/manrope": "5.2.8",
+    "@lezer/highlight": "^1.2.5",
     "@tailwindcss/vite": "4.1.18",
     "@types/papaparse": "^5.5.3",
     "@types/qrcode": "^1.5.6",
