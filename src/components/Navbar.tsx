@@ -9,6 +9,8 @@ import {
   Info,
   Menu,
   Sparkles,
+  User,
+  Settings,
   X,
 } from 'lucide-react';
 import { LearnMLLogo } from '../assets/LearnMLLogo';
@@ -214,6 +216,25 @@ export function Navbar() {
                   </button>
                   <div className="my-1 border-t border-[#DCE4DF]" />
                   <Link
+                    to="/profile"
+                    role="menuitem"
+                    onClick={() => setMoreOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
+                  >
+                    <User className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    <span>Student Profile</span>
+                  </Link>
+                  <Link
+                    to="/settings"
+                    role="menuitem"
+                    onClick={() => setMoreOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
+                  >
+                    <Settings className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    <span>Account Settings</span>
+                  </Link>
+                  <div className="my-1 border-t border-[#DCE4DF]" />
+                  <Link
                     to="/about"
                     role="menuitem"
                     onClick={() => setMoreOpen(false)}
@@ -268,6 +289,8 @@ export function Navbar() {
 
             <div className="grid grid-cols-1 gap-1 border-t border-[#DCE4DF] pt-2">
               {[
+                ['/profile', 'Student Profile'],
+                ['/settings', 'Account Settings'],
                 ['/learn/glossary', 'ML Glossary'],
                 ['/train', 'Train Your First Model'],
                 ['/onboarding', 'Personalise Roadmap'],

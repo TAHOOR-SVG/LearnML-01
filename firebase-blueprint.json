@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student user profile information and settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 1024 },
+        "institution": { "type": "string", "maxLength": 256 },
+        "course": { "type": "string", "maxLength": 256 },
+        "yearOfStudy": { "type": "string", "maxLength": 64 },
+        "learningObjective": { "type": "string", "maxLength": 256 },
+        "experienceLevel": { "type": "string", "maxLength": 64 },
+        "preferredLanguage": { "type": "string", "maxLength": 64 },
+        "dailyLearningGoal": { "type": "number" },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Completion state for a specific learning lesson",
+      "type": "object",
+      "properties": {
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "completed": { "type": "boolean" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "score": { "type": "number" }
+      },
+      "required": ["lessonId", "completed"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Quiz assessment result submission",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "maxLength": 128 },
+        "quizId": { "type": "string", "maxLength": 128 },
+        "score": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "score", "totalQuestions"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Pinned lesson, formula, or glossary entry",
+      "type": "object",
+      "properties": {
+        "bookmarkId": { "type": "string", "maxLength": 128 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookmarkId", "targetId", "title"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Learner personal study note entry",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string", "maxLength": 128 },
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "content": { "type": "string", "maxLength": 10000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "content"]
+    },
+    "ProjectMeta": {
+      "title": "ProjectMeta",
+      "description": "Saved project or experiment metadata",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "type": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 1024 },
+        "lastModified": { "type": "string", "format": "date-time" }
+      },
+      "required": ["projectId", "title", "type"]
+    },
+    "Achievement": {
+      "title": "Achievement",
+      "description": "Earned badge and milestone progress record",
+      "type": "object",
+      "properties": {
+        "badgeId": { "type": "string", "maxLength": 128 },
+        "unlocked": { "type": "boolean" },
+        "unlockedAt": { "type": "string", "format": "date-time" },
+        "progress": { "type": "number" },
+        "maxProgress": { "type": "number" }
+      },
+      "required": ["badgeId", "unlocked"]
+    },
+    "DailyActivity": {
+      "title": "DailyActivity",
+      "description": "Day record for learning calendar and streaks",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "maxLength": 32 },
+        "activeMinutes": { "type": "number" },
+        "completedActivities": { "type": "number" },
+        "xpEarned": { "type": "number" }
+      },
+      "required": ["dateKey"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Root student profile document"
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Subcollection storing lesson completion status"
+    },
+    "/users/{userId}/quizAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Subcollection tracking quiz assessment performance"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Subcollection storing saved bookmarks"
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Subcollection storing student study notes"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectMeta" },
+      "description": "Subcollection storing saved project metadata"
+    },
+    "/users/{userId}/achievements/{badgeId}": {
+      "schema": { "$ref": "#/entities/Achievement" },
+      "description": "Subcollection tracking unlocked badges"
+    },
+    "/users/{userId}/dailyActivity/{dateId}": {
+      "schema": { "$ref": "#/entities/DailyActivity" },
+      "description": "Subcollection tracking activity calendar days"
+    }
+  }
+}
