@@ -42,8 +42,10 @@ import {
   Slider,
   ToastBanner,
 } from '../components/ui/DesignSystem';
+import { useExperienceMode } from '../hooks/useExperienceMode';
 
 export function TrainModelPage() {
+  const { isGuided } = useExperienceMode();
   const [samples, setSamples] = useState<FruitSample[]>(() => {
     const saved = safeReadJson<FruitSample[] | null>(
       STORAGE_KEYS.trainDataset,
@@ -257,8 +259,14 @@ export function TrainModelPage() {
         </div>
       </div>
 
+      {/* Progressive disclosure for dataset editing & split/seed controls */}
+      <details open={!isGuided} className="rounded-[14px] border border-[#DCE4DF] bg-[#F9FAF7] p-3.5">
+        <summary className="cursor-pointer text-xs sm:text-sm font-bold text-[#086B57] min-h-[38px] flex items-center">
+          Edit training rows ({samples.length} examples) &amp; split settings
+        </summary>
+        <div className="pt-3 space-y-4">
       {/* Split & Seed options */}
-      <div className="rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="rounded-[12px] border border-[#DCE4DF] bg-white p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <label className="inline-flex items-center gap-2 font-semibold text-[#14213D] cursor-pointer">
           <input
             type="checkbox"
@@ -410,6 +418,8 @@ export function TrainModelPage() {
           </tbody>
         </table>
       </div>
+        </div>
+      </details>
     </div>
   );
 

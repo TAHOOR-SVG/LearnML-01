@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
+  BookOpen,
   ChevronDown,
+  Compass,
+  Cpu,
   FileText,
-  History,
   Info,
   Menu,
   Sparkles,
@@ -11,30 +13,58 @@ import {
 } from 'lucide-react';
 import { LearnMLLogo } from '../assets/LearnMLLogo';
 import { useUnifiedProgress } from '../hooks/useUnifiedProgress';
+import { useExperienceMode } from '../hooks/useExperienceMode';
 import { ProgressIndicator } from './ui/DesignSystem';
+import { ExperienceModeToggle } from './ui/GuidedWalkthrough';
 import { LearningReportModal } from './LearningReportModal';
 
 export function Navbar() {
   const { completedCount, totalSteps } = useUnifiedProgress();
+  const { isGuided, toggleMode } = useExperienceMode();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
-  const primaryLinks = [
-    ['/', 'Home'],
-    ['/learn', 'Learn'],
-    ['/experiments', 'Activities'],
-    ['/playground', 'Playground'],
-    ['/train', 'Train'],
-    ['/quiz', 'Practice'],
-  ] as const;
+  const p = location.pathname;
+
+  const isExploreActive =
+    p.startsWith('/explore') ||
+    p.startsWith('/experiments') ||
+    p.startsWith('/visualise') ||
+    p.startsWith('/playground') ||
+    p.startsWith('/train');
+
+  const isBuildActive = p.startsWith('/studio') || p.startsWith('/build');
+
+  const isProgressActive =
+    p.startsWith('/progress') ||
+    p.startsWith('/history') ||
+    p.startsWith('/quiz') ||
+    p.startsWith('/recap') ||
+    p.startsWith('/learn/bookmarks') ||
+    p.startsWith('/learn/notes') ||
+    p.startsWith('/learn/revision');
+
+  const isLearnActive =
+    p.startsWith('/learn') &&
+    !p.startsWith('/learn/bookmarks') &&
+    !p.startsWith('/learn/notes') &&
+    !p.startsWith('/learn/revision');
 
   const isMoreRoute =
-    location.pathname.startsWith('/history') ||
-    location.pathname.startsWith('/about') ||
-    location.pathname.startsWith('/recap');
+    p.startsWith('/about') ||
+    p.startsWith('/onboarding') ||
+    p.startsWith('/learn/glossary');
+
+  const primaryItems = [
+    { path: '/', label: 'Home', active: p === '/' },
+    { path: '/learn', label: 'Learn', active: isLearnActive },
+    { path: '/explore', label: 'Explore', active: isExploreActive },
+    { path: '/studio', label: 'Build', active: isBuildActive },
+    { path: '/progress', label: 'My Progress', active: isProgressActive },
+  ];
 
   useEffect(() => {
     setMobileOpen(false);
@@ -70,8 +100,8 @@ export function Navbar() {
           }
         }}
       >
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[72px] flex items-center justify-between gap-4">
-          {/* Left: Open-book logo + LearnML wordmark */}
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[68px] sm:h-[72px] flex items-center justify-between gap-4">
+          {/* Left: Logo + Wordmark */}
           <Link
             to="/"
             className="inline-flex items-center gap-2.5 font-extrabold text-[19px] tracking-tight text-[#14213D] whitespace-nowrap shrink-0"
@@ -80,35 +110,33 @@ export function Navbar() {
             <span>LearnML</span>
           </Link>
 
-          {/* Center: Single-line primary navigation */}
+          {/* Center: 5 clear, unified destinations */}
           <nav
             className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-semibold text-[#334155]"
             aria-label="Main menu"
           >
-            {primaryLinks.map(([path, label]) => (
+            {primaryItems.map((item) => (
               <NavLink
-                key={path}
-                to={path}
-                end={path === '/'}
-                className={({ isActive }) =>
-                  `py-1.5 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
-                    isActive
-                      ? 'text-[#086B57] border-[#086B57] font-bold'
-                      : 'border-transparent hover:text-[#14213D]'
-                  }`
-                }
+                key={item.path}
+                to={item.path}
+                end={item.path === '/'}
+                className={`py-1.5 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                  item.active
+                    ? 'text-[#086B57] border-[#086B57] font-bold'
+                    : 'border-transparent hover:text-[#14213D]'
+                }`}
               >
-                {label}
+                {item.label}
               </NavLink>
             ))}
           </nav>
 
           {/* Right: Progress Indicator + Compact More menu */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <ProgressIndicator
               completed={completedCount}
               total={totalSteps}
-              to="/recap"
+              to="/progress"
             />
 
             <div ref={moreRef} className="relative hidden md:block">
@@ -135,17 +163,42 @@ export function Navbar() {
               {moreOpen ? (
                 <div
                   role="menu"
-                  aria-label="Additional tools and information"
-                  className="absolute right-0 mt-2 w-56 rounded-[14px] border border-[#DCE4DF] bg-white p-1.5 shadow-[0_10px_28px_rgba(20,33,61,0.08)] z-50 space-y-0.5"
+                  aria-label="Mode, tools, and information"
+                  className="absolute right-0 mt-2 w-64 rounded-[14px] border border-[#DCE4DF] bg-white p-2 shadow-[0_10px_28px_rgba(20,33,61,0.08)] z-50 space-y-1"
                 >
+                  <div className="px-2 pt-1 pb-2 border-b border-[#DCE4DF]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[#52615D] font-semibold mb-1.5">
+                      Experience Mode
+                    </p>
+                    <ExperienceModeToggle compact className="w-full justify-between" />
+                  </div>
+
                   <Link
-                    to="/history"
+                    to="/train"
                     role="menuitem"
                     onClick={() => setMoreOpen(false)}
                     className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
                   >
-                    <History className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
-                    <span>Experiment History</span>
+                    <Cpu className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    <span>Train Your First Model</span>
+                  </Link>
+                  <Link
+                    to="/learn/glossary"
+                    role="menuitem"
+                    onClick={() => setMoreOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
+                  >
+                    <BookOpen className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    <span>ML Glossary</span>
+                  </Link>
+                  <Link
+                    to="/onboarding"
+                    role="menuitem"
+                    onClick={() => setMoreOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
+                  >
+                    <Compass className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    <span>Personalise Roadmap</span>
                   </Link>
                   <button
                     type="button"
@@ -159,15 +212,6 @@ export function Navbar() {
                     <FileText className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
                     <span>Learning Report (PDF)</span>
                   </button>
-                  <Link
-                    to="/recap"
-                    role="menuitem"
-                    onClick={() => setMoreOpen(false)}
-                    className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] hover:text-[#086B57]"
-                  >
-                    <Sparkles className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
-                    <span>Progress Recap</span>
-                  </Link>
                   <div className="my-1 border-t border-[#DCE4DF]" />
                   <Link
                     to="/about"
@@ -185,7 +229,7 @@ export function Navbar() {
             <button
               type="button"
               className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] text-[#14213D] cursor-pointer"
-              aria-label="Toggle navigation menu"
+              aria-label="Open menu and settings"
               aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
             >
@@ -198,42 +242,64 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Secondary Drawer */}
         {mobileOpen ? (
-          <div className="md:hidden border-t border-[#DCE4DF] bg-white px-4 py-3 space-y-1">
-            {[
-              ...primaryLinks,
-              ['/history', 'Experiment History'] as const,
-              ['/recap', 'Progress Recap'] as const,
-              ['/about', 'About & Datasets'] as const,
-            ].map(([path, label]) => (
-              <NavLink
-                key={path}
-                to={path}
-                end={path === '/'}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center px-3 py-2.5 rounded-[10px] text-sm font-semibold min-h-[44px] ${
-                    isActive
-                      ? 'bg-[#E8F6F0] text-[#086B57]'
-                      : 'text-[#14213D] hover:bg-[#F9FAF7]'
-                  }`
-                }
+          <div className="md:hidden border-t border-[#DCE4DF] bg-white px-4 py-3.5 space-y-3 shadow-[0_8px_24px_rgba(20,33,61,0.08)]">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-mono uppercase tracking-wider text-[#52615D] font-semibold">
+                Experience Mode
+              </p>
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-bold text-[#14213D] min-h-[44px] cursor-pointer"
               >
-                {label}
-              </NavLink>
-            ))}
-            <button
-              type="button"
-              onClick={() => {
-                setMobileOpen(false);
-                setReportOpen(true);
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#086B57] bg-[#E8F6F0]/60 min-h-[44px] text-left cursor-pointer"
-            >
-              <FileText className="w-4 h-4" aria-hidden="true" />
-              <span>Learning Report (PDF)</span>
-            </button>
+                <span className="inline-flex items-center gap-2">
+                  {isGuided ? (
+                    <Compass className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                  )}
+                  <span>{isGuided ? 'Guided Mode (Recommended)' : 'Free Exploration'}</span>
+                </span>
+                <span className="text-[#086B57] font-semibold">Switch</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1 border-t border-[#DCE4DF] pt-2">
+              {[
+                ['/learn/glossary', 'ML Glossary'],
+                ['/train', 'Train Your First Model'],
+                ['/onboarding', 'Personalise Roadmap'],
+                ['/about', 'About & Datasets'],
+              ].map(([path, label]) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  onClick={() => setMobileOpen(false)}
+                  className={({ isActive }) =>
+                    `flex items-center px-3 py-2.5 rounded-[10px] text-sm font-semibold min-h-[44px] ${
+                      isActive
+                        ? 'bg-[#E8F6F0] text-[#086B57]'
+                        : 'text-[#14213D] hover:bg-[#F9FAF7]'
+                    }`
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  setReportOpen(true);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-[10px] text-sm font-semibold text-[#086B57] bg-[#E8F6F0]/60 min-h-[44px] text-left cursor-pointer"
+              >
+                <FileText className="w-4 h-4" aria-hidden="true" />
+                <span>Learning Report (PDF)</span>
+              </button>
+            </div>
           </div>
         ) : null}
       </header>

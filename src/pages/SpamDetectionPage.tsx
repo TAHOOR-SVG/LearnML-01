@@ -23,6 +23,7 @@ import {
   ToastBanner,
   Toggle,
 } from '../components/ui/DesignSystem';
+import { OutcomeCard } from '../components/ui/GuidedWalkthrough';
 
 const CONGRATS_PRIZE = 'Congratulations! You have won a free prize.';
 const CONGRATS_ASSIGNMENT = 'Congratulations! You have completed your assignment.';
@@ -330,6 +331,12 @@ function SpamLab({ model }: { model: Spam }) {
         </PrimaryButton>
         <ToastBanner message={savedMsg} />
       </div>
+
+      <OutcomeCard
+        whatHappened={`Classified as "${isSpam ? 'Likely Spam' : 'Probably Not Spam'}" (${(analysis.score * 100).toFixed(1)}% spam score).`}
+        whyItHappened={`Naive Bayes checked ${analysis.recognisedTokens} recognised words against probabilities learned from real SMS examples.`}
+        tryNext="Delete or add words like 'free', 'win', or 'meeting' to watch individual word clues move the score."
+      />
 
       <p className="text-xs text-[#52615D] leading-relaxed">
         <strong className="text-[#14213D]">Educational disclaimer:</strong> A low

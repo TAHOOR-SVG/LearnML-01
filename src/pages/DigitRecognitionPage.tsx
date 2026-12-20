@@ -15,6 +15,7 @@ import {
   StatusBadge,
   ToastBanner,
 } from '../components/ui/DesignSystem';
+import { OutcomeCard } from '../components/ui/GuidedWalkthrough';
 
 interface SavedDigitSlot {
   originalDataUrl: string;
@@ -229,6 +230,12 @@ function DigitLab({ model }: { model: Digits }) {
           </p>
         )}
       </div>
+
+      <OutcomeCard
+        whatHappened={`The network predicted ${top.digit} with ${(top.score * 100).toFixed(1)}% confidence.`}
+        whyItHappened={`It centered your stroke inside a 28×28 grid (${snap?.preview.activePixels ?? 0} active cells) and compared pixel patterns against 60,000 handwritten examples.`}
+        tryNext="Try tilting a 1, crossing a 7, or opening the top of a 9 to watch the confidence shift."
+      />
     </div>
   );
 

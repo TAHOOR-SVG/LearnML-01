@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +19,7 @@ import {
   ResultPanel,
   SecondaryButton,
 } from './ui/DesignSystem';
+import { ExperienceModeToggle } from './ui/GuidedWalkthrough';
 
 export interface WalkthroughItem {
   target: string;
@@ -67,6 +68,13 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
   resultTone = 'mint',
 }) => {
   usePageTitle(title, subtitle);
+  const [searchParams] = useSearchParams();
+  const returnToLesson = searchParams.get('from');
+  const safeReturnLesson =
+    returnToLesson && returnToLesson.startsWith('/learn')
+      ? returnToLesson
+      : null;
+
   const [showWalkthrough, setShowWalkthrough] = useState<boolean>(
     () => !hasSeenWalkthrough(walkthroughKey),
   );
@@ -96,14 +104,26 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
 
   return (
     <div className="space-y-6 anim-fade-lift">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/experiments"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52615D] hover:text-[#086B57] transition-colors"
+          to="/explore"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52615D] hover:text-[#086B57] min-h-[38px] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Back to Activities</span>
+          <span>Back to Explore</span>
         </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <ExperienceModeToggle compact />
+          {safeReturnLesson ? (
+            <Link
+              to={safeReturnLesson}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#BCD2C7] bg-[#E8F6F0] text-xs font-bold text-[#086B57] hover:border-[#086B57] min-h-[38px]"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Return to Lesson</span>
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <PageHeader

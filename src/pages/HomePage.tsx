@@ -3,37 +3,22 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
-  Check,
-  Clapperboard,
+  Compass,
   Cpu,
-  HelpCircle,
-  History,
-  Mail,
-  PencilLine,
   Play,
   RotateCcw,
-  Sliders,
 } from 'lucide-react';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useUnifiedProgress } from '../hooks/useUnifiedProgress';
 import { markGuidedStep } from '../services/storage';
-import { inferWithDetails, voteDetailed, type Digits, type Dot } from '../models/live';
+import { inferWithDetails, type Digits } from '../models/live';
 import warmupSamples from '../data/warmup.json';
-import {
-  DigitExperimentSvg,
-  HeroStationeryIllustration,
-  MovieExperimentSvg,
-  SpamExperimentSvg,
-} from '../assets/ExperimentIllustrations';
-import { labs } from '../components/Studio';
+import { HeroStationeryIllustration } from '../assets/ExperimentIllustrations';
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import { DigitCanvas, type DigitPipelineSnapshots } from '../components/DigitCanvas';
 import {
-  ActivityCard,
   LoadingState,
   PrimaryLinkButton,
-  SecondaryButton,
-  StatusBadge,
 } from '../components/ui/DesignSystem';
 
 interface WarmupSample {
@@ -53,29 +38,16 @@ async function getDigitsModel(): Promise<Digits> {
   return data;
 }
 
-const MINI_KNN_INITIAL: Dot[] = [
-  { x: 24, y: 74, label: 'red' },
-  { x: 34, y: 62, label: 'red' },
-  { x: 22, y: 54, label: 'red' },
-  { x: 40, y: 78, label: 'red' },
-  { x: 70, y: 26, label: 'blue' },
-  { x: 78, y: 38, label: 'blue' },
-  { x: 64, y: 20, label: 'blue' },
-  { x: 82, y: 22, label: 'blue' },
-];
-
 export function HomePage() {
   usePageTitle(
     'How Machines Learn',
-    'Can a computer read your handwriting? Draw a number, see its guess, then find out how it learned from 60,000 examples.',
+    'Learn how Machine Learning works step by step through simple lessons, visual experiments, and hands-on model building.',
   );
 
   const {
-    journey,
     completedCount,
     totalSteps,
     nextIncompleteStep,
-    resetJourney,
   } = useUnifiedProgress();
 
   const [sampleIdx, setSampleIdx] = useState(0);
@@ -86,15 +58,6 @@ export function HomePage() {
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoSnap, setDemoSnap] = useState<DigitPipelineSnapshots | null>(null);
-
-  // Interactive KNN mini-playground state
-  const [miniDots, setMiniDots] = useState<Dot[]>(MINI_KNN_INITIAL);
-  const [miniQuery, setMiniQuery] = useState<{ x: number; y: number }>({
-    x: 48,
-    y: 52,
-  });
-  const [miniMode, setMiniMode] = useState<'test' | 'red' | 'blue'>('test');
-  const [miniK, setMiniK] = useState<number>(3);
 
   const ensureDigitsLoaded = async () => {
     if (cachedDigitsModel) {
@@ -135,169 +98,88 @@ export function HomePage() {
       : [];
   const demoTop = demoPredictions[0] ?? null;
 
-  const miniDetails = useMemo(
-    () =>
-      miniDots.length >= miniK
-        ? voteDetailed(miniDots, miniQuery.x, miniQuery.y, miniK)
-        : null,
-    [miniDots, miniQuery, miniK],
+  const isReturning = completedCount > 0;
+  const journeyPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
+
+  const primaryCtaTarget = isReturning
+    ? nextIncompleteStep
+      ? nextIncompleteStep.route
+      : '/progress'
+    : '/learn';
+
+  const primaryCtaText = isReturning
+    ? nextIncompleteStep
+      ? `Continue Learning`
+      : 'View My Progress'
+    : 'Start Learning';
+
+  const paths = useMemo(
+    () => [
+      {
+        to: '/learn',
+        title: 'Learn the Basics',
+        description: 'Short, plain-language lessons with analogies and quick checks.',
+        accent: 'bg-[#E8F6F0] border-[#BCD2C7] text-[#086B57]',
+        icon: BookOpen,
+      },
+      {
+        to: '/explore',
+        title: 'Explore Experiments',
+        description: 'Draw digits, test spam messages, and watch algorithms move live.',
+        accent: 'bg-[#FFF0E3] border-[#E8C5AB] text-[#B45309]',
+        icon: Compass,
+      },
+      {
+        to: '/studio',
+        title: 'Build a Model',
+        description: 'Follow a guided 5-step studio using an example or your own CSV.',
+        accent: 'bg-[#F0EBFF] border-[#CEC2EF] text-[#4C1D95]',
+        icon: Cpu,
+      },
+    ],
+    [],
   );
 
-  const handleMiniSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(
-      Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100)),
-    );
-    const y = Math.round(
-      Math.max(
-        4,
-        Math.min(96, 100 - ((e.clientY - rect.top) / rect.height) * 100),
-      ),
-    );
-    if (miniMode === 'test') {
-      setMiniQuery({ x, y });
-    } else if (miniDots.length < 24) {
-      setMiniDots((prev) => [...prev, { x, y, label: miniMode }]);
-    }
-  };
-
-  const activityItems = [
-    {
-      stepId: 'digits' as const,
-      to: '/experiments/digit-recognition',
-      meta: '01 · Neural Network',
-      title: 'Read handwritten digits',
-      description:
-        'Draw a number from 0 to 9 and watch a trained neural network score every pixel.',
-      accent: 'mint' as const,
-      icon: <PencilLine className="w-5 h-5" aria-hidden="true" />,
-    },
-    {
-      stepId: 'spam' as const,
-      to: '/experiments/spam-detection',
-      meta: '02 · Naive Bayes',
-      title: 'Spot spam messages',
-      description:
-        'Write or tweak an SMS and see which individual words tip the probability scale.',
-      accent: 'peach' as const,
-      icon: <Mail className="w-5 h-5" aria-hidden="true" />,
-    },
-    {
-      stepId: 'movies' as const,
-      to: '/experiments/movie-recommendation',
-      meta: '03 · Cosine Similarity',
-      title: 'Recommend similar films',
-      description:
-        'Pick films you enjoy and inspect how genre vectors rank close matches.',
-      accent: 'lavender' as const,
-      icon: <Clapperboard className="w-5 h-5" aria-hidden="true" />,
-    },
-    {
-      stepId: 'classifier' as const,
-      to: '/playground',
-      meta: '04 · K-Nearest Neighbors',
-      title: 'Explore the KNN playground',
-      description:
-        'Drop red and blue points on a 2D graph, change K, and watch decision boundaries shift.',
-      accent: 'blue' as const,
-      icon: <Sliders className="w-5 h-5" aria-hidden="true" />,
-    },
-    {
-      stepId: 'basics' as const,
-      to: '/learn',
-      meta: '05 · Interactive Lessons',
-      title: 'Understand the ML basics',
-      description:
-        'Short visual chapters on training data, train/test splits, overfitting, and metrics.',
-      accent: 'yellow' as const,
-      icon: <BookOpen className="w-5 h-5" aria-hidden="true" />,
-    },
-    {
-      stepId: 'quiz' as const,
-      to: '/quiz',
-      meta: '06 · Knowledge Check',
-      title: 'Test your intuition',
-      description:
-        'Answer 5 or 10 scenario-based questions with instant explanations.',
-      accent: 'pink' as const,
-      icon: <HelpCircle className="w-5 h-5" aria-hidden="true" />,
-    },
-  ];
-
-  const primaryCtaTarget =
-    completedCount > 0
-      ? nextIncompleteStep
-        ? nextIncompleteStep.route
-        : '/recap'
-      : '/experiments/digit-recognition';
-
-  const primaryCtaText =
-    completedCount > 0
-      ? nextIncompleteStep
-        ? `Continue · ${nextIncompleteStep.title}`
-        : 'Continue · View Recap'
-      : 'Start Learning';
-
-  const labCardAccents = [
-    {
-      bg: 'bg-[#E8F6F0]',
-      border: 'border-[#BCD2C7]',
-      tag: 'text-[#086B57]',
-      stepId: 'digits' as const,
-      Art: DigitExperimentSvg,
-    },
-    {
-      bg: 'bg-[#FFF0E3]',
-      border: 'border-[#E8C5AB]',
-      tag: 'text-[#B45309]',
-      stepId: 'spam' as const,
-      Art: SpamExperimentSvg,
-    },
-    {
-      bg: 'bg-[#F0EBFF]',
-      border: 'border-[#CEC2EF]',
-      tag: 'text-[#5B21B6]',
-      stepId: 'movies' as const,
-      Art: MovieExperimentSvg,
-    },
-  ];
-
   return (
-    <div className="space-y-14 sm:space-y-16">
-      {/* Section A: Split Editorial Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-2 sm:pt-4">
+    <div className="space-y-12 sm:space-y-14 pb-4">
+      {/* Section 1: Calm Split Editorial Hero */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center pt-1 sm:pt-4">
         <div className="lg:col-span-6 space-y-5">
           <p className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-[0.1em] text-[#086B57]">
-            An interactive introduction to machine learning
+            Interactive Machine Learning for beginners
           </p>
 
-          <h1 className="text-[42px] sm:text-[62px] lg:text-[72px] font-extrabold tracking-[-0.03em] text-[#14213D] leading-[1.03]">
+          <h1 className="text-[40px] sm:text-[60px] lg:text-[70px] font-extrabold tracking-[-0.03em] text-[#14213D] leading-[1.03]">
             How machines
             <br />
-            <span className="editorial-accent font-normal text-[48px] sm:text-[70px] lg:text-[82px]">
+            <span className="editorial-accent font-normal text-[46px] sm:text-[68px] lg:text-[80px]">
               learn
             </span>
           </h1>
 
-          <p className="text-base sm:text-[17px] text-[#334155] leading-relaxed max-w-lg">
-            Can a computer read your handwriting? Draw a number, see its guess,
-            then find out how it learned from 60,000 examples.
+          <p className="text-[15px] sm:text-[17px] text-[#334155] leading-relaxed max-w-md">
+            Understand Machine Learning by seeing it, trying it, and building
+            simple models right in your browser.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-4 pt-1">
             <PrimaryLinkButton to={primaryCtaTarget} size="lg">
               <span>{primaryCtaText}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </PrimaryLinkButton>
-            <SecondaryButton size="lg" onClick={handleOpenLiveDemo}>
-              <Play className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
-              <span>Try a Live Demo</span>
-            </SecondaryButton>
+            <button
+              type="button"
+              onClick={handleOpenLiveDemo}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-[#086B57] hover:text-[#14213D] min-h-[44px] px-1 underline underline-offset-4 decoration-[#94C66A] cursor-pointer transition-colors"
+            >
+              <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Try a Quick Experiment</span>
+            </button>
           </div>
         </div>
 
-        {/* Right: Animated Stationery Illustration + Replay & Warmup Sample Selector */}
-        <div className="lg:col-span-6 space-y-2.5">
+        {/* Right: Original Handwritten Digit Stationery Illustration */}
+        <div className="lg:col-span-6 space-y-2 max-w-[520px] w-full mx-auto lg:max-w-none">
           <HeroStationeryIllustration
             pixels={activeSample.pixels}
             prediction={topPred ? topPred.digit : activeSample.answer}
@@ -310,14 +192,14 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setReplayKey((k) => k + 1)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-xs font-mono font-semibold text-[#14213D] min-h-[34px] cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-xs font-mono font-semibold text-[#14213D] min-h-[38px] cursor-pointer transition-colors"
                 aria-label="Replay drawing animation"
               >
                 <RotateCcw className="w-3 h-3 text-[#086B57]" aria-hidden="true" />
                 <span>Replay</span>
               </button>
               <span className="text-xs font-mono text-[#52615D]">
-                MNIST sample:
+                Sample:
               </span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -328,7 +210,7 @@ export function HomePage() {
                   onClick={() => handleSelectSample(idx)}
                   aria-pressed={sampleIdx === idx}
                   aria-label={`Preview MNIST digit ${s.answer}`}
-                  className={`px-2.5 py-1 rounded-[8px] border text-xs font-mono font-bold transition-colors cursor-pointer min-h-[34px] ${
+                  className={`min-w-[38px] px-2.5 py-1.5 rounded-[8px] border text-xs font-mono font-bold transition-colors cursor-pointer min-h-[38px] ${
                     sampleIdx === idx
                       ? 'bg-[#C4EF91] border-[#94C66A] text-[#143A25]'
                       : 'bg-white border-[#DCE4DF] text-[#334155] hover:border-[#086B57]'
@@ -342,359 +224,144 @@ export function HomePage() {
         </div>
       </section>
 
-      <hr className="border-t border-[#DCE4DF]" />
-
-      {/* Section B: What You'll Try (Learning Journey) */}
-      <section aria-labelledby="try-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h2
-              id="try-heading"
-              className="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em] text-[#14213D]"
-            >
-              What you&rsquo;ll <span className="editorial-accent">try</span>
-            </h2>
-            <p className="text-sm text-[#334155] tabular-nums">
-              {completedCount} of {totalSteps} activities completed in your
-              learning journey.
-            </p>
-          </div>
-          {completedCount > 0 ? (
-            <SecondaryButton size="sm" onClick={resetJourney}>
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Start again</span>
-            </SecondaryButton>
-          ) : null}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {activityItems.map((item) => (
-            <ActivityCard
-              key={item.stepId}
-              to={item.to}
-              meta={item.meta}
-              title={item.title}
-              description={item.description}
-              accent={item.accent}
-              icon={item.icon}
-              done={journey.completedStepIds.includes(item.stepId)}
-              recommended={nextIncompleteStep?.id === item.stepId}
-            />
-          ))}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-          <ActivityCard
-            to="/train"
-            meta="Studio · Logistic Classifier"
-            title="Train your first model"
-            description="Add labelled apples and oranges, train live in your browser, and see mislabeling effects."
-            accent="yellow"
-            icon={<Cpu className="w-5 h-5" aria-hidden="true" />}
-          />
-          <ActivityCard
-            to="/history"
-            meta="Notebook · CSV & PDF Export"
-            title="Review history & export report"
-            description="Compare saved predictions across labs and download a personal Learning Report PDF."
-            accent="mint"
-            icon={<History className="w-5 h-5" aria-hidden="true" />}
-          />
-        </div>
-      </section>
-
-      <hr className="border-t border-[#DCE4DF]" />
-
-      {/* Section C: Explore the Labs */}
-      <section aria-labelledby="labs-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h2
-              id="labs-heading"
-              className="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em] text-[#14213D]"
-            >
-              Explore the <span className="editorial-accent">labs</span>
-            </h2>
-            <p className="text-sm text-[#334155]">
-              Three core machine learning models running directly on your
-              device.
-            </p>
-          </div>
-          <Link
-            to="/experiments"
-            className="inline-flex items-center gap-1.5 text-sm font-bold text-[#086B57] hover:underline"
+      {/* Section 2: Choose Your Path (3 Crisp Options) */}
+      <section aria-labelledby="choose-path-heading" className="space-y-5">
+        <div className="space-y-1">
+          <h2
+            id="choose-path-heading"
+            className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] text-[#14213D]"
           >
-            <span>See all activities</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </Link>
+            Choose your <span className="editorial-accent">path</span>
+          </h2>
+          <p className="text-sm text-[#52615D]">
+            Start wherever feels right — every section connects smoothly.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {labs.map(([path, name, title, desc, algo], idx) => {
-            const conf = labCardAccents[idx];
-            const Art = conf.Art;
-            const done = journey.completedStepIds.includes(conf.stepId);
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {paths.map((item) => {
+            const Icon = item.icon;
             return (
               <Link
-                key={path}
-                to={`/experiments/${path}`}
-                className="group rounded-[18px] border border-[#DCE4DF] bg-white p-5 hover:-translate-y-0.5 hover:border-[#086B57] transition-all flex flex-col justify-between gap-4 shadow-[0_2px_10px_rgba(20,33,61,0.03)]"
+                key={item.to}
+                to={item.to}
+                className="group rounded-[16px] border border-[#DCE4DF] bg-white hover:border-[#086B57] p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 shadow-[0_2px_10px_rgba(20,33,61,0.03)]"
               >
-                <div className="space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-1 rounded-[8px] border text-xs font-mono font-bold ${conf.bg} ${conf.border} ${conf.tag}`}
-                    >
-                      0{idx + 1} · {name}
-                    </span>
-                    {done ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-[#087F5B]">
-                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                        Done
-                      </span>
-                    ) : null}
+                <div className="space-y-3">
+                  <div
+                    className={`w-11 h-11 rounded-[12px] border flex items-center justify-center ${item.accent}`}
+                  >
+                    <Icon className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <Art className="w-full h-auto" />
                   <div className="space-y-1">
-                    <h3 className="text-base sm:text-lg font-extrabold text-[#14213D] group-hover:text-[#086B57] transition-colors">
-                      {title}
+                    <h3 className="text-lg font-bold text-[#14213D] group-hover:text-[#086B57] transition-colors">
+                      {item.title}
                     </h3>
                     <p className="text-sm text-[#334155] leading-relaxed">
-                      {desc}
+                      {item.description}
                     </p>
                   </div>
                 </div>
-                <div className="pt-3 border-t border-[#DCE4DF] flex items-center justify-between text-xs font-mono font-semibold">
-                  <span className="text-[#52615D]">{algo}</span>
-                  <span className="inline-flex items-center gap-1 text-[#086B57] group-hover:translate-x-0.5 transition-transform">
-                    <span>Open lab</span>
-                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                  </span>
-                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#086B57]">
+                  <span>Open</span>
+                  <ArrowRight
+                    className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
+                    aria-hidden="true"
+                  />
+                </span>
               </Link>
             );
           })}
         </div>
       </section>
 
-      <hr className="border-t border-[#DCE4DF]" />
-
-      {/* Section D: Learn by Experimenting (Compact Live KNN Preview) */}
-      <section
-        aria-labelledby="knn-preview-heading"
-        className="rounded-[20px] border border-[#C5D8F5] bg-[#EAF2FF]/65 p-5 sm:p-8"
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-          <div className="lg:col-span-6 space-y-4">
-            <StatusBadge tone="mint">Live Interactive Preview</StatusBadge>
-            <h2
-              id="knn-preview-heading"
-              className="text-[26px] sm:text-[32px] font-extrabold tracking-[-0.02em] text-[#14213D] leading-tight"
+      {/* Section 3: Continue Your Journey (or 3-Step Intro for New Users) */}
+      <section className="rounded-[18px] border border-[#BCD2C7] bg-[#F4F9F6] p-5 sm:p-6">
+        {isReturning ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-3 text-xs font-mono font-semibold text-[#086B57]">
+                <span className="uppercase tracking-wider">Continue your journey</span>
+                <span className="tabular-nums">
+                  {completedCount}/{totalSteps} completed
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-white border border-[#D4E2DA] overflow-hidden max-w-md">
+                <div
+                  className="h-full rounded-full bg-[#086B57] transition-all"
+                  style={{ width: `${journeyPct}%` }}
+                />
+              </div>
+              <p className="text-sm text-[#14213D] font-semibold">
+                {nextIncompleteStep
+                  ? `Next up: ${nextIncompleteStep.title}`
+                  : 'All core steps completed — review your progress or build a custom model.'}
+              </p>
+            </div>
+            <PrimaryLinkButton
+              to={nextIncompleteStep ? nextIncompleteStep.route : '/progress'}
+              size="md"
             >
-              Learn by <span className="editorial-accent">experimenting</span>
-            </h2>
-            <p className="text-sm sm:text-base text-[#334155] leading-relaxed">
-              Click the coordinate graph to move the white test ring or drop
-              new Red and Blue points. Watch K-Nearest Neighbors vote live.
-            </p>
-
-            {/* Quick controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              {(
-                [
-                  ['test', 'Move Test Ring'],
-                  ['red', 'Add Red'],
-                  ['blue', 'Add Blue'],
-                ] as const
-              ).map(([modeKey, label]) => (
-                <button
-                  key={modeKey}
-                  type="button"
-                  onClick={() => setMiniMode(modeKey)}
-                  aria-pressed={miniMode === modeKey}
-                  className={`px-3 py-1.5 rounded-[9px] border text-xs font-semibold min-h-[38px] transition-colors cursor-pointer ${
-                    miniMode === modeKey
-                      ? 'bg-[#086B57] border-[#075447] text-white'
-                      : 'bg-white border-[#DCE4DF] text-[#14213D] hover:border-[#086B57]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setMiniDots(MINI_KNN_INITIAL);
-                  setMiniQuery({ x: 48, y: 52 });
-                  setMiniK(3);
-                }}
-                className="px-3 py-1.5 rounded-[9px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-xs font-semibold text-[#52615D] min-h-[38px] cursor-pointer"
-              >
-                Reset
-              </button>
-            </div>
-
-            {/* Live Prediction readout + K selector */}
-            <div className="rounded-[14px] border border-[#C5D8F5] bg-white p-4 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-mono font-semibold text-[#52615D]">
-                  NEIGHBOR VOTE (K={miniK})
-                </p>
-                <p className="text-lg font-extrabold text-[#14213D] mt-0.5">
-                  Prediction:{' '}
-                  <span
-                    className={
-                      miniDetails?.label === 'Red'
-                        ? 'text-[#DC2626]'
-                        : 'text-[#1D4ED8]'
-                    }
-                  >
-                    {miniDetails?.label ?? '—'}
-                  </span>
-                </p>
-                {miniDetails ? (
-                  <p className="text-xs font-mono text-[#52615D] tabular-nums">
-                    {miniDetails.red} Red · {miniDetails.blue} Blue votes
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {[1, 3, 5].map((kv) => (
-                  <button
-                    key={kv}
-                    type="button"
-                    onClick={() => setMiniK(kv)}
-                    aria-pressed={miniK === kv}
-                    className={`px-3 py-1.5 rounded-[8px] border text-xs font-mono font-bold min-h-[36px] cursor-pointer ${
-                      miniK === kv
-                        ? 'bg-[#C4EF91] border-[#94C66A] text-[#143A25]'
-                        : 'bg-[#F9FAF7] border-[#DCE4DF] text-[#14213D]'
-                    }`}
-                  >
-                    K={kv}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <PrimaryLinkButton to="/playground" size="md">
-              <span>Open Full Playground</span>
+              <span>{nextIncompleteStep ? 'Continue' : 'My Progress'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </PrimaryLinkButton>
           </div>
-
-          <div className="lg:col-span-6 flex justify-center">
-            <svg
-              viewBox="0 0 100 100"
-              onClick={handleMiniSvgClick}
-              role="img"
-              aria-label="Interactive mini K-Nearest Neighbors plot. Click to add points or move the test ring."
-              className="w-full max-w-[340px] aspect-square rounded-[16px] border border-[#C5D8F5] bg-white shadow-xs cursor-crosshair select-none"
-            >
-              {[25, 50, 75].map((v) => (
-                <g key={v} stroke="#E2E8F0" strokeWidth="0.35">
-                  <line x1={v} y1="0" x2={v} y2="100" />
-                  <line x1="0" y1={v} x2="100" y2={v} />
-                </g>
-              ))}
-              {miniDetails?.nearest.map((n, i) => (
-                <line
-                  key={i}
-                  x1={miniQuery.x}
-                  y1={100 - miniQuery.y}
-                  x2={n.x}
-                  y2={100 - n.y}
-                  stroke="#14213D"
-                  strokeWidth="0.65"
-                  strokeDasharray="1.5 1.1"
-                />
-              ))}
-              {miniDots.map((pt, idx) =>
-                pt.label === 'red' ? (
-                  <circle
-                    key={idx}
-                    cx={pt.x}
-                    cy={100 - pt.y}
-                    r="2.4"
-                    fill="#DC2626"
-                    stroke="#FFFFFF"
-                    strokeWidth="0.5"
-                  />
-                ) : (
-                  <rect
-                    key={idx}
-                    x={pt.x - 2.2}
-                    y={97.8 - pt.y}
-                    width="4.4"
-                    height="4.4"
-                    rx="0.7"
-                    fill="#1D4ED8"
-                    stroke="#FFFFFF"
-                    strokeWidth="0.5"
-                  />
-                ),
-              )}
-              <circle
-                cx={miniQuery.x}
-                cy={100 - miniQuery.y}
-                r="3"
-                fill="#FFFFFF"
-                stroke="#14213D"
-                strokeWidth="1.2"
-              />
-              {miniDetails ? (
-                <circle
-                  cx={miniQuery.x}
-                  cy={100 - miniQuery.y}
-                  r="1.25"
-                  fill={miniDetails.label === 'Red' ? '#DC2626' : '#1D4ED8'}
-                />
-              ) : null}
-            </svg>
+        ) : (
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="space-y-3">
+              <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#086B57]">
+                How LearnML works in 3 simple steps
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 text-sm">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-white border border-[#BCD2C7] text-xs font-mono font-bold text-[#086B57] flex items-center justify-center shrink-0">
+                    1
+                  </span>
+                  <span className="font-semibold text-[#14213D]">
+                    Learn one short idea
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-white border border-[#BCD2C7] text-xs font-mono font-bold text-[#086B57] flex items-center justify-center shrink-0">
+                    2
+                  </span>
+                  <span className="font-semibold text-[#14213D]">
+                    Try it interactively
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-7 h-7 rounded-full bg-white border border-[#BCD2C7] text-xs font-mono font-bold text-[#086B57] flex items-center justify-center shrink-0">
+                    3
+                  </span>
+                  <span className="font-semibold text-[#14213D]">
+                    Build your own model
+                  </span>
+                </div>
+              </div>
+            </div>
+            <PrimaryLinkButton to="/experiments/digit-recognition" size="md">
+              <span>Start Step 1</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </PrimaryLinkButton>
           </div>
-        </div>
+        )}
       </section>
 
-      {/* Section E: Final Learning Action */}
-      <section className="rounded-[20px] border border-[#BCD2C7] bg-[#E8F6F0] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        <div className="space-y-1.5 max-w-xl">
-          <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#086B57]">
-            Ready when you are
-          </p>
-          <h2 className="text-xl sm:text-2xl font-extrabold text-[#14213D]">
-            Build real Machine Learning intuition in minutes.
-          </h2>
-          <p className="text-sm text-[#334155]">
-            Everything runs transparently in your browser — inspect pixels, word
-            weights, genre vectors, and decision boundaries at your own pace.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <PrimaryLinkButton to={primaryCtaTarget} size="md">
-            <span>{primaryCtaText}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </PrimaryLinkButton>
-          <Link to="/learn">
-            <SecondaryButton size="md">Explore Lessons</SecondaryButton>
-          </Link>
-        </div>
-      </section>
-
-      {/* Live Demo Modal (Digit Canvas backed by real MNIST model loaded on demand) */}
+      {/* Quick Experiment Modal (Digit Canvas backed by real MNIST model) */}
       <AccessibleDialog
         open={demoOpen}
         onClose={() => setDemoOpen(false)}
-        title="Live Handwriting Recognition Demo"
+        title="Quick Experiment · Read Handwritten Digits"
         maxWidthClass="sm:max-w-2xl"
       >
         <div className="space-y-4">
           <p className="text-xs text-[#334155]">
-            Draw a digit from 0 to 9 or tap an example digit below. The trained
-            MNIST neural network predicts your drawing directly in your browser.
+            Draw any digit from 0 to 9 or pick an example. A real neural network
+            predicts your drawing directly in your browser.
           </p>
 
           {demoLoading && !digitsModel ? (
-            <LoadingState message="Loading MNIST neural network weights…" />
+            <LoadingState message="Loading handwriting model…" />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
               <div className="md:col-span-7">
@@ -746,8 +413,7 @@ export function HomePage() {
                   </>
                 ) : (
                   <p className="text-xs text-[#334155] py-6 text-center">
-                    Draw a digit or click any 0–9 button to test the neural
-                    network live.
+                    Draw a digit or click any 0–9 button to test it live.
                   </p>
                 )}
 
@@ -756,7 +422,7 @@ export function HomePage() {
                   onClick={() => setDemoOpen(false)}
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-[#086B57] hover:underline pt-1"
                 >
-                  <span>Open full Digit Lab &amp; pipeline</span>
+                  <span>Open full Digit Lab</span>
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </Link>
               </div>
