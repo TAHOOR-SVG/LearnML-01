@@ -1,40 +1,41 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Compass } from 'lucide-react';
+import { NotFoundIllustrationSvg } from '../assets/ExperimentIllustrations';
+import { ExperimentPanel, PrimaryLinkButton } from '../components/ui/DesignSystem';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 export const NotFoundPage: React.FC = () => {
   usePageTitle('Page Not Found', 'The requested LearnML page could not be found.');
 
   return (
-    <div className="min-h-[60vh] flex items-center justify-center py-12">
-      <div className="max-w-md w-full rounded-xl border border-slate-200 bg-white p-6 sm:p-8 text-center">
-        <p className="text-xs font-mono text-[#2563EB]">
+    <div className="min-h-[60vh] flex items-center justify-center py-10 px-4">
+      <ExperimentPanel className="max-w-md w-full text-center flex flex-col items-center space-y-4">
+        <NotFoundIllustrationSvg />
+        <p className="text-xs font-mono font-bold uppercase tracking-wider text-[#086B57]">
           HTTP 404
         </p>
-        <h1 className="mt-2 text-2xl font-bold text-[#0F172A]">
-          Page Not Found
+        <h1 className="text-2xl font-extrabold text-[#14213D]">
+          Page <span className="editorial-accent">not found.</span>
         </h1>
-        <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-          That route does not exist in LearnML. Return to the homepage or jump straight into an interactive experiment.
+        <p className="text-sm text-[#334155] leading-relaxed">
+          That route does not exist in LearnML. Return to the homepage or jump
+          straight into an interactive experiment.
         </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition-colors min-h-[44px]"
-          >
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <PrimaryLinkButton to="/">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Back Home</span>
-          </Link>
+          </PrimaryLinkButton>
           <Link
             to="/experiments"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-white text-sm font-bold text-[#14213D] hover:border-[#086B57] transition-colors min-h-[44px]"
           >
-            <Compass className="w-4 h-4" aria-hidden="true" />
+            <Compass className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
             <span>Explore Experiments</span>
           </Link>
         </div>
-      </div>
+      </ExperimentPanel>
     </div>
   );
 };

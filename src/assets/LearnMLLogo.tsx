@@ -4,31 +4,27 @@ interface LogoProps {
   className?: string;
 }
 
-export const LearnMLLogo: React.FC<LogoProps> = ({ className = 'w-8 h-8' }) => (
+export const LearnMLLogo: React.FC<LogoProps> = ({ className = 'w-7 h-7' }) => (
   <svg
-    viewBox="0 0 36 36"
+    viewBox="0 0 32 32"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     aria-hidden="true"
   >
-    <rect
-      width="36"
-      height="36"
-      rx="9"
-      className="fill-[#2563EB]"
+    <path
+      d="M16 8.2C13.6 6.7 10.2 6.2 6.2 6.5C5.2 6.6 4.5 7.4 4.5 8.4V23.2C4.5 24.3 5.4 25.1 6.5 25C10.4 24.7 13.6 25.2 16 26.7M16 8.2C18.4 6.7 21.8 6.2 25.8 6.5C26.8 6.6 27.5 7.4 27.5 8.4V23.2C27.5 24.3 26.6 25.1 25.5 25C21.6 24.7 18.4 25.2 16 26.7M16 8.2V26.7"
+      stroke="#086B57"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
     <path
-      d="M10 11L18 18M10 25L18 18M18 18L26 13M18 18L26 23"
-      stroke="white"
-      strokeOpacity="0.55"
-      strokeWidth="1.75"
+      d="M8.5 11.5H12.5M8.5 15.5H12.5M19.5 11.5H23.5M19.5 15.5H23.5"
+      stroke="#086B57"
+      strokeWidth="1.65"
       strokeLinecap="round"
+      opacity="0.7"
     />
-    <circle cx="10" cy="11" r="2.75" fill="white" />
-    <circle cx="10" cy="25" r="2.75" fill="white" />
-    <circle cx="18" cy="18" r="3.25" fill="#0D9488" stroke="white" strokeWidth="1.5" />
-    <circle cx="26" cy="13" r="2.5" fill="white" />
-    <circle cx="26" cy="23" r="2.5" fill="white" />
   </svg>
 );

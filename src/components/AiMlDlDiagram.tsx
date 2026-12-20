@@ -9,18 +9,19 @@ export const AiMlDlDiagram: React.FC = () => {
     AI_ML_DL_LAYERS[1];
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+    <div className="rounded-[18px] border border-[#DCE4DF] bg-white p-5 sm:p-6 shadow-[0_2px_10px_rgba(20,33,61,0.03)]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#DCE4DF]">
         <div>
-          <h2 className="text-lg font-semibold text-[#0F172A]">
+          <h2 className="text-lg font-extrabold text-[#14213D]">
             How AI, Machine Learning, and Deep Learning Fit Together
           </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Select any layer in the nested diagram or tabs below to compare scope and techniques.
+          <p className="mt-1 text-sm text-[#334155]">
+            Select any ring in the diagram or tabs below to compare scope and
+            techniques.
           </p>
         </div>
         <div
-          className="inline-flex items-center p-1 rounded-lg bg-slate-100 self-start"
+          className="inline-flex items-center p-1 rounded-[12px] bg-[#F9FAF7] border border-[#DCE4DF] self-start"
           role="tablist"
           aria-label="AI hierarchy layers"
         >
@@ -33,10 +34,10 @@ export const AiMlDlDiagram: React.FC = () => {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveId(layer.id)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors min-h-[36px] whitespace-nowrap shrink-0 ${
+                className={`px-3 py-1.5 rounded-[9px] text-xs font-bold transition-colors min-h-[36px] whitespace-nowrap shrink-0 cursor-pointer ${
                   selected
-                    ? 'bg-white text-[#0F172A] shadow-sm'
-                    : 'text-slate-600 hover:text-[#0F172A]'
+                    ? 'bg-[#086B57] text-white'
+                    : 'text-[#334155] hover:text-[#14213D]'
                 }`}
               >
                 {layer.id.toUpperCase()}
@@ -73,22 +74,17 @@ export const AiMlDlDiagram: React.FC = () => {
                 cx="140"
                 cy="140"
                 r="130"
-                className={`transition-colors ${
-                  activeId === 'ai'
-                    ? 'fill-blue-50 stroke-[#2563EB]'
-                    : 'fill-slate-50 stroke-slate-300 hover:stroke-slate-400'
-                }`}
+                fill={activeId === 'ai' ? '#E8F6F0' : '#F9FAF7'}
+                stroke={activeId === 'ai' ? '#086B57' : '#BCD2C7'}
                 strokeWidth={activeId === 'ai' ? 2.5 : 1.5}
               />
               <text
                 x="140"
                 y="34"
                 textAnchor="middle"
-                className={`text-[12px] font-semibold ${
-                  activeId === 'ai'
-                    ? 'fill-[#2563EB]'
-                    : 'fill-slate-600'
-                }`}
+                fill={activeId === 'ai' ? '#086B57' : '#52615D'}
+                fontSize="12"
+                fontWeight="700"
               >
                 Artificial Intelligence
               </text>
@@ -112,22 +108,17 @@ export const AiMlDlDiagram: React.FC = () => {
                 cx="140"
                 cy="158"
                 r="92"
-                className={`transition-colors ${
-                  activeId === 'ml'
-                    ? 'fill-teal-50 stroke-[#0D9488]'
-                    : 'fill-white stroke-slate-300 hover:stroke-slate-400'
-                }`}
+                fill={activeId === 'ml' ? '#E8F6F0' : '#FFFFFF'}
+                stroke={activeId === 'ml' ? '#086B57' : '#BCD2C7'}
                 strokeWidth={activeId === 'ml' ? 2.5 : 1.5}
               />
               <text
                 x="140"
                 y="92"
                 textAnchor="middle"
-                className={`text-[12px] font-semibold ${
-                  activeId === 'ml'
-                    ? 'fill-[#0D9488]'
-                    : 'fill-slate-700'
-                }`}
+                fill={activeId === 'ml' ? '#086B57' : '#14213D'}
+                fontSize="12"
+                fontWeight="700"
               >
                 Machine Learning
               </text>
@@ -151,22 +142,17 @@ export const AiMlDlDiagram: React.FC = () => {
                 cx="140"
                 cy="178"
                 r="52"
-                className={`transition-colors ${
-                  activeId === 'dl'
-                    ? 'fill-[#0F172A] stroke-[#2563EB]'
-                    : 'fill-slate-100 stroke-slate-300 hover:stroke-slate-400'
-                }`}
+                fill={activeId === 'dl' ? '#086B57' : '#FFF6D9'}
+                stroke={activeId === 'dl' ? '#14213D' : '#E5CF8B'}
                 strokeWidth={activeId === 'dl' ? 2.5 : 1.5}
               />
               <text
                 x="140"
                 y="175"
                 textAnchor="middle"
-                className={`text-[12px] font-semibold ${
-                  activeId === 'dl'
-                    ? 'fill-white'
-                    : 'fill-[#0F172A]'
-                }`}
+                fill={activeId === 'dl' ? '#FFFFFF' : '#14213D'}
+                fontSize="12"
+                fontWeight="700"
               >
                 Deep
               </text>
@@ -174,11 +160,9 @@ export const AiMlDlDiagram: React.FC = () => {
                 x="140"
                 y="191"
                 textAnchor="middle"
-                className={`text-[12px] font-semibold ${
-                  activeId === 'dl'
-                    ? 'fill-white'
-                    : 'fill-[#0F172A]'
-                }`}
+                fill={activeId === 'dl' ? '#FFFFFF' : '#14213D'}
+                fontSize="12"
+                fontWeight="700"
               >
                 Learning
               </text>
@@ -189,35 +173,33 @@ export const AiMlDlDiagram: React.FC = () => {
         {/* Selected Layer Detail Panel */}
         <div className="md:col-span-7 space-y-4">
           <div>
-            <p className="text-xs font-mono text-[#0D9488]">
+            <p className="text-xs font-mono font-bold text-[#086B57]">
               {activeLayer.shortLabel}
             </p>
-            <h3 className="mt-1 text-xl font-bold text-[#0F172A]">
+            <h3 className="mt-1 text-xl font-extrabold text-[#14213D]">
               {activeLayer.name}
             </h3>
-            <p className="mt-2 text-sm sm:text-base text-slate-600 leading-relaxed">
+            <p className="mt-2 text-sm sm:text-base text-[#334155] leading-relaxed">
               {activeLayer.definition}
             </p>
           </div>
 
-          <div className="p-4 rounded-lg bg-slate-50 border border-slate-100">
-            <p className="text-xs font-semibold text-[#0F172A]">
-              How it works
-            </p>
-            <p className="mt-1 text-sm text-slate-600 leading-relaxed">
+          <div className="p-4 rounded-[12px] bg-[#F9FAF7] border border-[#DCE4DF]">
+            <p className="text-xs font-bold text-[#14213D]">How it works</p>
+            <p className="mt-1 text-sm text-[#334155] leading-relaxed">
               {activeLayer.howItWorks}
             </p>
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-slate-500 mb-2">
+            <p className="text-xs font-bold text-[#52615D] mb-2">
               Typical Examples
             </p>
-            <ul className="space-y-1.5 text-sm text-slate-700">
+            <ul className="space-y-1.5 text-sm text-[#14213D]">
               {activeLayer.examples.map((ex) => (
                 <li key={ex} className="flex items-center gap-2">
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#2563EB] shrink-0"
+                    className="w-1.5 h-1.5 rounded-full bg-[#086B57] shrink-0"
                     aria-hidden="true"
                   />
                   <span>{ex}</span>

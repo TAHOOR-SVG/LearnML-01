@@ -11,49 +11,46 @@ export function useLearningProgress(totalLessons: number) {
   );
 
   const toggleLessonComplete = useCallback((lessonId: string) => {
-    setProgress((prev) => {
-      const exists = prev.completedLessonIds.includes(lessonId);
-      const nextIds = exists
-        ? prev.completedLessonIds.filter((id) => id !== lessonId)
-        : [...prev.completedLessonIds, lessonId];
-      const next: LearningProgressState = {
-        completedLessonIds: nextIds,
-        lastVisitedLessonId: lessonId,
-        updatedAtIso: new Date().toISOString(),
-      };
-      writeLearningProgress(next);
-      return next;
-    });
+    const prev = readLearningProgress();
+    const exists = prev.completedLessonIds.includes(lessonId);
+    const nextIds = exists
+      ? prev.completedLessonIds.filter((id) => id !== lessonId)
+      : [...prev.completedLessonIds, lessonId];
+    const next: LearningProgressState = {
+      completedLessonIds: nextIds,
+      lastVisitedLessonId: lessonId,
+      updatedAtIso: new Date().toISOString(),
+    };
+    writeLearningProgress(next);
+    setProgress(next);
   }, []);
 
   const markLessonComplete = useCallback((lessonId: string) => {
-    setProgress((prev) => {
-      if (prev.completedLessonIds.includes(lessonId)) {
-        return prev;
-      }
-      const next: LearningProgressState = {
-        completedLessonIds: [...prev.completedLessonIds, lessonId],
-        lastVisitedLessonId: lessonId,
-        updatedAtIso: new Date().toISOString(),
-      };
-      writeLearningProgress(next);
-      return next;
-    });
+    const prev = readLearningProgress();
+    if (prev.completedLessonIds.includes(lessonId)) {
+      return;
+    }
+    const next: LearningProgressState = {
+      completedLessonIds: [...prev.completedLessonIds, lessonId],
+      lastVisitedLessonId: lessonId,
+      updatedAtIso: new Date().toISOString(),
+    };
+    writeLearningProgress(next);
+    setProgress(next);
   }, []);
 
   const setLastVisited = useCallback((lessonId: string) => {
-    setProgress((prev) => {
-      if (prev.lastVisitedLessonId === lessonId) {
-        return prev;
-      }
-      const next: LearningProgressState = {
-        ...prev,
-        lastVisitedLessonId: lessonId,
-        updatedAtIso: new Date().toISOString(),
-      };
-      writeLearningProgress(next);
-      return next;
-    });
+    const prev = readLearningProgress();
+    if (prev.lastVisitedLessonId === lessonId) {
+      return;
+    }
+    const next: LearningProgressState = {
+      ...prev,
+      lastVisitedLessonId: lessonId,
+      updatedAtIso: new Date().toISOString(),
+    };
+    writeLearningProgress(next);
+    setProgress(next);
   }, []);
 
   const resetProgress = useCallback(() => {
