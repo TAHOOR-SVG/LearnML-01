@@ -58,13 +58,6 @@
   font-size: 15px;
   font-weight: 550;
 }
-.dark .studio {
-  --paper: #121b2d;
-  --edge: #33405b;
-  --sub: #bac9e1;
-  --tint: #1d2941;
-  --accent: #99beff;
-}
 .studiohead,
 .studio .row,
 .studio summary,
@@ -331,6 +324,9 @@
 .studio input[type="search"],
 .studio input[type="number"] {
   border: 1px solid var(--edge);
+  background: #ffffff;
+  color: #334155;
+  color-scheme: light;
   padding: 13px;
   border-radius: 12px;
   line-height: 1.65;
@@ -1091,14 +1087,34 @@ body,
 body,
 #root > div {
   background: #f9faf7;
-  color: #172f31;
+  color: #14213d;
 }
-.studio {
+.studio,
+.dark .studio {
+  --paper: #ffffff;
   --accent: #0d574d;
   --tint: #edf6f1;
-  --sub: #435958;
-  --edge: #ceddd8;
+  --sub: #475569;
+  --edge: #dde5e2;
   font-weight: 500;
+  color: #334155;
+}
+.studio h1,
+.studio h2,
+.studio h3,
+.studio strong,
+.studio summary,
+.jump a,
+.recapline b {
+  color: #14213d;
+}
+.studio .paper p,
+.studio .why p,
+.recapline span {
+  color: #334155;
+}
+.studiohead p {
+  color: #475569;
 }
 .top nav .active,
 .top nav a:hover,
@@ -1109,7 +1125,8 @@ body,
 .studio h1 span,
 .guess > b,
 .numbers b,
-.studio .paper a {
+.studio .paper a,
+.jump a:hover {
   color: #095b4d;
 }
 .top nav .active {
@@ -1143,7 +1160,7 @@ body,
 }
 .welcome > div > p {
   font-size: 18px;
-  color: #3a5250;
+  color: #334155;
   max-width: 490px;
 }
 .kicker {
@@ -1252,6 +1269,7 @@ main .cta {
   background: white;
   color: #104f44;
   min-height: 44px;
+  color-scheme: light;
 }
 .studio .paper button[aria-pressed="true"],
 .studio .out button[aria-pressed="true"],
@@ -1276,7 +1294,7 @@ main button:disabled {
 .studio small,
 .studio .paper small {
   font-size: 14px;
-  color: #415957;
+  color: #475569;
 }
 .studio .out small,
 .studio .paper small {
@@ -1376,7 +1394,7 @@ main button:disabled {
   display: flex;
   align-items: center;
   gap: 18px;
-  color: #425650;
+  color: #475569;
   margin: 0 0 20px;
 }
 .demo button {
