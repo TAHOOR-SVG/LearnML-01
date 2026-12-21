@@ -37,16 +37,18 @@ const AVATAR_OPTIONS = [
 ];
 
 export const ProfilePage: React.FC = () => {
-  const { user, logout, deleteAccount } = useAuth();
+  const { user, emailVerified, resendVerificationEmail, updateDisplayName, logout, deleteAccount } = useAuth();
   const navigate = useNavigate();
   const { completedCount } = useUnifiedProgress();
   const { progress } = useAcademyProgress();
   const quizResults = readQuizResults();
-  const journey = readGuidedJourney();
 
   const [codingStats, setCodingStats] = useState<CodingProgressSnapshot | null>(null);
   const [editing, setEditing] = useState(false);
   const [selectedAvatar, setSelectedAvatar] = useState<string>('spark');
+  const [saving, setSaving] = useState(false);
+  const [profileNotice, setProfileNotice] = useState('');
+  const [verifyNotice, setVerifyNotice] = useState('');
 
   // Profile extended fields
   const [displayName, setDisplayName] = useState(user?.displayName || 'LearnML Student');
@@ -55,6 +57,10 @@ export const ProfilePage: React.FC = () => {
   const [yearOfStudy, setYearOfStudy] = useState('2nd Year');
   const [learningObjective, setLearningObjective] = useState('Master Core ML Algorithms');
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(20);
+
+  useEffect(() => {
+    if (user?.displayName) setDisplayName(user.displayName);
+  }, [user?.displayName]);
 
   useEffect(() => {
     void getCodingProgressSnapshot(CODING_EXERCISES.length, GUIDED_PYTHON_PROJECTS.length).then(
@@ -74,9 +80,15 @@ export const ProfilePage: React.FC = () => {
     } catch {}
   }, []);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaving(true);
+    setProfileNotice('');
     try {
+      const cleanName = displayName.trim();
+      if (cleanName && cleanName !== user?.displayName) {
+        await updateDisplayName(cleanName);
+      }
       const meta = {
         institution,
         course,
@@ -88,8 +100,22 @@ export const ProfilePage: React.FC = () => {
       };
       localStorage.setItem('learnml_profile_meta_v1', JSON.stringify(meta));
       setEditing(false);
+      setProfileNotice('Profile saved.');
+      setTimeout(() => setProfileNotice(''), 3000);
     } catch (err) {
-      console.error(err);
+      setProfileNotice(err instanceof Error ? err.message : 'Could not update profile.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSendVerification = async () => {
+    setVerifyNotice('');
+    try {
+      await resendVerificationEmail();
+      setVerifyNotice('Verification email sent.');
+    } catch (err) {
+      setVerifyNotice(err instanceof Error ? err.message : 'Could not send email right now.');
     }
   };
 
@@ -217,16 +243,40 @@ export const ProfilePage: React.FC = () => {
             <h1 className="text-2xl font-extrabold text-[#14213D] tracking-tight">
               {displayName}
             </h1>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs font-medium text-[#52615D]">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs font-medium text-[#52615D]">
               <span className="inline-flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-[#086B57]" aria-hidden="true" />
-                <span>{user.email || 'guest@learnml.edu'}</span>
+                <span>{user.email || 'No email attached'}</span>
               </span>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                  emailVerified
+                    ? 'bg-[#E8F6F0] text-[#086B57]'
+                    : 'bg-[#FFF0E3] text-[#B45309]'
+                }`}
+              >
+                {emailVerified ? 'Verified' : 'Unverified'}
+              </span>
+              {!emailVerified && user.email ? (
+                <button
+                  type="button"
+                  onClick={handleSendVerification}
+                  className="text-[11px] font-semibold text-[#086B57] hover:underline cursor-pointer"
+                >
+                  Send verification email
+                </button>
+              ) : null}
               <span className="inline-flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-[#086B57]" aria-hidden="true" />
                 <span>Student since {new Date(user.createdAt).toLocaleDateString()}</span>
               </span>
             </div>
+            {verifyNotice ? (
+              <p className="text-[11px] font-medium text-[#086B57]">{verifyNotice}</p>
+            ) : null}
+            {profileNotice ? (
+              <p className="text-[11px] font-medium text-[#086B57]">{profileNotice}</p>
+            ) : null}
             {institution && (
               <p className="text-xs text-[#52615D] flex items-center gap-1.5 justify-center sm:justify-start">
                 <School className="w-3.5 h-3.5 text-[#086B57]" />
@@ -397,10 +447,11 @@ export const ProfilePage: React.FC = () => {
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-xs"
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-xs cursor-pointer disabled:opacity-60"
             >
               <Check className="w-4 h-4" />
-              <span>Save Changes</span>
+              <span>{saving ? 'Saving…' : 'Save Changes'}</span>
             </button>
           </div>
         </form>

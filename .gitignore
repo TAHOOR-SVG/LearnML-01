@@ -10,3 +10,5 @@ coverage/
 training/*.zip
 training/*.npz
 offline.js
+.learnml-quota.json
+.learnml-quota.json.*.tmp

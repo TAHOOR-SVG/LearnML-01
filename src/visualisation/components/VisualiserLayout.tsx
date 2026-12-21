@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import { useAcademyProgress } from '../../learning/hooks/useAcademyProgress';
+import { useAskLearnML } from '../../services/AskLearnMLContext';
 import {
   ExperimentPanel,
   PageHeader,
@@ -107,6 +108,7 @@ export function VisualiserLayout<TState>({
 
   const { progress, setLanguage } = useAcademyProgress();
   const isHinglish = progress.language === 'hinglish';
+  const { updateTutorContext, openWithPrompt, setHideTrigger } = useAskLearnML();
 
   const { isGuided, setMode: setGlobalMode } = useExperienceMode();
   const [store, setStore] = useState(() => readVisualiserStorage());
@@ -132,6 +134,22 @@ export function VisualiserLayout<TState>({
     const updated = recordRecentVisualiser(meta.slug);
     setStore(updated);
   }, [meta.slug]);
+
+  useEffect(() => {
+    setHideTrigger(fullscreen);
+    return () => setHideTrigger(false);
+  }, [fullscreen, setHideTrigger]);
+
+  useEffect(() => {
+    updateTutorContext({
+      pageType: 'visualiser',
+      route: meta.route,
+      algorithm: meta.name,
+      learningObjective: meta.objective,
+      parameters: currentSnapshotParams,
+      metrics: currentSnapshotMetrics,
+    });
+  }, [meta.route, meta.name, meta.objective, currentSnapshotParams, currentSnapshotMetrics, updateTutorContext]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -305,6 +323,28 @@ export function VisualiserLayout<TState>({
                 <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>{isBookmarked ? 'Saved' : 'Save'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  openWithPrompt(
+                    isHinglish
+                      ? `${meta.name} visualiser ke current graph aur numbers ko simple Hinglish mein samjhao.`
+                      : `Explain the current ${meta.name} graph, parameters, and metrics simply.`,
+                    {
+                      pageType: 'visualiser',
+                      route: meta.route,
+                      algorithm: meta.name,
+                      parameters: currentSnapshotParams,
+                      metrics: currentSnapshotMetrics,
+                    },
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] border border-[#086B57]/30 bg-[#E8F6F0] text-xs font-bold text-[#086B57] hover:bg-[#D5ECE1] min-h-[38px] cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Explain This</span>
+              </button>
             </div>
           </div>
         </div>
@@ -367,6 +407,28 @@ export function VisualiserLayout<TState>({
                   <span>Related Lesson</span>
                 </Link>
               ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOptionsOpen(false);
+                  openWithPrompt(
+                    isHinglish
+                      ? `${meta.name} graph ko simple Hinglish mein samjhao.`
+                      : `Explain the current ${meta.name} graph and parameters simply.`,
+                    {
+                      pageType: 'visualiser',
+                      route: meta.route,
+                      algorithm: meta.name,
+                      parameters: currentSnapshotParams,
+                      metrics: currentSnapshotMetrics,
+                    },
+                  );
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-[#E8F6F0] border border-[#BCD2C7] text-xs font-bold text-[#086B57]"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Explain This</span>
+              </button>
             </div>
           </div>
         ) : null}

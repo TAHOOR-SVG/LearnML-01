@@ -3,19 +3,25 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
+  Code2,
   Compass,
   Cpu,
+  FlaskConical,
+  Layers,
+  LineChart,
   Play,
   RotateCcw,
 } from 'lucide-react';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { useUnifiedProgress } from '../hooks/useUnifiedProgress';
+import { useAuth } from '../services/AuthContext';
 import { markGuidedStep } from '../services/storage';
 import { inferWithDetails, type Digits } from '../models/live';
 import warmupSamples from '../data/warmup.json';
 import { HeroStationeryIllustration } from '../assets/ExperimentIllustrations';
 import { AccessibleDialog } from '../components/AccessibleDialog';
 import { DigitCanvas, type DigitPipelineSnapshots } from '../components/DigitCanvas';
+import { getPlatformStats } from '../utils/platformStats';
 import {
   LoadingState,
   PrimaryLinkButton,
@@ -41,14 +47,17 @@ async function getDigitsModel(): Promise<Digits> {
 export function HomePage() {
   usePageTitle(
     'How Machines Learn',
-    'Learn how Machine Learning works step by step through simple lessons, visual experiments, and hands-on model building.',
+    'Explore Machine Learning through interactive lessons, visual experiments and real Python projects. Learn at your own pace, from the fundamentals to practical applications.',
   );
 
+  const { user, firebaseUser } = useAuth();
   const {
     completedCount,
     totalSteps,
     nextIncompleteStep,
   } = useUnifiedProgress();
+
+  const stats = useMemo(() => getPlatformStats(), []);
 
   const [sampleIdx, setSampleIdx] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
@@ -69,7 +78,7 @@ export function HomePage() {
       const m = await getDigitsModel();
       setDigitsModel(m);
     } catch {
-      // keep silent fallback
+      // Keep quiet fallback
     } finally {
       setDemoLoading(false);
     }
@@ -77,7 +86,9 @@ export function HomePage() {
 
   const handleSelectSample = (idx: number) => {
     setSampleIdx(idx);
-    void ensureDigitsLoaded();
+    if (firebaseUser) {
+      void ensureDigitsLoaded();
+    }
   };
 
   const handleOpenLiveDemo = () => {
@@ -87,9 +98,10 @@ export function HomePage() {
 
   const activeSample = samples[sampleIdx] ?? samples[0];
   const normalizedPixels = activeSample.pixels.map((v) => v / 255);
-  const inference = digitsModel
-    ? inferWithDetails(normalizedPixels, digitsModel)
-    : null;
+  const inference =
+    firebaseUser && digitsModel
+      ? inferWithDetails(normalizedPixels, digitsModel)
+      : null;
   const topPred = inference?.predictions[0];
 
   const demoPredictions =
@@ -100,6 +112,7 @@ export function HomePage() {
 
   const isReturning = completedCount > 0;
   const journeyPct = totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
+  const firstName = (user?.displayName || 'Student').trim().split(/\s+/)[0];
 
   const primaryCtaTarget = isReturning
     ? nextIncompleteStep
@@ -109,7 +122,7 @@ export function HomePage() {
 
   const primaryCtaText = isReturning
     ? nextIncompleteStep
-      ? `Continue Learning`
+      ? 'Continue Learning'
       : 'View My Progress'
     : 'Start Learning';
 
@@ -140,13 +153,216 @@ export function HomePage() {
     [],
   );
 
+  // Visitor Landing Experience (signed-out)
+  if (!firebaseUser) {
+    const journeySteps = [
+      {
+        num: '01',
+        title: 'Learn',
+        desc: 'Structured, beginner-friendly lessons with plain analogies and clear formulas.',
+        icon: BookOpen,
+      },
+      {
+        num: '02',
+        title: 'Visualise',
+        desc: 'Interactive algorithm sandboxes that show how models move and decide.',
+        icon: LineChart,
+      },
+      {
+        num: '03',
+        title: 'Experiment',
+        desc: 'Hands-on digit recognition, spam detection, and movie recommendation labs.',
+        icon: FlaskConical,
+      },
+      {
+        num: '04',
+        title: 'Code',
+        desc: 'In-browser Python playground and guided notebooks with instant feedback.',
+        icon: Code2,
+      },
+      {
+        num: '05',
+        title: 'Build',
+        desc: 'No-code ML Studio to train, evaluate, compare, and inspect your own models.',
+        icon: Layers,
+      },
+    ];
+
+    return (
+      <div className="space-y-14 sm:space-y-18 pb-6">
+        {/* Split Editorial Hero */}
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-2 sm:pt-6">
+          <div className="lg:col-span-6 space-y-5">
+            <p className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-[0.12em] text-[#086B57]">
+              Independent Machine Learning Platform
+            </p>
+
+            <h1 className="text-[42px] sm:text-[60px] lg:text-[70px] font-extrabold tracking-[-0.03em] text-[#14213D] leading-[1.03]">
+              How machines
+              <br />
+              <span className="editorial-accent font-normal text-[48px] sm:text-[68px] lg:text-[80px]">
+                learn
+              </span>
+            </h1>
+
+            <p className="text-[15px] sm:text-[17px] text-[#334155] leading-relaxed max-w-lg">
+              Explore Machine Learning through interactive lessons, visual experiments and real Python projects. Learn at your own pace, from the fundamentals to practical applications.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <PrimaryLinkButton to="/signup" size="lg">
+                <span>Start Learning</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </PrimaryLinkButton>
+              <Link
+                to="/about"
+                className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[10px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-sm font-semibold text-[#14213D] hover:text-[#086B57] transition-colors"
+              >
+                <span>Explore LearnML</span>
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 space-y-2.5 max-w-[520px] w-full mx-auto lg:max-w-none">
+            <HeroStationeryIllustration
+              pixels={activeSample.pixels}
+              prediction={activeSample.answer}
+              confidencePct={98}
+              replayKey={replayKey}
+              className="w-full h-auto"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReplayKey((k) => k + 1)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-xs font-mono font-semibold text-[#14213D] min-h-[38px] cursor-pointer transition-colors"
+                  aria-label="Replay illustration preview"
+                >
+                  <RotateCcw className="w-3 h-3 text-[#086B57]" aria-hidden="true" />
+                  <span>Replay</span>
+                </button>
+                <span className="text-xs font-mono text-[#52615D]">Preview sample:</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {samples.map((s, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSelectSample(idx)}
+                    aria-pressed={sampleIdx === idx}
+                    aria-label={`Preview digit sample ${s.answer}`}
+                    className={`min-w-[38px] px-2.5 py-1.5 rounded-[8px] border text-xs font-mono font-bold transition-colors cursor-pointer min-h-[38px] ${
+                      sampleIdx === idx
+                        ? 'bg-[#C4EF91] border-[#94C66A] text-[#143A25]'
+                        : 'bg-white border-[#DCE4DF] text-[#334155] hover:border-[#086B57]'
+                    }`}
+                  >
+                    {s.answer}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Honest Platform Overview Counts */}
+        <section aria-label="Inside LearnML" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { value: stats.lessons, label: 'Interactive Lessons' },
+            { value: stats.visualisers, label: 'Algorithm Visualisers' },
+            { value: stats.guidedProjects, label: 'Guided Python Projects' },
+            { value: stats.glossaryTerms, label: 'Glossary Terms' },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="rounded-[16px] border border-[#DCE4DF] bg-white p-5 space-y-1"
+            >
+              <p className="text-[32px] sm:text-[36px] font-extrabold tracking-tight leading-none text-[#14213D] tabular-nums">
+                {item.value}
+              </p>
+              <p className="text-xs font-mono uppercase tracking-wider text-[#52615D] font-semibold">
+                {item.label}
+              </p>
+            </div>
+          ))}
+        </section>
+
+        {/* Calm Learning Journey Preview */}
+        <section aria-labelledby="journey-preview-heading" className="space-y-6">
+          <div className="space-y-1.5 max-w-xl">
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#086B57] font-semibold">
+              Your Learning Journey
+            </p>
+            <h2
+              id="journey-preview-heading"
+              className="text-[28px] sm:text-[34px] font-extrabold tracking-[-0.02em] text-[#14213D] leading-tight"
+            >
+              One clear path from idea to <span className="editorial-accent font-normal">working model</span>
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+            {journeySteps.map((step) => {
+              const Icon = step.icon;
+              return (
+                <div
+                  key={step.num}
+                  className="rounded-[16px] border border-[#DCE4DF] bg-white p-5 flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-bold text-[#086B57]">
+                      {step.num}
+                    </span>
+                    <div className="w-9 h-9 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
+                      <Icon className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-[#14213D]">{step.title}</h3>
+                    <p className="text-xs text-[#52615D] leading-relaxed">{step.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Quiet Sign-Up Callout */}
+        <section className="rounded-[20px] border border-[#BCD2C7] bg-[#E8F6F0] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5 max-w-xl">
+            <h2 className="font-serif text-[28px] sm:text-[34px] leading-tight text-[#14213D]">
+              Ready to build your first model?
+            </h2>
+            <p className="text-sm text-[#334155]">
+              Create a free personal student account to unlock all interactive labs, Python projects, saved progress, and Ask LearnML.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <PrimaryLinkButton to="/signup" size="md">
+              <span>Create Account</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </PrimaryLinkButton>
+            <Link
+              to="/login"
+              className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-[10px] border border-[#BCD2C7] bg-white hover:border-[#086B57] text-sm font-semibold text-[#14213D] transition-colors"
+            >
+              Sign In
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // Personalised Authenticated Student Dashboard
   return (
     <div className="space-y-12 sm:space-y-14 pb-4">
       {/* Section 1: Calm Split Editorial Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-10 items-center pt-1 sm:pt-4">
         <div className="lg:col-span-6 space-y-5">
           <p className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-[0.1em] text-[#086B57]">
-            Interactive Machine Learning for beginners
+            Welcome back, {firstName}
           </p>
 
           <h1 className="text-[40px] sm:text-[60px] lg:text-[70px] font-extrabold tracking-[-0.03em] text-[#14213D] leading-[1.03]">
@@ -198,9 +414,7 @@ export function HomePage() {
                 <RotateCcw className="w-3 h-3 text-[#086B57]" aria-hidden="true" />
                 <span>Replay</span>
               </button>
-              <span className="text-xs font-mono text-[#52615D]">
-                Sample:
-              </span>
+              <span className="text-xs font-mono text-[#52615D]">Sample:</span>
             </div>
             <div className="flex items-center gap-1.5">
               {samples.map((s, idx) => (
@@ -275,7 +489,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Section 3: Continue Your Journey (or 3-Step Intro for New Users) */}
+      {/* Section 3: Continue Your Journey */}
       <section className="rounded-[18px] border border-[#BCD2C7] bg-[#F4F9F6] p-5 sm:p-6">
         {isReturning ? (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">

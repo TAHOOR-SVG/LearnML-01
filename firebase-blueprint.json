@@ -111,6 +111,86 @@
         "xpEarned": { "type": "number" }
       },
       "required": ["dateKey"]
+    },
+    "ConversationRecord": {
+      "title": "ConversationRecord",
+      "description": "Saved Ask LearnML conversation thread",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "language": { "type": "string", "maxLength": 32 },
+        "messageCount": { "type": "number" }
+      },
+      "required": ["id", "title"]
+    },
+    "PracticeSession": {
+      "title": "PracticeSession",
+      "description": "AI-generated or adaptive practice question session",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "topic": { "type": "string", "maxLength": 128 },
+        "difficulty": { "type": "string", "maxLength": 32 },
+        "totalQuestions": { "type": "number" },
+        "score": { "type": "number" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "topic", "totalQuestions"]
+    },
+    "InterviewSession": {
+      "title": "InterviewSession",
+      "description": "Machine learning mock interview session record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "track": { "type": "string", "maxLength": 128 },
+        "difficulty": { "type": "string", "maxLength": 32 },
+        "questionCount": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "track"]
+    },
+    "TutorPreferences": {
+      "title": "TutorPreferences",
+      "description": "Student Ask LearnML language, depth, and cloud history opt-in preferences",
+      "type": "object",
+      "properties": {
+        "language": { "type": "string", "maxLength": 16 },
+        "experienceLevel": { "type": "string", "maxLength": 32 },
+        "cloudHistoryEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TutorMessage": {
+      "title": "TutorMessage",
+      "description": "Single message inside an Ask LearnML conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 16 },
+        "text": { "type": "string", "maxLength": 8000 },
+        "status": { "type": "string", "maxLength": 32 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "role", "text"]
+    },
+    "RevisionInsight": {
+      "title": "RevisionInsight",
+      "description": "Personalised revision item status",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "priority": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "moduleId"]
     }
   },
   "firestore": {
@@ -145,6 +225,30 @@
     "/users/{userId}/dailyActivity/{dateId}": {
       "schema": { "$ref": "#/entities/DailyActivity" },
       "description": "Subcollection tracking activity calendar days"
+    },
+    "/users/{userId}/tutorPreferences/{documentId}": {
+      "schema": { "$ref": "#/entities/TutorPreferences" },
+      "description": "Subcollection storing Ask LearnML preferences"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/ConversationRecord" },
+      "description": "Subcollection storing AI tutor conversations"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TutorMessage" },
+      "description": "Subcollection storing messages inside an AI tutor conversation"
+    },
+    "/users/{userId}/practiceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PracticeSession" },
+      "description": "Subcollection storing dynamic practice sessions"
+    },
+    "/users/{userId}/interviewSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Subcollection storing mock interview sessions"
+    },
+    "/users/{userId}/revisionInsights/{documentId}": {
+      "schema": { "$ref": "#/entities/RevisionInsight" },
+      "description": "Subcollection storing personalised revision statuses"
     }
   }
 }

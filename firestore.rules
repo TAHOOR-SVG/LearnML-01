@@ -21,7 +21,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -30,6 +30,74 @@ service cloud.firestore {
 
     function existing() {
       return resource.data;
+    }
+
+    function isValidOptionalString(field, maxLen) {
+      return !(field in incoming()) || (incoming()[field] is string && incoming()[field].size() <= maxLen);
+    }
+
+    function isValidTutorPreferences() {
+      return incoming().keys().hasOnly(['language', 'experienceLevel', 'cloudHistoryEnabled', 'updatedAt']) &&
+        isValidOptionalString('language', 16) &&
+        (!( 'language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
+        (!( 'experienceLevel' in incoming()) || incoming().experienceLevel in ['beginner', 'intermediate', 'advanced']) &&
+        (!( 'cloudHistoryEnabled' in incoming()) || incoming().cloudHistoryEnabled is bool) &&
+        isValidOptionalString('updatedAt', 64);
+    }
+
+    function isValidConversation() {
+      return incoming().keys().hasOnly(['id', 'title', 'language', 'messageCount', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasAll(['id', 'title']) &&
+        incoming().id is string && incoming().id.size() <= 128 &&
+        incoming().title is string && incoming().title.size() <= 256 &&
+        (!( 'language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
+        (!( 'messageCount' in incoming()) || (incoming().messageCount is number && incoming().messageCount >= 0 && incoming().messageCount <= 500)) &&
+        isValidOptionalString('createdAt', 64) &&
+        isValidOptionalString('updatedAt', 64);
+    }
+
+    function isValidTutorMessage() {
+      return incoming().keys().hasOnly(['id', 'role', 'text', 'timestamp', 'status']) &&
+        incoming().keys().hasAll(['id', 'role', 'text']) &&
+        incoming().id is string && incoming().id.size() <= 128 &&
+        incoming().role in ['user', 'model'] &&
+        incoming().text is string && incoming().text.size() <= 8000 &&
+        (!( 'status' in incoming()) || incoming().status in ['ok', 'unavailable', 'error', 'stopped']) &&
+        isValidOptionalString('timestamp', 64);
+    }
+
+    function isValidPracticeSession() {
+      return incoming().keys().hasOnly(['id', 'topic', 'difficulty', 'totalQuestions', 'score', 'isAiGenerated', 'completedAt']) &&
+        incoming().keys().hasAll(['id', 'topic', 'totalQuestions']) &&
+        incoming().id is string && incoming().id.size() <= 128 &&
+        incoming().topic is string && incoming().topic.size() <= 128 &&
+        incoming().totalQuestions is number && incoming().totalQuestions >= 1 && incoming().totalQuestions <= 100 &&
+        (!( 'score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100)) &&
+        (!( 'difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
+        (!( 'isAiGenerated' in incoming()) || incoming().isAiGenerated is bool) &&
+        isValidOptionalString('completedAt', 64);
+    }
+
+    function isValidInterviewSession() {
+      return incoming().keys().hasOnly(['id', 'track', 'difficulty', 'questionCount', 'finalScore', 'completedAt']) &&
+        incoming().keys().hasAll(['id', 'track']) &&
+        incoming().id is string && incoming().id.size() <= 128 &&
+        incoming().track is string && incoming().track.size() <= 128 &&
+        (!( 'questionCount' in incoming()) || (incoming().questionCount is number && incoming().questionCount >= 1 && incoming().questionCount <= 20)) &&
+        (!( 'finalScore' in incoming()) || (incoming().finalScore is number && incoming().finalScore >= 0 && incoming().finalScore <= 100)) &&
+        (!( 'difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
+        isValidOptionalString('completedAt', 64);
+    }
+
+    function isValidRevisionInsight() {
+      return incoming().keys().hasOnly(['id', 'moduleId', 'reason', 'priority', 'status', 'updatedAt']) &&
+        incoming().keys().hasAll(['id', 'moduleId']) &&
+        incoming().id is string && incoming().id.size() <= 128 &&
+        incoming().moduleId is string && incoming().moduleId.size() <= 128 &&
+        isValidOptionalString('reason', 400) &&
+        (!( 'priority' in incoming()) || incoming().priority in ['high', 'medium', 'low']) &&
+        (!( 'status' in incoming()) || incoming().status in ['active', 'skipped', 'completed']) &&
+        isValidOptionalString('updatedAt', 64);
     }
 
     // User Profile: Isolated to owner
@@ -49,7 +117,7 @@ service cloud.firestore {
 
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // Subcollections: strictly bounded to the owning student
+      // Phase 06 Subcollections: strictly bounded to the owning student
       match /lessonProgress/{lessonId} {
         allow read, write: if isOwner(userId) && isValidId(lessonId);
       }
@@ -76,6 +144,50 @@ service cloud.firestore {
 
       match /dailyActivity/{dateId} {
         allow read, write: if isOwner(userId) && isValidId(dateId);
+      }
+
+      // Phase 07: Context-Aware AI Tutor & Assessments (strict schema validation)
+      match /tutorPreferences/{documentId} {
+        allow read: if isOwner(userId) && isValidId(documentId);
+        allow create, update: if isOwner(userId) && isValidId(documentId) && isValidTutorPreferences();
+        allow delete: if isOwner(userId) && isValidId(documentId);
+      }
+
+      match /conversations/{conversationId} {
+        allow read: if isOwner(userId) && isValidId(conversationId);
+        allow create, update: if isOwner(userId) && isValidId(conversationId) && isValidConversation();
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow read: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+          allow create, update: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId) && isValidTutorMessage();
+          allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      match /practiceSessions/{sessionId} {
+        allow read: if isOwner(userId) && isValidId(sessionId);
+        allow create, update: if isOwner(userId) && isValidId(sessionId) && isValidPracticeSession();
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /interviewSessions/{sessionId} {
+        allow read: if isOwner(userId) && isValidId(sessionId);
+        allow create, update: if isOwner(userId) && isValidId(sessionId) && isValidInterviewSession();
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /revisionInsights/{documentId} {
+        allow read: if isOwner(userId) && isValidId(documentId);
+        allow create, update: if isOwner(userId) && isValidId(documentId) && isValidRevisionInsight();
+        allow delete: if isOwner(userId) && isValidId(documentId);
+      }
+
+      // Server-managed AI usage counters: clients can read own usage only, NEVER reset or modify quotas
+      match /aiUsage/{dateId} {
+        allow get: if isOwner(userId) && isValidId(dateId);
+        allow list: if false;
+        allow write: if false;
       }
     }
   }

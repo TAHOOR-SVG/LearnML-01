@@ -60,6 +60,7 @@ import {
 } from '../../components/ui/DesignSystem';
 import { getVisualisersForLesson } from '../../visualisation/registry/catalog';
 import { useExperienceMode } from '../../hooks/useExperienceMode';
+import { useAskLearnML } from '../../services/AskLearnMLContext';
 
 export const LessonReaderPage: React.FC = () => {
   const { moduleId, lessonId } = useParams<{
@@ -73,6 +74,7 @@ export const LessonReaderPage: React.FC = () => {
   const [notFound, setNotFound] = useState(false);
 
   const { isGuided } = useExperienceMode();
+  const { updateTutorContext, openWithPrompt } = useAskLearnML();
   const [inspectedTerm, setInspectedTerm] = useState<GlossaryEntry | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSavedToast, setNoteSavedToast] = useState<string | null>(null);
@@ -135,8 +137,20 @@ export const LessonReaderPage: React.FC = () => {
   useEffect(() => {
     if (mod && activeLesson) {
       startLesson(mod.id, activeLesson.id);
+      updateTutorContext({
+        pageType: 'lesson',
+        route: `/learn/${mod.id}/${activeLesson.id}`,
+        moduleId: mod.id,
+        moduleTitle: mod.title,
+        lessonId: activeLesson.id,
+        lessonTitle: activeLesson.title,
+        algorithm: undefined,
+        learningObjective: activeLesson.objective,
+        parameters: undefined,
+        metrics: undefined,
+      });
     }
-  }, [mod?.id, activeLesson?.id, startLesson, mod, activeLesson]);
+  }, [mod?.id, activeLesson?.id, startLesson, mod, activeLesson, updateTutorContext]);
 
   usePageTitle(
     activeLesson
@@ -326,6 +340,21 @@ export const LessonReaderPage: React.FC = () => {
             />
             <span>{isLessonBookmarked ? 'Saved' : 'Bookmark'}</span>
           </SecondaryButton>
+
+          <button
+            type="button"
+            onClick={() =>
+              openWithPrompt(
+                progress.language === 'hinglish'
+                  ? `"${activeLesson.title}" lesson ko simple analogy aur example ke saath samjhao.`
+                  : `Explain "${activeLesson.title}" simply with an everyday analogy and one check question.`,
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] border border-[#086B57]/30 bg-[#E8F6F0] hover:bg-[#D5ECE1] text-xs font-bold text-[#086B57] min-h-[38px] cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Ask Tutor</span>
+          </button>
 
           <button
             type="button"

@@ -8,8 +8,13 @@ import {
   Home,
 } from 'lucide-react';
 
+import { useAuth } from '../services/AuthContext';
+
 export const MobileBottomNav: React.FC = () => {
+  const { user } = useAuth();
   const { pathname } = useLocation();
+
+  if (!user) return null;
 
   const isExploreActive =
     pathname.startsWith('/explore') ||

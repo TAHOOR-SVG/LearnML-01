@@ -187,9 +187,9 @@ export function MyProgressPage() {
               </span>
             </div>
             <p className="text-xs text-[#52615D]">
-              {user
-                ? `Signed in as ${user.email}. Progress is securely backed up.`
-                : 'Browsing as Guest. Progress is kept in browser memory.'}
+              {user?.email
+                ? `Signed in as ${user.email}. Progress is backed up to your account.`
+                : 'Your learning progress is saved to your personal account.'}
             </p>
           </div>
         </div>

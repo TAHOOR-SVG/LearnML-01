@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   FileText,
   History,
+  MessageSquareText,
   RotateCcw,
+  Sparkles,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -44,6 +46,13 @@ import type {
   QuizQuestionDraft,
   QuizTopicStat,
 } from '../types';
+import { useAuth } from '../services/AuthContext';
+import { useAskLearnML } from '../services/AskLearnMLContext';
+import { validatePracticeQuestions } from '../tutor/validators';
+import { savePracticeSessionToCloud } from '../tutor/conversationStore';
+import type { PracticeQuestionType, TutorDepth } from '../tutor/types';
+
+const ACTIVE_QUIZ_KEY = 'learnml_active_quiz_draft_v1';
 
 type QuizStage = 'intro' | 'active' | 'summary';
 type QuizMode = 'quick' | 'full' | 'retry';
@@ -93,17 +102,79 @@ export const QuizPage: React.FC = () => {
     'Check your Machine Learning understanding with Quick (5) or Full (10) randomized assessments and topic feedback.',
   );
 
+  const { user } = useAuth();
+  const { openWithPrompt, getAuthHeaders, preferences, aiAvailable, refreshStatusAndUsage } = useAskLearnML();
+
   const [mode, setMode] = useState<QuizMode>('quick');
-  const [questions, setQuestions] = useState<QuizQuestionDraft[]>(() =>
-    prepareQuestions(QUIZ_QUESTIONS, 5),
-  );
-  const [stage, setStage] = useState<QuizStage>('intro');
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [selectedTopic, setSelectedTopic] = useState<string>(QUIZ_TOPICS[0] || 'Machine Learning Basics');
+  const [isAiSet, setIsAiSet] = useState(false);
+  const [genOpen, setGenOpen] = useState(false);
+  const [genCount, setGenCount] = useState<5 | 10 | 15>(5);
+  const [genDifficulty, setGenDifficulty] = useState<TutorDepth>('beginner');
+  const [genType, setGenType] = useState<PracticeQuestionType>('mixed');
+  const [genLoading, setGenLoading] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+
+  const [questions, setQuestions] = useState<QuizQuestionDraft[]>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_QUIZ_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed.questions) && parsed.questions.length > 0) {
+          return parsed.questions;
+        }
+      }
+    } catch {}
+    return prepareQuestions(QUIZ_QUESTIONS, 5);
+  });
+  const [stage, setStage] = useState<QuizStage>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_QUIZ_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.stage === 'active') return 'active';
+      }
+    } catch {}
+    return 'intro';
+  });
+  const [currentIdx, setCurrentIdx] = useState(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_QUIZ_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.currentIdx === 'number') return parsed.currentIdx;
+      }
+    } catch {}
+    return 0;
+  });
+  const [answers, setAnswers] = useState<Record<string, string>>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_QUIZ_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.answers && typeof parsed.answers === 'object') return parsed.answers;
+      }
+    } catch {}
+    return {};
+  });
   const [savedAttempts, setSavedAttempts] = useState<QuizAttemptRecord[]>(() =>
     readQuizResults(),
   );
   const [reportOpen, setReportOpen] = useState(false);
+
+  // Persist active quiz across refreshes
+  useEffect(() => {
+    try {
+      if (stage === 'active') {
+        localStorage.setItem(
+          ACTIVE_QUIZ_KEY,
+          JSON.stringify({ stage, mode, isAiSet, currentIdx, answers, questions }),
+        );
+      } else {
+        localStorage.removeItem(ACTIVE_QUIZ_KEY);
+      }
+    } catch {}
+  }, [stage, mode, isAiSet, currentIdx, answers, questions]);
 
   const currentQuestion = questions[currentIdx];
   const selectedOptionId = currentQuestion ? answers[currentQuestion.id] ?? null : null;
@@ -121,10 +192,77 @@ export const QuizPage: React.FC = () => {
   const startNewQuiz = (selectedMode: 'quick' | 'full') => {
     const count = selectedMode === 'quick' ? 5 : 10;
     setMode(selectedMode);
+    setIsAiSet(false);
     setQuestions(prepareQuestions(QUIZ_QUESTIONS, count));
     setAnswers({});
     setCurrentIdx(0);
     setStage('active');
+  };
+
+  const startModuleTest = (topic: string) => {
+    const filtered = QUIZ_QUESTIONS.filter((q) => q.topic === topic);
+    const pool = filtered.length >= 3 ? filtered : QUIZ_QUESTIONS;
+    setMode('quick');
+    setIsAiSet(false);
+    setQuestions(prepareQuestions(pool, Math.min(5, pool.length)));
+    setAnswers({});
+    setCurrentIdx(0);
+    setStage('active');
+  };
+
+  const handleGeneratePractice = async () => {
+    setGenError(null);
+    setGenLoading(true);
+    try {
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/tutor/generate-practice', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          topic: selectedTopic,
+          difficulty: genDifficulty,
+          count: genCount,
+          questionType: genType,
+          language: preferences.language,
+          requestId: `prac_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(
+          data.error ||
+            'AI practice generation is unavailable right now. Use curated LearnML quizzes instead.',
+        );
+      }
+      const checked = validatePracticeQuestions(data.questions);
+      if (checked.validQuestions.length === 0) {
+        throw new Error('Generated questions did not pass quality validation. Please use the curated bank.');
+      }
+      const mapped: QuizQuestionDraft[] = checked.validQuestions.map((q) => {
+        const opts = q.options.map((text, idx) => ({ id: `${q.id}_opt_${idx}`, text }));
+        return {
+          id: q.id,
+          topic: q.topic as QuizQuestionDraft['topic'],
+          prompt: q.question,
+          options: opts,
+          correctOptionId: opts[q.correctIndex].id,
+          explanation: q.explanation,
+          misconception: q.hint ? `Hint: ${q.hint}` : undefined,
+        };
+      });
+      setIsAiSet(true);
+      setMode('quick');
+      setQuestions(mapped);
+      setAnswers({});
+      setCurrentIdx(0);
+      setGenOpen(false);
+      setStage('active');
+      void refreshStatusAndUsage();
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : 'Unable to generate practice questions.');
+    } finally {
+      setGenLoading(false);
+    }
   };
 
   const startRetryIncorrect = () => {
@@ -184,6 +322,16 @@ export const QuizPage: React.FC = () => {
       };
       const updated = saveQuizResult(record);
       setSavedAttempts(updated);
+      if (user?.uid) {
+        void savePracticeSessionToCloud(user.uid, {
+          id: record.id,
+          topic: isAiSet ? selectedTopic : mode === 'full' ? 'Mixed Final Practice' : 'Quick Practice',
+          difficulty: genDifficulty,
+          totalQuestions: questions.length,
+          score: Math.round((correctCount / questions.length) * 100),
+          isAiGenerated: isAiSet,
+        }).catch(() => undefined);
+      }
       markGuidedStep('quiz');
       setStage('summary');
     }
@@ -322,7 +470,7 @@ export const QuizPage: React.FC = () => {
             <div className="rounded-[16px] border border-[#E8C5AB] bg-[#FFF0E3] p-5 flex flex-col justify-between gap-4">
               <div>
                 <p className="text-xs font-mono font-bold text-[#B45309]">
-                  Complete Coverage
+                  Final Practice Assessment
                 </p>
                 <h3 className="mt-1 text-lg font-extrabold text-[#14213D]">
                   Full Assessment (10 Questions)
@@ -342,6 +490,122 @@ export const QuizPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* Module Test + AI Practice Generator + Mock Interview */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#DCE4DF]">
+            <div className="rounded-[14px] border border-[#DCE4DF] bg-[#F9FAF7] p-4 space-y-3">
+              <div>
+                <p className="text-[11px] font-mono font-bold uppercase text-[#086B57]">Module Test</p>
+                <h3 className="text-sm font-extrabold text-[#14213D]">Focus on one topic</h3>
+              </div>
+              <div className="flex gap-2">
+                <select
+                  aria-label="Select quiz topic"
+                  value={selectedTopic}
+                  onChange={(e) => setSelectedTopic(e.target.value)}
+                  className="flex-1 min-w-0 rounded-lg border border-[#DCE4DF] bg-white px-2.5 py-2 text-xs text-[#14213D]"
+                >
+                  {QUIZ_TOPICS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <SecondaryButton size="sm" onClick={() => startModuleTest(selectedTopic)}>
+                  Start
+                </SecondaryButton>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGenOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#086B57] hover:underline cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{genOpen ? 'Hide AI Practice Generator' : 'Generate Custom Practice (AI)'}</span>
+              </button>
+            </div>
+
+            <div className="rounded-[14px] border border-[#CBE5D8] bg-[#F2F8F5] p-4 flex flex-col justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-mono font-bold uppercase text-[#086B57]">Viva &amp; Internship Prep</p>
+                <h3 className="text-sm font-extrabold text-[#14213D]">Mock Interview Practice</h3>
+                <p className="text-xs text-[#334155] mt-1">
+                  Answer 5 or 10 ML interview questions one by one and receive structured feedback.
+                </p>
+              </div>
+              <Link
+                to="/practice/interview"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#086B57] hover:underline"
+              >
+                <MessageSquareText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Open Mock Interview Studio →</span>
+              </Link>
+            </div>
+          </div>
+
+          {genOpen && (
+            <div className="rounded-[14px] border border-[#086B57]/30 bg-white p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold text-[#14213D]">Generate Custom Practice</h3>
+                <span className="text-[10.5px] font-mono px-2 py-0.5 rounded bg-[#E8F6F0] text-[#086B57] font-semibold">
+                  AI-generated practice · validated
+                </span>
+              </div>
+              {aiAvailable === false && (
+                <p className="text-xs text-[#6B4E16] bg-[#FFFDF6] border border-[#E7D8B1] rounded-lg px-3 py-2">
+                  Live AI generation is currently unavailable on this server. Curated Module Tests above work offline anytime.
+                </p>
+              )}
+              {genError && (
+                <p className="text-xs text-[#8F3A2B] bg-[#FFF7F5] border border-[#EAC6BF] rounded-lg px-3 py-2">
+                  {genError}
+                </p>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                <select
+                  value={genDifficulty}
+                  onChange={(e) => setGenDifficulty(e.target.value as TutorDepth)}
+                  className="rounded-lg border border-[#DCE4DF] bg-[#F9FAF7] px-2.5 py-2"
+                >
+                  <option value="beginner">Beginner</option>
+                  <option value="intermediate">Intermediate</option>
+                  <option value="advanced">Advanced</option>
+                </select>
+                <select
+                  value={genType}
+                  onChange={(e) => setGenType(e.target.value as PracticeQuestionType)}
+                  className="rounded-lg border border-[#DCE4DF] bg-[#F9FAF7] px-2.5 py-2"
+                >
+                  <option value="mixed">Mixed Types</option>
+                  <option value="mcq">Multiple Choice</option>
+                  <option value="true_false">True / False</option>
+                  <option value="scenario">Scenario Based</option>
+                  <option value="numerical">Numerical</option>
+                  <option value="predict_output">Predict Output</option>
+                  <option value="identify_mistake">Identify Mistake</option>
+                </select>
+                <select
+                  value={genCount}
+                  onChange={(e) => setGenCount(Number(e.target.value) as 5 | 10 | 15)}
+                  className="rounded-lg border border-[#DCE4DF] bg-[#F9FAF7] px-2.5 py-2"
+                >
+                  <option value={5}>5 Questions</option>
+                  <option value={10}>10 Questions</option>
+                  <option value={15}>15 Questions</option>
+                </select>
+              </div>
+              <div className="flex justify-end">
+                <PrimaryButton
+                  size="sm"
+                  onClick={() => void handleGeneratePractice()}
+                  disabled={genLoading || aiAvailable === false}
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{genLoading ? 'Generating…' : 'Generate Practice Set'}</span>
+                </PrimaryButton>
+              </div>
+            </div>
+          )}
         </ExperimentPanel>
       )}
 
@@ -349,13 +613,29 @@ export const QuizPage: React.FC = () => {
       {stage === 'active' && currentQuestion && (
         <ExperimentPanel className="space-y-6">
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono">
+            <div className="flex items-center justify-between text-xs font-mono gap-2 flex-wrap">
               <span className="font-bold text-[#086B57]">
                 {currentQuestion.topic}
+                {isAiSet ? ' · AI-generated practice' : ''}
               </span>
-              <span className="text-[#52615D] tabular-nums">
-                Question {currentIdx + 1} of {questions.length}
-              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openWithPrompt(
+                      `Give me a short conceptual hint (without giving away the final answer) for this question: "${currentQuestion.prompt}"`,
+                      { pageType: 'quiz', algorithm: currentQuestion.topic },
+                    )
+                  }
+                  className="inline-flex items-center gap-1 font-sans font-semibold text-[#086B57] hover:underline cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  <span>Ask Hint</span>
+                </button>
+                <span className="text-[#52615D] tabular-nums">
+                  Question {currentIdx + 1} of {questions.length}
+                </span>
+              </div>
             </div>
             <div
               className="w-full h-2.5 rounded-full bg-[#F9FAF7] border border-[#DCE4DF] overflow-hidden"

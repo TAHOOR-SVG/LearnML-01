@@ -5,8 +5,13 @@ import {
   Route,
   Routes,
 } from 'react-router-dom';
-import { ScrollRestoration } from './components/Footer';
+import { AskLearnMLProvider } from './services/AskLearnMLContext';
+import { AskLearnMLDrawer } from './components/AskLearnMLDrawer';
 import { MainLayout } from './layouts/MainLayout';
+import { ScrollRestoration } from './components/Footer';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { AuthProvider, useAuth } from './services/AuthContext';
+import { MigrationModal } from './components/MigrationModal';
 
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
@@ -84,8 +89,17 @@ const HistoryPage = lazy(() =>
 const QuizPage = lazy(() =>
   import('./pages/QuizPage').then((m) => ({ default: m.QuizPage })),
 );
+const MockInterviewPage = lazy(() =>
+  import('./pages/MockInterviewPage').then((m) => ({ default: m.MockInterviewPage })),
+);
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })),
+);
+const TermsPage = lazy(() =>
+  import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })),
 );
 const Recap = lazy(() =>
   import('./components/Journey').then((m) => ({ default: m.Recap })),
@@ -228,15 +242,22 @@ const ForgotPasswordPage = lazy(() =>
     default: m.ForgotPasswordPage,
   })),
 );
+const VerifyEmailPage = lazy(() =>
+  import('./pages/VerifyEmailPage').then((m) => ({
+    default: m.VerifyEmailPage,
+  })),
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({
+    default: m.ResetPasswordPage,
+  })),
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
-
-import { AuthProvider } from './services/AuthContext';
-import { MigrationModal } from './components/MigrationModal';
 
 const BrowserRouter = location.protocol === 'file:' ? HashRouter : WebRouter;
 
@@ -248,89 +269,91 @@ function RouteFallback() {
   );
 }
 
+function AuthenticatedTutor() {
+  const { firebaseUser } = useAuth();
+  if (!firebaseUser) return null;
+  return <AskLearnMLDrawer />;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ScrollRestoration />
-        <MainLayout>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/explore" element={<ExploreHubPage />} />
-              <Route path="/progress" element={<MyProgressPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/profile" element={<ProfilePage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/recap" element={<Recap />} />
-              <Route path="/onboarding" element={<OnboardingPage />} />
-              <Route path="/learn" element={<LearnAcademyPage />} />
-              <Route path="/learn/glossary" element={<GlossaryPage />} />
-              <Route path="/learn/bookmarks" element={<BookmarksPage />} />
-              <Route path="/learn/notes" element={<NotesPage />} />
-              <Route path="/learn/revision" element={<RevisionPage />} />
-              <Route path="/learn/:moduleId" element={<LessonReaderPage />} />
-              <Route
-                path="/learn/:moduleId/:lessonId"
-                element={<LessonReaderPage />}
-              />
-              <Route path="/visualise" element={<VisualiseHubPage />} />
-              <Route path="/visualise/linear-regression" element={<LinearRegressionVisualiserPage />} />
-              <Route path="/visualise/logistic-regression" element={<LogisticRegressionVisualiserPage />} />
-              <Route path="/visualise/knn" element={<KnnVisualiserPage />} />
-              <Route path="/visualise/decision-tree" element={<DecisionTreeVisualiserPage />} />
-              <Route path="/visualise/random-forest" element={<RandomForestVisualiserPage />} />
-              <Route path="/visualise/k-means" element={<KMeansVisualiserPage />} />
-              <Route path="/visualise/svm" element={<SvmVisualiserPage />} />
-              <Route path="/visualise/naive-bayes" element={<NaiveBayesVisualiserPage />} />
-              <Route path="/visualise/gradient-descent" element={<GradientDescentVisualiserPage />} />
-              <Route path="/visualise/neural-network" element={<NeuralNetworkVisualiserPage />} />
-              <Route path="/visualise/convolution" element={<ConvolutionVisualiserPage />} />
-              <Route path="/visualise/pca" element={<PcaVisualiserPage />} />
-              <Route path="/visualise/reinforcement-learning" element={<ReinforcementLearningVisualiserPage />} />
-              <Route path="/visualise/attention" element={<AttentionVisualiserPage />} />
-              <Route path="/visualise/mathematics" element={<MathematicsLabPage />} />
-              <Route path="/studio" element={<StudioShell />}>
-                <Route index element={<StudioHubPage />} />
-                <Route path="datasets" element={<SampleDatasetsPage />} />
-                <Route path="workspace" element={<StudioWorkspacePage />} />
-                <Route path="compare" element={<ModelComparePage />} />
-                <Route path="predict" element={<PredictionStudioPage />} />
-                <Route path="what-if" element={<WhatIfSimulatorPage />} />
-                <Route path="projects" element={<ProjectsPage />} />
-              </Route>
-              <Route path="/build/python" element={<PythonPlaygroundPage />} />
-              <Route path="/build/notebook" element={<NotebookPage />} />
-              <Route path="/build/projects" element={<GuidedProjectsPage />} />
-              <Route
-                path="/build/projects/:projectId"
-                element={<GuidedProjectWorkspacePage />}
-              />
-              <Route path="/experiments" element={<ExperimentsPage />} />
-              <Route
-                path="/experiments/movie-recommendation"
-                element={<MovieRecommendationPage />}
-              />
-              <Route
-                path="/experiments/spam-detection"
-                element={<SpamDetectionPage />}
-              />
-              <Route
-                path="/experiments/digit-recognition"
-                element={<DigitRecognitionPage />}
-              />
-              <Route path="/playground" element={<PlaygroundPage />} />
-              <Route path="/train" element={<TrainModelPage />} />
-              <Route path="/history" element={<HistoryPage />} />
-              <Route path="/quiz" element={<QuizPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
-          </Suspense>
-        </MainLayout>
-        <MigrationModal />
+        <AskLearnMLProvider>
+          <ScrollRestoration />
+          <MainLayout>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                {/* Public Routes */}
+                <Route path="/" element={<HomePage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/signup" element={<SignupPage />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                <Route path="/terms" element={<TermsPage />} />
+
+                {/* Protected Student Routes */}
+                <Route path="/explore" element={<ProtectedRoute><ExploreHubPage /></ProtectedRoute>} />
+                <Route path="/progress" element={<ProtectedRoute><MyProgressPage /></ProtectedRoute>} />
+                <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+                <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                <Route path="/recap" element={<ProtectedRoute><Recap /></ProtectedRoute>} />
+                <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
+                <Route path="/learn" element={<ProtectedRoute><LearnAcademyPage /></ProtectedRoute>} />
+                <Route path="/learn/glossary" element={<ProtectedRoute><GlossaryPage /></ProtectedRoute>} />
+                <Route path="/learn/bookmarks" element={<ProtectedRoute><BookmarksPage /></ProtectedRoute>} />
+                <Route path="/learn/notes" element={<ProtectedRoute><NotesPage /></ProtectedRoute>} />
+                <Route path="/learn/revision" element={<ProtectedRoute><RevisionPage /></ProtectedRoute>} />
+                <Route path="/learn/:moduleId" element={<ProtectedRoute><LessonReaderPage /></ProtectedRoute>} />
+                <Route path="/learn/:moduleId/:lessonId" element={<ProtectedRoute><LessonReaderPage /></ProtectedRoute>} />
+                <Route path="/visualise" element={<ProtectedRoute><VisualiseHubPage /></ProtectedRoute>} />
+                <Route path="/visualise/linear-regression" element={<ProtectedRoute><LinearRegressionVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/logistic-regression" element={<ProtectedRoute><LogisticRegressionVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/knn" element={<ProtectedRoute><KnnVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/decision-tree" element={<ProtectedRoute><DecisionTreeVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/random-forest" element={<ProtectedRoute><RandomForestVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/k-means" element={<ProtectedRoute><KMeansVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/svm" element={<ProtectedRoute><SvmVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/naive-bayes" element={<ProtectedRoute><NaiveBayesVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/gradient-descent" element={<ProtectedRoute><GradientDescentVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/neural-network" element={<ProtectedRoute><NeuralNetworkVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/convolution" element={<ProtectedRoute><ConvolutionVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/pca" element={<ProtectedRoute><PcaVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/reinforcement-learning" element={<ProtectedRoute><ReinforcementLearningVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/attention" element={<ProtectedRoute><AttentionVisualiserPage /></ProtectedRoute>} />
+                <Route path="/visualise/mathematics" element={<ProtectedRoute><MathematicsLabPage /></ProtectedRoute>} />
+                <Route path="/studio" element={<ProtectedRoute><StudioShell /></ProtectedRoute>}>
+                  <Route index element={<StudioHubPage />} />
+                  <Route path="datasets" element={<SampleDatasetsPage />} />
+                  <Route path="workspace" element={<StudioWorkspacePage />} />
+                  <Route path="compare" element={<ModelComparePage />} />
+                  <Route path="predict" element={<PredictionStudioPage />} />
+                  <Route path="what-if" element={<WhatIfSimulatorPage />} />
+                  <Route path="projects" element={<ProjectsPage />} />
+                </Route>
+                <Route path="/build/python" element={<ProtectedRoute><PythonPlaygroundPage /></ProtectedRoute>} />
+                <Route path="/build/notebook" element={<ProtectedRoute><NotebookPage /></ProtectedRoute>} />
+                <Route path="/build/projects" element={<ProtectedRoute><GuidedProjectsPage /></ProtectedRoute>} />
+                <Route path="/build/projects/:projectId" element={<ProtectedRoute><GuidedProjectWorkspacePage /></ProtectedRoute>} />
+                <Route path="/experiments" element={<ProtectedRoute><ExperimentsPage /></ProtectedRoute>} />
+                <Route path="/experiments/movie-recommendation" element={<ProtectedRoute><MovieRecommendationPage /></ProtectedRoute>} />
+                <Route path="/experiments/spam-detection" element={<ProtectedRoute><SpamDetectionPage /></ProtectedRoute>} />
+                <Route path="/experiments/digit-recognition" element={<ProtectedRoute><DigitRecognitionPage /></ProtectedRoute>} />
+                <Route path="/playground" element={<ProtectedRoute><PlaygroundPage /></ProtectedRoute>} />
+                <Route path="/train" element={<ProtectedRoute><TrainModelPage /></ProtectedRoute>} />
+                <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
+                <Route path="/quiz" element={<ProtectedRoute><QuizPage /></ProtectedRoute>} />
+                <Route path="/practice/interview" element={<ProtectedRoute><MockInterviewPage /></ProtectedRoute>} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
+          </MainLayout>
+          <AuthenticatedTutor />
+          <MigrationModal />
+        </AskLearnMLProvider>
       </AuthProvider>
     </BrowserRouter>
   );

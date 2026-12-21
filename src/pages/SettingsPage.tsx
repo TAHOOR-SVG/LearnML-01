@@ -15,12 +15,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { readLearningProgress, readQuizResults, readGuidedJourney } from '../services/storage';
+import { useAskLearnML } from '../services/AskLearnMLContext';
 
 export const SettingsPage: React.FC = () => {
-  const { user, syncStatus, logout, deleteAccount, sendPasswordReset } = useAuth();
+  const { user, emailVerified, resendVerificationEmail, syncStatus, logout, deleteAccount, sendPasswordReset } = useAuth();
+  const { preferences: tutorPrefs, setCloudHistoryEnabled, clearAllHistory } = useAskLearnML();
+  const [aiCleared, setAiCleared] = useState(false);
   const navigate = useNavigate();
   const [exported, setExported] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [verifySent, setVerifySent] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
   // Preferences
@@ -66,7 +70,7 @@ export const SettingsPage: React.FC = () => {
         version: '1.0.0',
         user: user
           ? { uid: user.uid, email: user.email, displayName: user.displayName }
-          : 'guest',
+          : null,
         learningProgress: readLearningProgress(),
         quizResults: readQuizResults(),
         guidedJourney: readGuidedJourney(),
@@ -157,30 +161,57 @@ export const SettingsPage: React.FC = () => {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Current User</p>
               <p className="text-sm font-semibold text-[#14213D]">
-                {user ? user.displayName || user.email : 'Guest Student'}
+                {user?.displayName || user?.email || 'LearnML Student'}
               </p>
             </div>
             {user && (
               <button
                 type="button"
                 onClick={() => navigate('/profile')}
-                className="text-xs font-bold text-[#086B57] hover:underline"
+                className="text-xs font-bold text-[#086B57] hover:underline cursor-pointer"
               >
                 Edit Profile →
               </button>
             )}
           </div>
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Email Verification</p>
               <p className="text-xs text-[#52615D]">
-                {user?.email ? 'Authenticated via Firebase Auth' : 'Local guest session'}
+                {emailVerified
+                  ? 'Your email address is verified.'
+                  : 'Verify your email to secure account recovery.'}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-[#E8F6F0] text-[#086B57]">
-              Verified
-            </span>
+            <div className="flex items-center gap-2">
+              {!emailVerified && user?.email ? (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await resendVerificationEmail();
+                      setVerifySent(true);
+                      setTimeout(() => setVerifySent(false), 4000);
+                    } catch {
+                      // Non-blocking
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-semibold text-[#14213D] hover:bg-[#E8F6F0] cursor-pointer"
+                >
+                  {verifySent ? 'Verification Sent' : 'Send Verification Email'}
+                </button>
+              ) : null}
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase ${
+                  emailVerified
+                    ? 'bg-[#E8F6F0] text-[#086B57]'
+                    : 'bg-[#FFF0E3] text-[#B45309]'
+                }`}
+              >
+                {emailVerified ? 'Verified' : 'Unverified'}
+              </span>
+            </div>
           </div>
 
           {user?.email && (
@@ -419,6 +450,63 @@ export const SettingsPage: React.FC = () => {
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Account</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 4B. ASK LEARNML AI PRIVACY */}
+      <div className="bg-white rounded-[24px] border border-[#DCE4DF] p-6 sm:p-8 shadow-[0_8px_30px_rgba(20,33,61,0.05)] space-y-5">
+        <div>
+          <h2 className="text-base font-extrabold text-[#14213D]">Ask LearnML Privacy &amp; History</h2>
+          <p className="text-xs text-[#52615D] mt-1">
+            When live AI is enabled, only your message and minimal learning context (never raw datasets, private notes, or auth tokens) are sent to the server for educational processing.
+          </p>
+        </div>
+
+        <div className="space-y-4 divide-y divide-[#DCE4DF]">
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <div>
+              <p className="text-sm font-bold text-[#14213D]">Sync AI Chat History to Cloud</p>
+              <p className="text-xs text-[#52615D]">
+                Optional opt-in for signed-in students to continue chats across devices.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={tutorPrefs.cloudHistoryEnabled}
+              disabled={!user}
+              onClick={() => void setCloudHistoryEnabled(!tutorPrefs.cloudHistoryEnabled)}
+              className={`w-12 h-6 rounded-full transition-colors relative shrink-0 cursor-pointer disabled:opacity-40 ${
+                tutorPrefs.cloudHistoryEnabled ? 'bg-[#086B57]' : 'bg-[#DCE4DF]'
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white transition-transform ${
+                  tutorPrefs.cloudHistoryEnabled ? 'translate-x-6' : ''
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 pt-4">
+            <div>
+              <p className="text-sm font-bold text-[#14213D]">Clear AI Tutor History</p>
+              <p className="text-xs text-[#52615D]">
+                Remove saved Ask LearnML conversations from this browser and your account.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await clearAllHistory();
+                setAiCleared(true);
+                setTimeout(() => setAiCleared(false), 2500);
+              }}
+              className="px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs font-bold text-[#14213D] hover:border-[#086B57] cursor-pointer shrink-0"
+            >
+              {aiCleared ? 'Cleared' : 'Clear Chats'}
             </button>
           </div>
         </div>

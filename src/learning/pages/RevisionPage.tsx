@@ -14,6 +14,9 @@ import { useAcademyProgress } from '../hooks/useAcademyProgress';
 import { rateRevisionItem } from '../services/curriculumStorage';
 import { KnowledgeCheckQuestion } from '../components/InteractiveExercises';
 import type { KnowledgeCheckItem } from '../types/curriculum';
+import { buildPersonalisedRevisionPlan } from '../../tutor/revisionEngine';
+import { useAskLearnML } from '../../services/AskLearnMLContext';
+import { Sparkles } from 'lucide-react';
 import {
   EmptyState,
   ExperimentPanel,
@@ -30,7 +33,19 @@ export const RevisionPage: React.FC = () => {
     'Deterministic 1, 3, 7, 14, and 30-day spaced repetition flashcards and missed-question practice.',
   );
 
-  const { revisionQueue, recordCheck } = useAcademyProgress();
+  const { progress, revisionQueue, recordCheck } = useAcademyProgress();
+  const { openWithPrompt } = useAskLearnML();
+  const [skippedIds, setSkippedIds] = useState<string[]>([]);
+
+  const personalisedPlan = useMemo(
+    () =>
+      buildPersonalisedRevisionPlan({
+        completedLessonIds: progress.completedLessonKeys,
+        weakTopics: revisionQueue.map((r) => r.concept),
+        skippedIds,
+      }),
+    [progress.completedLessonKeys, revisionQueue, skippedIds],
+  );
 
   // Flashcards deck backed by GLOSSARY_ENTRIES (first 18 core foundational concepts)
   const flashcardDeck = useMemo(() => GLOSSARY_ENTRIES.slice(0, 18), []);
@@ -109,6 +124,86 @@ export const RevisionPage: React.FC = () => {
           Rating <strong>Hard</strong> resets to 1 day; <strong>Good</strong> steps forward (`1 → 3 → 7 → 14 → 30` days); <strong>Easy</strong> jumps two intervals ahead.
         </p>
       </ResultPanel>
+
+      {/* Personalised Revision Recommendations */}
+      {personalisedPlan.length > 0 && (
+        <section aria-label="Personalised revision plan" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-extrabold text-[#14213D]">
+              Recommended for You
+            </h2>
+            {skippedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSkippedIds([])}
+                className="text-xs font-semibold text-[#086B57] hover:underline"
+              >
+                Show skipped ({skippedIds.length})
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {personalisedPlan.map((rec) => (
+              <div
+                key={rec.id}
+                className="rounded-[16px] border border-[#DCE4DF] bg-white p-4 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-mono font-bold uppercase">
+                    <span
+                      className={
+                        rec.priority === 'high'
+                          ? 'text-[#9A3412]'
+                          : rec.priority === 'medium'
+                            ? 'text-[#086B57]'
+                            : 'text-[#52615D]'
+                      }
+                    >
+                      {rec.priority} priority · {rec.moduleTitle}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-extrabold text-[#14213D]">
+                    {rec.lessonTitle || rec.moduleTitle}
+                  </h3>
+                  <p className="text-xs text-[#52615D] leading-relaxed">{rec.reason}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#EDF2EE]">
+                  <Link
+                    to={rec.route}
+                    className="px-3 py-1.5 rounded-lg bg-[#086B57] text-white text-xs font-semibold hover:bg-[#065444]"
+                  >
+                    Open Lesson
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openWithPrompt(
+                        `Help me revise "${rec.lessonTitle || rec.moduleTitle}" in 3 quick bullet points and give me 1 recall question.`,
+                        {
+                          pageType: 'revision',
+                          moduleTitle: rec.moduleTitle,
+                          lessonTitle: rec.lessonTitle,
+                        },
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#CBE5D8] bg-[#E8F6F0] text-xs font-semibold text-[#086B57]"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Ask Tutor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSkippedIds((prev) => [...prev, rec.id])}
+                    className="ml-auto text-xs text-[#64736E] hover:text-[#14213D]"
+                  >
+                    Later
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Interactive Flashcards */}
       <section aria-label="Interactive flashcards" className="space-y-4">

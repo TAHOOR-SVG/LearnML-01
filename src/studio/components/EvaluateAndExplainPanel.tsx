@@ -26,6 +26,7 @@ import {
 } from '../storage/projectStorage';
 import { triggerDownloadText } from '../parsers/datasetParser';
 import { ExperimentPanel, PrimaryButton, ResultPanel, SecondaryButton } from '../../components/ui/DesignSystem';
+import { useAskLearnML } from '../../services/AskLearnMLContext';
 
 interface EvaluateAndExplainPanelProps {
   mode: 'evaluate' | 'predict';
@@ -48,6 +49,7 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
   const [includeKnnRows, setIncludeKnnRows] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [importOk, setImportOk] = useState<string | null>(null);
+  const { openWithPrompt } = useAskLearnML();
 
   const evalBundle = model?.evaluation;
   const activeEval =
@@ -254,6 +256,65 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
           </span>
         </div>
       ) : null}
+
+      {/* Ask LearnML aggregate metrics-only actions */}
+      <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[#CBE5D8] bg-[#F2F8F5] px-3.5 py-2.5">
+        <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#086B57] mr-1">
+          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+          Explain my model (metrics only, no raw rows sent):
+        </span>
+        {[
+          ['Performance', 'Explain what my model evaluation scores mean simply.'],
+          ['Overfitting check', 'Check whether my train vs validation/test metrics suggest overfitting or underfitting.'],
+          ['Improve score', 'What 2–3 practical steps could improve this model responsibly?'],
+        ].map(([label, promptText]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => {
+              const summaryMetrics: Record<string, string | number | boolean> = {
+                algorithm: model.name,
+                problemType: model.problemType,
+                split: activeEval?.splitLabel ?? 'validation',
+                sampleCount: activeEval?.sampleCount ?? 0,
+              };
+              if (activeEval?.classification) {
+                summaryMetrics.accuracy = Number(activeEval.classification.accuracy.toFixed(4));
+                summaryMetrics.precision = Number(activeEval.classification.precisionMacro.toFixed(4));
+                summaryMetrics.recall = Number(activeEval.classification.recallMacro.toFixed(4));
+                summaryMetrics.f1 = Number(activeEval.classification.f1Macro.toFixed(4));
+              }
+              if (evalBundle?.train?.classification) {
+                summaryMetrics.trainAccuracy = Number(evalBundle.train.classification.accuracy.toFixed(4));
+              }
+              if (activeEval?.regression) {
+                summaryMetrics.rmse = Number(activeEval.regression.rmse.toFixed(4));
+                summaryMetrics.mae = Number(activeEval.regression.mae.toFixed(4));
+                if (activeEval.regression.r2 !== null) {
+                  summaryMetrics.r2 = Number(activeEval.regression.r2.toFixed(4));
+                }
+              }
+              if (activeEval?.clustering) {
+                summaryMetrics.clusters = activeEval.clustering.clusterCount;
+                if (activeEval.clustering.silhouetteScore !== null) {
+                  summaryMetrics.silhouette = Number(activeEval.clustering.silhouetteScore.toFixed(4));
+                }
+              }
+              openWithPrompt(promptText, {
+                pageType: 'studio',
+                route: '/studio/workspace',
+                algorithm: model.name,
+                metrics: summaryMetrics,
+                parameters: undefined,
+                codeSnippet: undefined,
+              });
+            }}
+            className="px-2.5 py-1 rounded-lg bg-white border border-[#BCD2C7] text-[11px] font-semibold text-[#086B57] hover:bg-[#E8F6F0] cursor-pointer"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {/* CLASSIFICATION */}
       {activeEval?.classification ? (

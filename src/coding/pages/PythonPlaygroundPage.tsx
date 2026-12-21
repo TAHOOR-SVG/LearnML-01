@@ -16,10 +16,14 @@ import {
   Play,
   RotateCcw,
   Save,
+  Sparkles,
   Square,
   Trash2,
 } from 'lucide-react';
 import { usePageTitle } from '../../hooks/usePageTitle';
+import { useAskLearnML } from '../../services/AskLearnMLContext';
+import { extractPreviewSnippet } from '../../tutor/contextSanitizer';
+import { getNextHintLevel } from '../../tutor/validators';
 import { CODING_EXERCISES, CODING_TRACKS, getExerciseById } from '../exercises/catalog';
 import { pyodideClient } from '../runtime/pyodideClient';
 import {
@@ -116,6 +120,8 @@ export const PythonPlaygroundPage: React.FC = () => {
 
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const { updateTutorContext, requestCodeShare, registerCodeInserter, setHideTrigger } = useAskLearnML();
+  const [hintLevel, setHintLevel] = useState<number>(0);
 
   const activeExercise: CodingExercise | null = useMemo(
     () => (activeExerciseId ? getExerciseById(activeExerciseId) ?? null : null),
@@ -124,6 +130,61 @@ export const PythonPlaygroundPage: React.FC = () => {
 
   // Subscribe to runtime status
   useEffect(() => pyodideClient.onStatus(setRuntimeStatus), []);
+
+  // Keep tutor context privacy-safe (no auto-sending raw code)
+  useEffect(() => {
+    updateTutorContext({
+      pageType: 'playground',
+      route: '/build/python',
+      algorithm: activeExercise?.title || 'Python Playground',
+      learningObjective: activeExercise?.objective || 'Practice Python for Machine Learning',
+      parameters: undefined,
+      metrics: undefined,
+    });
+  }, [activeExercise, updateTutorContext]);
+
+  useEffect(() => {
+    setHideTrigger(fullscreen);
+    return () => setHideTrigger(false);
+  }, [fullscreen, setHideTrigger]);
+
+  // Register safe code inserter (never auto-executes)
+  useEffect(() => {
+    registerCodeInserter((snippet: string) => {
+      setCode(snippet);
+      setUnsaved(true);
+      setSaveBanner('Inserted snippet — review before running');
+      setTimeout(() => setSaveBanner(null), 2600);
+    });
+    return () => registerCodeInserter(null);
+  }, [registerCodeInserter]);
+
+  const handleOpenCodeMentor = (
+    mode: 'explain_code' | 'explain_error' | 'review_solution' | 'explain_output' | 'hint',
+  ) => {
+    const preview = extractPreviewSnippet(code);
+    const nextHint = mode === 'hint' ? getNextHintLevel(hintLevel) : undefined;
+    if (nextHint) setHintLevel(nextHint);
+
+    const promptMap = {
+      explain_code: 'Explain what this Python code excerpt does step by step.',
+      explain_error: 'Explain this Python error and how I can fix it safely.',
+      review_solution: 'Review my Python solution and suggest one clean improvement.',
+      explain_output: 'Explain what this output means in plain Python/ML terms.',
+      hint: `Give me a Level ${nextHint} hint for this Python task.`,
+    };
+
+    requestCodeShare({
+      mode,
+      prompt: promptMap[mode],
+      codeSnippet: preview.text,
+      errorMessage: result?.error ? `${result.error.type}: ${result.error.message}` : undefined,
+      outputExcerpt: result?.stdout ? result.stdout.slice(0, 400) : undefined,
+      taskDescription: activeExercise?.problemStatement || scriptTitle,
+      hintLevel: nextHint,
+      redactedCount: preview.redactedCount,
+    });
+  };
 
   // Load saved local state on mount
   useEffect(() => {
@@ -637,8 +698,32 @@ export const PythonPlaygroundPage: React.FC = () => {
               className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#086B57]" />
-              <span className="hidden sm:inline">Explain This Example</span>
-              <span className="sm:hidden">Explain</span>
+              <span className="hidden sm:inline">Explain Example</span>
+              <span className="sm:hidden">Guide</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenCodeMentor(result?.error ? 'explain_error' : 'explain_code')}
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#086B57]/30 bg-[#E8F6F0] text-xs font-semibold text-[#086B57] hover:bg-[#D5ECE1]"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{result?.error ? 'Explain Error' : 'Explain Code'}</span>
+              <span className="sm:hidden">Tutor</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenCodeMentor('hint')}
+              className="hidden md:inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+            >
+              <Lightbulb className="w-3.5 h-3.5 text-[#086B57]" />
+              <span>Hint {Math.min(hintLevel + 1, 4)}/4</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenCodeMentor(result?.stdout ? 'explain_output' : 'review_solution')}
+              className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+            >
+              <span>{result?.stdout ? 'Explain Output' : 'Review Solution'}</span>
             </button>
           </div>
 
