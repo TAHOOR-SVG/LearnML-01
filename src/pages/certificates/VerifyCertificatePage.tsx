@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react';
-import { LearnMLLogo } from '../../assets/LearnMLLogo';
+import { BrandIcon } from '../../brand/BrandIcon';
 import { verifyCertificatePublic } from '../../services/certificationApi';
 import type { PublicVerificationResponse } from '../../shared/certificationTypes';
 
@@ -26,7 +26,7 @@ export const VerifyCertificatePage: React.FC = () => {
   // Set noindex meta cleanly so private student verification pages aren't indexed
   useEffect(() => {
     const prevTitle = document.title;
-    document.title = 'Verify Certificate · LearnML';
+    document.title = 'Verify Certificate · Learnbit';
     const meta = document.createElement('meta');
     meta.name = 'robots';
     meta.content = 'noindex, nofollow, noarchive';
@@ -88,28 +88,28 @@ export const VerifyCertificatePage: React.FC = () => {
       <div className="flex items-center justify-between gap-3">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B57] hover:underline"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6842FA] hover:underline"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Back to LearnML</span>
+          <span>Back to Learnbit</span>
         </Link>
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#14213D]">
-          <LearnMLLogo className="w-5 h-5" />
-          <span>LearnML · Verification</span>
+        <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#141329]">
+          <BrandIcon className="w-5 h-5" />
+          <span>Learnbit · Verification</span>
         </div>
       </div>
 
       {/* Header & Exact-ID Search */}
       <section className="bg-white rounded-[22px] border border-[#DCE4DF] p-5 sm:p-8 shadow-xs space-y-5">
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             Public Certificate Verification
           </p>
-          <h1 className="font-serif text-[30px] sm:text-[38px] leading-[1.1] text-[#14213D]">
-            Verify a LearnML credential.
+          <h1 className="font-serif text-[30px] sm:text-[38px] leading-[1.1] text-[#141329]">
+            Verify a Learnbit credential.
           </h1>
           <p className="text-sm text-[#52615D] leading-relaxed">
-            Enter the exact Verification ID printed beneath the certificate QR code. For learner privacy, LearnML only returns exact-ID matches and never publishes a searchable directory.
+            Enter the exact Verification ID printed beneath the certificate QR code. For learner privacy, Learnbit only returns exact-ID matches and never publishes a searchable directory.
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export const VerifyCertificatePage: React.FC = () => {
           className="bg-white rounded-[20px] border border-[#DCE4DF] p-8 text-center text-sm text-[#52615D]"
           role="status"
         >
-          Checking the LearnML verification registry…
+          Checking the Learnbit verification registry…
         </div>
       )}
 
@@ -159,7 +159,7 @@ export const VerifyCertificatePage: React.FC = () => {
         >
           <div className="flex items-start gap-3.5">
             {result.state === 'valid' ? (
-              <div className="w-12 h-12 rounded-full bg-[#EDF7F2] border border-[#DCE7E2] flex items-center justify-center shrink-0">
+              <div className="w-12 h-12 rounded-full bg-[#EDF7F2] border border-[#DCE4DF] flex items-center justify-center shrink-0">
                 <svg
                   viewBox="0 0 28 28"
                   fill="none"
@@ -191,9 +191,9 @@ export const VerifyCertificatePage: React.FC = () => {
             )}
 
             <div className="space-y-1">
-              <p className="font-mono text-[11px] uppercase tracking-wider font-bold text-[#086B5B]">
+              <p className="font-mono text-[11px] uppercase tracking-wider font-bold text-[#6842FA]">
                 {result.state === 'valid'
-                  ? 'Official LearnML Registry'
+                  ? 'Official Learnbit Registry'
                   : result.state === 'revoked'
                     ? 'Revoked Certificate'
                     : result.state === 'superseded'
@@ -202,7 +202,7 @@ export const VerifyCertificatePage: React.FC = () => {
                         ? 'Verification Unavailable'
                         : 'Record Not Found'}
               </p>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-[#14213D]">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#141329]">
                 {result.state === 'valid'
                   ? 'Credential Verified'
                   : result.state === 'revoked'
@@ -223,7 +223,7 @@ export const VerifyCertificatePage: React.FC = () => {
                 <p className="text-[11px] font-mono uppercase tracking-wider text-[#52615D]">
                   Awarded To
                 </p>
-                <p className="font-serif text-xl font-bold text-[#075447]">
+                <p className="font-serif text-xl font-bold text-[#141329]">
                   {result.recipientName}
                 </p>
               </div>
@@ -231,13 +231,13 @@ export const VerifyCertificatePage: React.FC = () => {
                 <p className="text-[11px] font-mono uppercase tracking-wider text-[#52615D]">
                   Course Completed
                 </p>
-                <p className="text-sm font-bold text-[#14213D]">{result.courseTitle}</p>
+                <p className="text-sm font-bold text-[#141329]">{result.courseTitle}</p>
               </div>
               <div className="rounded-[14px] bg-white border border-[#DCE4DF] p-4 space-y-1">
                 <p className="text-[11px] font-mono uppercase tracking-wider text-[#52615D]">
                   Issue Date
                 </p>
-                <p className="text-sm font-semibold text-[#14213D]">
+                <p className="text-sm font-semibold text-[#141329]">
                   {result.issuedAt
                     ? new Date(result.issuedAt).toLocaleDateString('en-GB', {
                         day: '2-digit',
@@ -251,8 +251,8 @@ export const VerifyCertificatePage: React.FC = () => {
                 <p className="text-[11px] font-mono uppercase tracking-wider text-[#52615D]">
                   Issuer &amp; Score
                 </p>
-                <p className="text-sm font-semibold text-[#14213D]">
-                  {result.issuerName || 'LearnML'}
+                <p className="text-sm font-semibold text-[#141329]">
+                  {result.issuerName || 'Learnbit'}
                   {result.showScorePublicly && typeof result.scorePercent === 'number'
                     ? ` · ${result.scorePercent.toFixed(0)}%`
                     : ' · Score private'}
@@ -272,7 +272,7 @@ export const VerifyCertificatePage: React.FC = () => {
               </p>
               <Link
                 to={`/verify/${encodeURIComponent(result.supersededByVerificationId)}`}
-                className="text-xs font-bold text-[#086B57] hover:underline"
+                className="text-xs font-bold text-[#6842FA] hover:underline"
               >
                 View replacement →
               </Link>
@@ -290,32 +290,32 @@ export const VerifyCertificatePage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#141329] hover:border-[#6842FA] cursor-pointer"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-[#086B57]" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-[#087F5B]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Link copied' : 'Copy link'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57] cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#141329] hover:border-[#6842FA] cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print summary</span>
               </button>
             </div>
-            <Link to="/about" className="text-xs font-semibold text-[#086B57] hover:underline">
-              About LearnML
+            <Link to="/about" className="text-xs font-semibold text-[#6842FA] hover:underline">
+              About Learnbit
             </Link>
           </div>
 
           <p className="text-[11px] text-[#52615D] leading-relaxed flex items-start gap-2">
-            <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-[#087F5B] shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               {result.disclaimer ||
-                'Issued by LearnML as an independent certificate of course completion.'}{' '}
+                'Issued by Learnbit as an independent certificate of course completion.'}{' '}
               {result.unproctoredNotice ||
-                'Online unproctored examination completed under the LearnML student honour pledge.'}
+                'Online unproctored examination completed under the Learnbit student honour pledge.'}
             </span>
           </p>
         </section>

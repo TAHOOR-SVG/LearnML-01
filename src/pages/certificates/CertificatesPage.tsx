@@ -113,7 +113,7 @@ export const CertificatesPage: React.FC = () => {
             Your achievements.
           </h1>
           <p className="text-sm text-[#52615D] max-w-xl leading-relaxed">
-            Learn through the full interactive curriculum at your own pace, or take the final assessment directly whenever you feel ready. Pass at 80% or above to earn a verifiable LearnML certificate.
+            Learn through the full interactive curriculum at your own pace, or take the final assessment directly whenever you feel ready. Pass at 80% or above to earn a verifiable Learnbit certificate.
           </p>
         </div>
 

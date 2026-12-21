@@ -101,7 +101,7 @@ export const SettingsPage: React.FC = () => {
   const handleExportData = () => {
     try {
       const data = {
-        app: 'LearnML',
+        app: 'Learnbit',
         version: '2.0.0',
         user: user
           ? { uid: user.uid, email: user.email, displayName: user.displayName }
@@ -121,7 +121,7 @@ export const SettingsPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `learnml-student-data-${Date.now()}.json`;
+      a.download = `learnbit-student-data-${Date.now()}.json`;
       a.click();
       URL.revokeObjectURL(url);
       setExported(true);
@@ -230,7 +230,7 @@ export const SettingsPage: React.FC = () => {
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Current User</p>
               <p className="text-sm font-semibold text-[#14213D]">
-                {user?.displayName || user?.email || 'LearnML Student'}
+                {user?.displayName || user?.email || 'Learnbit Student'}
               </p>
             </div>
             {user && (
@@ -604,10 +604,10 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 4B. ASK LEARNML AI PRIVACY */}
+      {/* 4B. ASK BITTY AI PRIVACY */}
       <div className="bg-white rounded-[24px] border border-[#DCE4DF] p-6 sm:p-8 shadow-[0_8px_30px_rgba(20,33,61,0.05)] space-y-5">
         <div>
-          <h2 className="text-base font-extrabold text-[#14213D]">Ask LearnML Privacy &amp; History</h2>
+          <h2 className="text-base font-extrabold text-[#14213D]">Ask Bitty Privacy &amp; History</h2>
           <p className="text-xs text-[#52615D] mt-1">
             When live AI is enabled, only your message and minimal learning context (never raw datasets, private notes, or auth tokens) are sent to the server for educational processing.
           </p>
@@ -643,7 +643,7 @@ export const SettingsPage: React.FC = () => {
             <div>
               <p className="text-sm font-bold text-[#14213D]">Clear AI Tutor History</p>
               <p className="text-xs text-[#52615D]">
-                Remove saved Ask LearnML conversations from this browser and your account.
+                Remove saved Ask Bitty conversations from this browser and your account.
               </p>
             </div>
             <button

@@ -39,8 +39,8 @@ function makeWelcomeMessage(language: TutorLanguage): ChatMessage {
     role: 'model',
     text:
       language === 'hinglish'
-        ? 'Namaste! Main Ask LearnML hoon — aapka personal ML tutor. Koi bhi concept, visualiser graph, Python error ya model score simple Hinglish mein samajhne ke liye poochhein.'
-        : 'Hello! I am Ask LearnML, your personal learning assistant. Ask me to explain any concept, visualiser graph, Python error, or model score step by step.',
+        ? 'Namaste! Main Bitty hoon — Learnbit par aapka personal AI learning companion. Koi bhi concept, visualiser graph, Python error ya model score poochhein!'
+        : "Hi, I'm Bitty, your AI learning companion from Learnbit. Ask me to explain any concept, visualiser graph, Python error, or model score step by step.",
     timestamp: new Date().toISOString(),
     status: 'ok',
   };
@@ -576,7 +576,7 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         appendMessageToActive({
           id: `m_${Date.now()}`,
           role: 'model',
-          text: 'Network interruption while contacting Ask LearnML. You can explore the related LearnML learning resources below while offline.',
+          text: 'Network interruption while contacting Ask Bitty. You can explore the related Learnbit learning resources below while offline.',
           timestamp: new Date().toISOString(),
           status: 'error',
           resources: relatedRefs,
@@ -716,3 +716,6 @@ export function useAskLearnML(): AskLearnMLContextValue {
   }
   return ctx;
 }
+
+export const useAskBitty = useAskLearnML;
+export const AskBittyProvider = AskLearnMLProvider;

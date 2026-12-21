@@ -5,7 +5,7 @@ import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import { sanitizeInternalRedirect } from '../utils/authRedirect';
 import { AUTH_REVOKED_NOTICE_KEY } from '../services/sessionCleanup';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
-import { LearnMLLogo } from '../assets/LearnMLLogo';
+import { BrandIcon } from '../brand/BrandIcon';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 function GoogleIcon() {
@@ -32,7 +32,7 @@ function GoogleIcon() {
 }
 
 export const LoginPage: React.FC = () => {
-  usePageTitle('Sign In', 'Sign in to your LearnML student account to continue learning.');
+  usePageTitle('Sign In', 'Sign in to your Learnbit student account to continue learning.');
 
   const {
     login,
@@ -104,10 +104,10 @@ export const LoginPage: React.FC = () => {
         {/* Left Editorial Artwork */}
         <div className="hidden lg:block lg:col-span-6">
           <div className="rounded-[20px] border border-[#DCE4DF] bg-white p-8 space-y-5">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold">
-              LearnML Student Space
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
+              Learnbit Student Space
             </p>
-            <h2 className="font-serif text-[36px] leading-[1.08] text-[#14213D]">
+            <h2 className="font-serif text-[36px] leading-[1.08] text-[#141329]">
               See it clearly. Build it yourself.
             </h2>
             <p className="text-sm text-[#52615D] leading-relaxed">
@@ -122,12 +122,12 @@ export const LoginPage: React.FC = () => {
           <div className="bg-white md:border md:border-[#DCE4DF] rounded-[20px] p-5 sm:p-8 border border-[#E5ECE8] md:shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-5 sm:space-y-6">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 lg:hidden mb-2">
-                <div className="w-8 h-8 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
-                  <LearnMLLogo className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-[10px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center">
+                  <BrandIcon className="w-5 h-5" />
                 </div>
-                <span className="text-sm font-extrabold tracking-tight text-[#14213D]">LearnML</span>
+                <span className="text-sm font-extrabold tracking-tight text-[#141329]">Learnbit</span>
               </div>
-              <h1 className="font-serif text-[32px] sm:text-[38px] leading-[1.1] text-[#14213D]">
+              <h1 className="font-serif text-[32px] sm:text-[38px] leading-[1.1] text-[#141329]">
                 Welcome back.
               </h1>
               <p className="text-sm text-[#52615D]">
@@ -256,11 +256,11 @@ export const LoginPage: React.FC = () => {
             </form>
 
             <div className="pt-4 border-t border-[#DCE4DF] text-center text-sm text-[#52615D]">
-              New to LearnML?{' '}
+              New to Learnbit?{' '}
               <Link
                 to="/signup"
                 state={rawFrom ? { from: destination } : undefined}
-                className="font-semibold text-[#086B57] hover:underline"
+                className="font-semibold text-[#6842FA] hover:underline"
               >
                 Create an Account
               </Link>

@@ -268,7 +268,7 @@ export const FinalExamPage: React.FC = () => {
               Ready when you are.
             </h1>
             <p className="text-sm text-[#52615D] leading-relaxed">
-              This timed examination unlocks your independent LearnML certificate. Read the rules carefully before starting.
+              This timed examination unlocks your independent Learnbit certificate. Read the rules carefully before starting.
             </p>
           </div>
 
@@ -294,7 +294,7 @@ export const FinalExamPage: React.FC = () => {
           <ul className="space-y-2 text-xs text-[#475569] leading-relaxed list-disc pl-5">
             <li>No negative marking. Unanswered questions earn 0 marks.</li>
             <li>You may retry after a 30-minute cooldown, up to 3 attempts per rolling 24 hours.</li>
-            <li>Ask LearnML AI Tutor is paused server-side during your active attempt.</li>
+            <li>Ask Bitty AI Tutor is paused server-side during your active attempt.</li>
             <li>Your timer runs continuously on the server and cannot be paused after starting.</li>
             <li>Answers auto-save securely. Refreshing safely resumes your active session.</li>
             <li>Passing never alters or skips your curriculum lesson history.</li>

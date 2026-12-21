@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
-import { LearnMLLogo } from '../../assets/LearnMLLogo';
+import { BrandIcon } from '../../brand/BrandIcon';
 import { CreatorSignature } from '../../assets/CreatorSignature';
 
 interface CertificatePreviewCardProps {
@@ -59,13 +59,13 @@ export const CertificatePreviewCard: React.FC<CertificatePreviewCardProps> = ({
           {/* Top Brand Row */}
           <div className="text-center space-y-1">
             <div className="inline-flex items-center gap-1.5 justify-center">
-              <LearnMLLogo className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4 sm:w-5 sm:h-5'} />
+              <BrandIcon className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4 sm:w-5 sm:h-5'} />
               <span
                 className={`font-extrabold tracking-tight text-[#14213D] ${
                   compact ? 'text-[10px]' : 'text-xs sm:text-sm'
                 }`}
               >
-                LearnML
+                Learnbit
               </span>
             </div>
             <p
@@ -141,11 +141,11 @@ export const CertificatePreviewCard: React.FC<CertificatePreviewCardProps> = ({
                 Mulla Tahoor Irfan
               </p>
               <p
-                className={`font-medium text-[#086B5B] truncate ${
+                className={`font-medium text-[#6842FA] truncate ${
                   compact ? 'text-[6px]' : 'text-[7px] sm:text-[8.5px]'
                 }`}
               >
-                Creator &amp; Developer, LearnML
+                Creator &amp; Developer, Learnbit
               </p>
               {!isSample && certificateId && !compact && (
                 <p className="font-mono text-[6.5px] sm:text-[7.5px] text-[#475569] truncate">

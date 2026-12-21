@@ -231,7 +231,7 @@ export const QuizPage: React.FC = () => {
       if (!res.ok) {
         throw new Error(
           data.error ||
-            'AI practice generation is unavailable right now. Use curated LearnML quizzes instead.',
+            'AI practice generation is unavailable right now. Use curated Learnbit quizzes instead.',
         );
       }
       const checked = validatePracticeQuestions(data.questions);

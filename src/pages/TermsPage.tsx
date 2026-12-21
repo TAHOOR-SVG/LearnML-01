@@ -8,80 +8,80 @@ export const TermsPage: React.FC = () => {
       <div>
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B5B] hover:underline mb-4"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6842FA] hover:underline mb-4"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Back to Home</span>
         </Link>
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-[10px] bg-[#EDF7F2] border border-[#DCE7E2] flex items-center justify-center">
-            <FileText className="w-5 h-5 text-[#086B5B]" aria-hidden="true" />
+          <div className="w-10 h-10 rounded-[10px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center">
+            <FileText className="w-5 h-5 text-[#6842FA]" aria-hidden="true" />
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             Terms &amp; Conditions
           </p>
         </div>
-        <h1 className="font-serif text-[38px] sm:text-[44px] leading-[1.08] text-[#14213D]">
+        <h1 className="font-serif text-[38px] sm:text-[44px] leading-[1.08] text-[#141329]">
           Simple terms for independent learning.
         </h1>
         <p className="mt-3 text-sm text-[#52615D]">
-          Clear terms governing LearnML accounts, open assessments, certificates, and interactive tools.
+          Clear terms governing Learnbit accounts, open assessments, certificates, and interactive tools.
         </p>
       </div>
 
-      <div className="bg-white border border-[#DCE7E2] rounded-[20px] p-6 sm:p-8 space-y-7 text-sm text-[#334155] leading-relaxed">
+      <div className="bg-white border border-[#DCE4DF] rounded-[20px] p-6 sm:p-8 space-y-7 text-sm text-[#334155] leading-relaxed">
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">1. Purpose &amp; Independent Certificates</h2>
+          <h2 className="text-base font-bold text-[#141329]">1. Purpose &amp; Independent Certificates</h2>
           <p>
-            LearnML is an independent, self-paced educational platform designed to help individual learners build genuine understanding in Machine Learning through interactive lessons, visualisations, ML Studio experiments, and Python practice. LearnML is not an accredited university and does not grant academic degrees. Learners may study the curriculum first or take the Final Assessment directly and earn an independent LearnML Certificate of Completion by scoring 80% or above.
+            Learnbit is an independent, self-paced educational platform designed to help individual learners build genuine understanding in Machine Learning through interactive lessons, visualisations, ML Studio experiments, and Python practice. Learnbit is not an accredited university and does not grant academic degrees. Learners may study the curriculum first or take the Final Assessment directly and earn an independent Learnbit Certificate of Completion by scoring 80% or above.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">2. Assessments, Retests &amp; Integrity</h2>
+          <h2 className="text-base font-bold text-[#141329]">2. Assessments, Retests &amp; Integrity</h2>
           <p>
-            Final assessments are timed, online unproctored evaluations (50 questions, 60 minutes, no negative marking) completed under the student honour pledge. A minimum score of 80% is required to pass. If an attempt does not pass, learners may retry after a 30-minute cooldown, up to 3 attempts within any rolling 24-hour window. Ask LearnML AI tutoring is paused server-side during an active attempt. Certificates may be revoked or superseded if issued in error, due to verified name corrections, or following substantiated academic dishonesty.
+            Final assessments are timed, online unproctored evaluations (50 questions, 60 minutes, no negative marking) completed under the student honour pledge. A minimum score of 80% is required to pass. If an attempt does not pass, learners may retry after a 30-minute cooldown, up to 3 attempts within any rolling 24-hour window. Ask Bitty AI tutoring is paused server-side during an active attempt. Certificates may be revoked or superseded if issued in error, due to verified name corrections, or following substantiated academic dishonesty.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">3. Your Account &amp; Security</h2>
+          <h2 className="text-base font-bold text-[#141329]">3. Your Account &amp; Security</h2>
           <p>
             Please keep your account credentials secure and avoid sharing accounts or attempting to bypass assessment limits, security rules, or daily service quotas. If you sign in on a shared computer, use the shared-device session option or sign out across all devices from Settings.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">4. Educational Content &amp; AI Assistance</h2>
+          <h2 className="text-base font-bold text-[#141329]">4. Educational Content &amp; AI Assistance</h2>
           <p>
-            Curated lessons, visualisations, and Python projects are provided for learning purposes. Optional responses generated by Ask LearnML may occasionally contain inaccuracies—always verify critical logic, mathematics, and code behavior against tests and documentation.
+            Curated lessons, visualisations, and Python projects are provided for learning purposes. Optional responses generated by Ask Bitty may occasionally contain inaccuracies—always verify critical logic, mathematics, and code behavior against tests and documentation.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">5. Acceptable Use &amp; Local Datasets</h2>
+          <h2 className="text-base font-bold text-[#141329]">5. Acceptable Use &amp; Local Datasets</h2>
           <p>
-            Do not upload sensitive personal records, private credentials, or confidential datasets into ML Studio, the Python Playground, or Ask LearnML prompts. You remain responsible for any local files you explore in your browser.
+            Do not upload sensitive personal records, private credentials, or confidential datasets into ML Studio, the Python Playground, or Ask Bitty prompts. You remain responsible for any local files you explore in your browser.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">6. Open Datasets &amp; Attribution</h2>
+          <h2 className="text-base font-bold text-[#141329]">6. Open Datasets &amp; Attribution</h2>
           <p>
-            Public demonstration datasets referenced inside LearnML (such as MNIST, the UCI SMS Spam Collection, and MovieLens) remain the property of their respective authors under their original terms. Clearly labeled synthetic datasets are included solely for interactive learning.
+            Public demonstration datasets referenced inside Learnbit (such as MNIST, the UCI SMS Spam Collection, and MovieLens) remain the property of their respective authors under their original terms. Clearly labeled synthetic datasets are included solely for interactive learning.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">7. Privacy &amp; Creator Information</h2>
+          <h2 className="text-base font-bold text-[#141329]">7. Privacy &amp; Creator Information</h2>
           <p>
             Please review our{' '}
-            <Link to="/privacy" className="text-[#086B5B] font-semibold hover:underline">
+            <Link to="/privacy" className="text-[#6842FA] font-semibold hover:underline">
               Privacy Policy
             </Link>{' '}
             to understand how your data is handled, and visit{' '}
-            <Link to="/about" className="text-[#086B5B] font-semibold hover:underline">
-              About LearnML
+            <Link to="/about" className="text-[#6842FA] font-semibold hover:underline">
+              About Learnbit
             </Link>{' '}
             for background on the platform created by Mulla Tahoor Irfan.
           </p>

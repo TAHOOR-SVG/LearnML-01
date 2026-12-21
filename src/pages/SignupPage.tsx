@@ -4,7 +4,7 @@ import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import { sanitizeInternalRedirect } from '../utils/authRedirect';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
-import { LearnMLLogo } from '../assets/LearnMLLogo';
+import { BrandIcon } from '../brand/BrandIcon';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 function GoogleIcon() {
@@ -31,7 +31,7 @@ function GoogleIcon() {
 }
 
 export const SignupPage: React.FC = () => {
-  usePageTitle('Create Account', 'Create your personal LearnML student account and start exploring Machine Learning.');
+  usePageTitle('Create Account', 'Create your personal Learnbit student account and start exploring Machine Learning.');
 
   const { signup, loginWithGoogle, firebaseUser, loading } = useAuth();
   const navigate = useNavigate();
@@ -114,7 +114,7 @@ export const SignupPage: React.FC = () => {
               Learn Machine Learning at your own pace.
             </h2>
             <p className="text-sm text-[#52615D] leading-relaxed">
-              One personal account unlocks structured lessons, visual algorithm labs, browser-based Python projects, ML Studio, quizzes, and Ask LearnML.
+              One personal account unlocks structured lessons, visual algorithm labs, browser-based Python projects, ML Studio, quizzes, and Ask Bitty.
             </p>
             <AuthNotebookIllustration className="w-full max-w-[380px] mx-auto pt-2" />
           </div>
@@ -125,10 +125,10 @@ export const SignupPage: React.FC = () => {
           <div className="bg-white border border-[#E5ECE8] md:border-[#DCE4DF] rounded-[20px] p-5 sm:p-8 md:shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-4 sm:space-y-5">
             <div className="space-y-1.5">
               <div className="flex items-center gap-2 lg:hidden mb-2">
-                <div className="w-8 h-8 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
-                  <LearnMLLogo className="w-5 h-5" />
+                <div className="w-8 h-8 rounded-[10px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center">
+                  <BrandIcon className="w-5 h-5" />
                 </div>
-                <span className="text-sm font-extrabold tracking-tight text-[#14213D]">LearnML</span>
+                <span className="text-sm font-extrabold tracking-tight text-[#141329]">Learnbit</span>
               </div>
               <h1 className="font-serif text-[31px] sm:text-[38px] leading-[1.1] text-[#14213D]">
                 Let&apos;s start learning.

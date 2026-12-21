@@ -67,7 +67,7 @@ export const ProfilePage: React.FC = () => {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   // Profile extended fields
-  const [displayName, setDisplayName] = useState(user?.displayName || 'LearnML Student');
+  const [displayName, setDisplayName] = useState(user?.displayName || 'Learnbit Student');
   const [institution, setInstitution] = useState('');
   const [course, setCourse] = useState('Computer Science / Data Science');
   const [yearOfStudy, setYearOfStudy] = useState('2nd Year');
@@ -371,7 +371,7 @@ export const ProfilePage: React.FC = () => {
                     <Sparkles className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-[#14213D]">Ask LearnML</p>
+                    <p className="text-[14px] font-semibold text-[#14213D]">Ask Bitty</p>
                     <p className="text-[11.5px] text-[#52615D]">Personalised AI tutor</p>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
@@ -385,7 +385,7 @@ export const ProfilePage: React.FC = () => {
                     <Info className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-[#14213D]">About LearnML</p>
+                    <p className="text-[14px] font-semibold text-[#14213D]">About Learnbit</p>
                   </div>
                   <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
                 </Link>
@@ -758,7 +758,7 @@ export const ProfilePage: React.FC = () => {
       <div className="hidden md:block bg-white rounded-[20px] border border-red-200 p-5 sm:p-6 space-y-3">
         <h2 className="text-sm font-extrabold text-red-800 tracking-tight">Danger Zone</h2>
         <p className="text-xs text-[#52615D] leading-relaxed">
-          Permanently delete your LearnML account, cloud records, and local progress data. This operation cannot be reversed.
+          Permanently delete your Learnbit account, cloud records, and local progress data. This operation cannot be reversed.
         </p>
         <button
           type="button"

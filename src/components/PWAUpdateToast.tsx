@@ -25,7 +25,7 @@ export const PWAUpdateToast: React.FC = () => {
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-bold text-[#14213D]">Update available</p>
-        <p className="text-[11.5px] text-[#52615D]">Refresh to load the latest LearnML version.</p>
+        <p className="text-[11.5px] text-[#52615D]">Refresh to load the latest Learnbit version.</p>
       </div>
       <button
         type="button"

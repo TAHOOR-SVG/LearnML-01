@@ -258,7 +258,7 @@ export function HomePage() {
           </section>
 
           {/* Compact 3-item feature preview */}
-          <section aria-label="Inside LearnML" className="space-y-2.5 pt-1">
+          <section aria-label="Inside Learnbit" className="space-y-2.5 pt-1">
             {[
               {
                 title: `${stats.lessons} Interactive Lessons`,
@@ -299,7 +299,7 @@ export function HomePage() {
 
           <div className="flex items-center justify-center gap-5 pt-1 text-xs font-semibold text-[#52615D]">
             <Link to="/about" className="hover:text-[#086B57] underline underline-offset-4">
-              About LearnML
+              About Learnbit
             </Link>
             <Link to="/privacy" className="hover:text-[#086B57]">
               Privacy
@@ -340,7 +340,7 @@ export function HomePage() {
                   to="/about"
                   className="inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-[10px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-sm font-semibold text-[#14213D] hover:text-[#086B57] transition-colors"
                 >
-                  <span>Explore LearnML</span>
+                  <span>Explore Learnbit</span>
                 </Link>
               </div>
             </div>
@@ -389,7 +389,7 @@ export function HomePage() {
           </section>
 
         {/* Honest Platform Overview Counts */}
-        <section aria-label="Inside LearnML" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <section aria-label="Inside Learnbit" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
             { value: stats.lessons, label: 'Interactive Lessons' },
             { value: stats.visualisers, label: 'Algorithm Visualisers' },
@@ -457,7 +457,7 @@ export function HomePage() {
               Ready to build your first model?
             </h2>
             <p className="text-sm text-[#334155]">
-              Create a free personal student account to unlock all interactive labs, Python projects, saved progress, and Ask LearnML.
+              Create a free personal student account to unlock all interactive labs, Python projects, saved progress, and Ask Bitty.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -840,7 +840,7 @@ export function HomePage() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-3">
               <p className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[#086B57]">
-                How LearnML works in 3 simple steps
+                How Learnbit works in 3 simple steps
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-5 text-sm">
                 <div className="flex items-center gap-2.5">

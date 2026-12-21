@@ -42,6 +42,18 @@ export const BRAND_CONFIG = {
     warning: '#B45309',
     error: '#B91C1C',
   },
+  productionOrigin: 'https://learnbitofficial.netlify.app',
+  certificateIssuer: 'Learnbit',
+  certificatePrefix: 'LBT',
+  verificationBaseUrl: 'https://learnbitofficial.netlify.app/verify/',
+  description:
+    'Learn machine learning for free with interactive lessons, visualisations, hands-on experiments and AI-powered practice. Pass an assessment to earn a certificate.',
+  homepageTitle: 'Learnbit – Learn Machine Learning Free with Interactive Labs',
+  aiGreeting: "Hi, I'm Bitty, your AI learning companion from Learnbit.",
+  aiGreetingHinglish:
+    'Namaste! Main Bitty hoon — Learnbit par aapka personal AI learning companion. Koi bhi concept, visualiser graph, Python error ya model score poochhein!',
+  applicationCategory: 'EducationalApplication',
+  pricing: '0 INR',
   assets: {
     logoFull: '/assets/brand/learnbit-logo-full.png',
     logoHorizontal: '/assets/brand/learnbit-logo-horizontal.png',

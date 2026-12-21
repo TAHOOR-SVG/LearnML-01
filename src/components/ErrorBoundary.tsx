@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('LearnML ErrorBoundary caught error:', error, info);
+    console.error('Learnbit ErrorBoundary caught error:', error, info);
   }
 
   private handleReset = () => {

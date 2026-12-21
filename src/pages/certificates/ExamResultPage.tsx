@@ -43,7 +43,7 @@ function buildLinkedInCertUrl(params: {
   const url = new URL('https://www.linkedin.com/profile/add');
   url.searchParams.set('startTask', 'CERTIFICATION_NAME');
   url.searchParams.set('name', params.courseTitle);
-  url.searchParams.set('organizationName', 'LearnML');
+  url.searchParams.set('organizationName', 'Learnbit');
   url.searchParams.set('issueYear', String(year));
   url.searchParams.set('issueMonth', String(month));
   url.searchParams.set('certId', params.certificateId);
@@ -124,7 +124,7 @@ export const ExamResultPage: React.FC = () => {
     try {
       await downloadCertificatePdfFile(
         result.certificateId,
-        `LearnML_Certificate_${result.certificateId}.pdf`,
+        `Learnbit_Certificate_${result.certificateId}.pdf`,
       );
     } catch (err) {
       setIssueError(err instanceof Error ? err.message : 'Could not download PDF.');

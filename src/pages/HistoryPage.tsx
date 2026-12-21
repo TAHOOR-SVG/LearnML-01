@@ -100,7 +100,7 @@ export function HistoryPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'learnml-experiment-history.csv';
+    link.download = 'learnbit-experiment-history.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

@@ -736,3 +736,5 @@ export const AskLearnMLDrawer: React.FC = () => {
     </aside>
   );
 };
+
+export const AskBittyDrawer = AskLearnMLDrawer;

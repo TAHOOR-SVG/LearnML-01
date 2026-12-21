@@ -17,6 +17,7 @@ import { usePageTitle } from '../hooks/usePageTitle';
 import { AboutEcosystemIllustration } from '../assets/AboutEcosystemIllustration';
 import { CreatorSignature } from '../assets/CreatorSignature';
 import { CertificatePreviewCard } from './certificates/CertificatePreviewCard';
+import { BittyMascot } from '../brand/BittyMascot';
 
 const FLOW_STAGES = [
   {
@@ -74,8 +75,8 @@ const DIFFERENTIATORS = [
 
 export const AboutPage: React.FC = () => {
   usePageTitle(
-    'About LearnML',
-    'Making Machine Learning easier to understand. Learn about the philosophy, workflow, certification model, and creator behind LearnML.',
+    'About Learnbit',
+    'Making Machine Learning easier to understand. Learn about the philosophy, workflow, certification model, and creator behind Learnbit.',
   );
 
   const { firebaseUser } = useAuth();
@@ -108,29 +109,30 @@ export const AboutPage: React.FC = () => {
       {/* 1. Split Hero */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center pt-1 sm:pt-6">
         <div className="lg:col-span-6 space-y-5">
-          <p className="font-mono text-[11px] sm:text-xs uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
-            About LearnML
+          <p className="font-mono text-[11px] sm:text-xs uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
+            About Learnbit
           </p>
-          <h1 className="text-[32px] sm:text-[50px] lg:text-[58px] font-extrabold tracking-[-0.03em] text-[#14213D] leading-[1.08]">
-            Making Machine Learning{' '}
-            <span className="editorial-accent font-normal text-[38px] sm:text-[56px] lg:text-[64px]">
-              easier to understand.
+          <h1 className="text-[32px] sm:text-[50px] lg:text-[58px] font-extrabold tracking-[-0.03em] text-[#141329] leading-[1.08]">
+            Meet Learnbit.
+            <br />
+            <span className="editorial-accent font-normal text-[36px] sm:text-[52px] lg:text-[60px] text-[#6842FA]">
+              Master it, bit by bit.
             </span>
           </h1>
           <p className="text-[14.5px] sm:text-[17px] text-[#334155] leading-relaxed max-w-lg">
-            An independent, self-paced learning space built to turn abstract mathematics and code into visual intuition, hands-on experiments, and practical confidence.
+            Learning something new doesn&apos;t have to feel overwhelming. Learnbit breaks complex concepts into small, interactive experiences that you can explore at your own pace.
           </p>
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
             <Link
               to={firebaseUser ? '/learn' : '/signup'}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-[12px] bg-[#086B5B] hover:bg-[#065444] text-white text-sm font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-6 rounded-[12px] bg-[#6842FA] hover:bg-[#522EE0] text-white text-sm font-semibold transition-colors shadow-sm"
             >
               <span>{firebaseUser ? 'Continue Learning' : 'Start Learning'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <a
               href="#our-story"
-              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[12px] border border-[#DCE7E2] bg-white hover:border-[#086B5B] text-sm font-semibold text-[#14213D] hover:text-[#086B5B] transition-colors"
+              className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-[12px] border border-[#DCE4DF] bg-white hover:border-[#6842FA] text-sm font-semibold text-[#141329] hover:text-[#6842FA] transition-colors"
             >
               Read the Story
             </a>
@@ -146,25 +148,43 @@ export const AboutPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setReplayCount((c) => c + 1)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[#DCE7E2] bg-white hover:border-[#086B5B] text-[11px] sm:text-xs font-mono font-semibold text-[#14213D] cursor-pointer transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[8px] border border-[#DCE4DF] bg-white hover:border-[#6842FA] text-[11px] sm:text-xs font-mono font-semibold text-[#141329] cursor-pointer transition-colors shrink-0"
             >
-              <RotateCcw className="w-3 h-3 text-[#086B5B]" aria-hidden="true" />
+              <RotateCcw className="w-3 h-3 text-[#6842FA]" aria-hidden="true" />
               <span>Replay flow</span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* 2. The Story */}
+      {/* 2. Meet Bitty, your learning buddy */}
+      <section className="rounded-[22px] border border-[#E4E0F0] bg-[#F1EDFF]/60 p-6 sm:p-8 flex flex-col md:flex-row items-center gap-6 sm:gap-8 shadow-sm">
+        <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-[20px] bg-white border border-[#D2C6FC] flex items-center justify-center p-3 shrink-0 shadow-sm">
+          <BittyMascot expression="happy" size="lg" className="w-full h-full object-contain" />
+        </div>
+        <div className="space-y-2 text-center md:text-left flex-1">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
+            Official Learning Companion
+          </p>
+          <h2 className="font-serif text-[26px] sm:text-[32px] leading-tight text-[#141329]">
+            Meet Bitty, your learning buddy.
+          </h2>
+          <p className="text-sm sm:text-[15px] text-[#363450] leading-relaxed max-w-xl">
+            Bitty turns every lesson into approachable bites. Whether you need a gentle hint on a Python snippet, a visual walkthrough of gradient descent, or encouragement during practice questions, Bitty is always there to guide you patiently.
+          </p>
+        </div>
+      </section>
+
+      {/* 3. The Story */}
       <section
         id="our-story"
-        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-[#DCE7E2] pt-12 sm:pt-16 scroll-mt-24"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-[#DCE4DF] pt-12 sm:pt-16 scroll-mt-24"
       >
         <div className="lg:col-span-7 space-y-4">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             The Story
           </p>
-          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#14213D]">
+          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#141329]">
             It started with a simple question.
           </h2>
           <div className="space-y-4 text-[15px] sm:text-[16px] text-[#334155] leading-relaxed max-w-2xl">
@@ -172,18 +192,18 @@ export const AboutPage: React.FC = () => {
               Why does learning Machine Learning so often feel harder than the ideas themselves? Most beginners are handed dense notation or scattered tutorials long before they get to watch how a model actually finds patterns.
             </p>
             <p>
-              LearnML is designed to reverse that order. By starting with intuition, letting you manipulate algorithms directly, and bringing Python and model training together inside one clean browser workspace, concepts click faster and stay with you.
+              Learnbit is designed to reverse that order. By starting with intuition, letting you manipulate algorithms directly, and bringing Python and model training together inside one clean browser workspace, concepts click faster and stay with you.
             </p>
           </div>
         </div>
 
         <div className="lg:col-span-5">
-          <figure className="rounded-[20px] border border-[#DCE7E2] bg-[#EDF7F2] p-6 sm:p-8 space-y-3">
-            <blockquote className="font-serif text-xl sm:text-2xl leading-snug text-[#14213D]">
+          <figure className="rounded-[20px] border border-[#E4E0F0] bg-[#FCFAF6] p-6 sm:p-8 space-y-3">
+            <blockquote className="font-serif text-xl sm:text-2xl leading-snug text-[#141329]">
               “When you can see a model adapt right in front of you, Machine Learning stops feeling mysterious and starts making sense.”
             </blockquote>
-            <figcaption className="text-xs font-mono text-[#086B5B] font-semibold">
-              — Design principle behind LearnML
+            <figcaption className="text-xs font-mono text-[#6842FA] font-semibold">
+              — Design principle behind Learnbit
             </figcaption>
           </figure>
         </div>
@@ -234,26 +254,26 @@ export const AboutPage: React.FC = () => {
       </section>
 
       {/* 4. Open Assessment & Certification Showcase */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-[#DCE7E2] pt-12 sm:pt-16">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center border-t border-[#DCE4DF] pt-12 sm:pt-16">
         <div className="lg:col-span-6 space-y-4">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             Open Certification
           </p>
-          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#14213D]">
+          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#141329]">
             Learn anywhere. Prove it here.
           </h2>
           <p className="text-sm sm:text-base text-[#334155] leading-relaxed max-w-lg">
-            Understanding matters more than where you learned it. Study through the full LearnML curriculum at your own pace, or jump straight into the final assessment whenever you are ready.
+            Understanding matters more than where you learned it. Study through the full Learnbit curriculum at your own pace, or jump straight into the final assessment whenever you are ready.
           </p>
           <p className="text-xs sm:text-sm text-[#52615D] leading-relaxed max-w-lg">
-            Learners who score 80% or higher on the timed assessment earn a minimalist, verifiable LearnML certificate.
+            Learners who score 80% or higher on the timed assessment earn a minimalist, verifiable Learnbit certificate.
           </p>
           <div className="pt-1">
             <Link
               to="/certificates"
-              className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-[12px] border border-[#DCE7E2] bg-white hover:border-[#086B5B] text-sm font-semibold text-[#14213D] hover:text-[#086B5B] transition-colors"
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-[12px] border border-[#DCE4DF] bg-white hover:border-[#6842FA] text-sm font-semibold text-[#141329] hover:text-[#6842FA] transition-colors"
             >
-              <Award className="w-4 h-4 text-[#086B5B]" aria-hidden="true" />
+              <Award className="w-4 h-4 text-[#6842FA]" aria-hidden="true" />
               <span>Explore Certifications</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
@@ -261,7 +281,7 @@ export const AboutPage: React.FC = () => {
         </div>
 
         <div className="lg:col-span-6">
-          <div className="rounded-[20px] border border-[#DCE7E2] bg-[#EDF7F2] p-4 sm:p-6">
+          <div className="rounded-[20px] border border-[#DCE4DF] bg-[#FCFAF6] p-4 sm:p-6 shadow-sm">
             <CertificatePreviewCard
               recipientName="Mulla Tahoor Irfan"
               courseTitle="Machine Learning Foundations and Applications"
@@ -274,13 +294,13 @@ export const AboutPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. What Makes LearnML Different */}
-      <section className="space-y-7 border-t border-[#DCE7E2] pt-12 sm:pt-16">
+      {/* 5. What Makes Learnbit Different */}
+      <section className="space-y-7 border-t border-[#DCE4DF] pt-12 sm:pt-16">
         <div className="space-y-2 max-w-xl">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             What Sets It Apart
           </p>
-          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#14213D]">
+          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#141329]">
             Built around genuine comprehension.
           </h2>
         </div>
@@ -291,13 +311,13 @@ export const AboutPage: React.FC = () => {
             return (
               <div
                 key={item.title}
-                className="rounded-[18px] border border-[#DCE7E2] bg-white p-6 flex items-start gap-4"
+                className="rounded-[18px] border border-[#DCE4DF] bg-white p-6 flex items-start gap-4"
               >
-                <div className="w-11 h-11 rounded-[12px] bg-[#EDF7F2] border border-[#DCE7E2] flex items-center justify-center shrink-0">
-                  <Icon className="w-5 h-5 text-[#086B5B]" aria-hidden="true" />
+                <div className="w-11 h-11 rounded-[12px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center shrink-0">
+                  <Icon className="w-5 h-5 text-[#6842FA]" aria-hidden="true" />
                 </div>
                 <div className="space-y-1.5">
-                  <h3 className="text-base font-bold text-[#14213D]">{item.title}</h3>
+                  <h3 className="text-base font-bold text-[#141329]">{item.title}</h3>
                   <p className="text-sm text-[#52615D] leading-relaxed">{item.desc}</p>
                 </div>
               </div>
@@ -307,48 +327,48 @@ export const AboutPage: React.FC = () => {
       </section>
 
       {/* 6. Meet the Creator */}
-      <section className="space-y-7 border-t border-[#DCE7E2] pt-12 sm:pt-16">
+      <section className="space-y-7 border-t border-[#DCE4DF] pt-12 sm:pt-16">
         <div className="space-y-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
             Independent Creator
           </p>
-          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#14213D]">
+          <h2 className="font-serif text-[34px] sm:text-[42px] leading-[1.1] text-[#141329]">
             Meet the creator.
           </h2>
         </div>
 
-        <div className="rounded-[20px] border border-[#DCE7E2] bg-white p-6 sm:p-8 flex flex-col md:flex-row gap-6 md:gap-8 items-start">
-          <div className="w-20 h-20 rounded-[16px] bg-[#EDF7F2] border border-[#DCE7E2] flex items-center justify-center shrink-0">
-            <span className="font-serif text-[32px] leading-none text-[#14213D]">MTI</span>
+        <div className="rounded-[20px] border border-[#DCE4DF] bg-white p-6 sm:p-8 flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+          <div className="w-20 h-20 rounded-[16px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center shrink-0">
+            <span className="font-serif text-[32px] leading-none text-[#6842FA]">MTI</span>
           </div>
 
           <div className="space-y-4 flex-1 min-w-0">
             <div className="space-y-1">
-              <h3 className="text-2xl font-extrabold text-[#14213D]">Mulla Tahoor Irfan</h3>
-              <p className="text-sm font-semibold text-[#086B5B]">
-                Third Year – Electronics &amp; Computer Science
+              <h3 className="text-2xl font-extrabold text-[#141329]">Mulla Tahoor Irfan</h3>
+              <p className="text-sm font-semibold text-[#6842FA]">
+                Creator &amp; Developer of Learnbit
               </p>
               <p className="text-xs text-[#52615D]">
-                Anjuman-I-Islam&apos;s Kalsekar Technical Campus · University of Mumbai
+                Electronics &amp; Computer Science Student · University of Mumbai
               </p>
             </div>
 
             <p className="text-sm sm:text-[15px] text-[#334155] leading-relaxed max-w-2xl">
-              LearnML is independently built and maintained to help learners develop genuine intuition for Machine Learning—combining clear pedagogy, visual math labs, in-browser Python practice, and privacy-respecting assessment design.
+              Learnbit is independently built and maintained to help learners develop genuine intuition for Machine Learning—combining clear pedagogy, visual math labs, in-browser Python practice, and privacy-respecting assessment design.
             </p>
 
             <div className="pt-1 space-y-1">
-              <CreatorSignature className="h-9 w-auto" strokeColor="#14213D" />
-              <p className="text-[11px] font-mono text-[#52615D]">Creator &amp; Developer, LearnML</p>
+              <CreatorSignature className="h-9 w-auto" strokeColor="#141329" />
+              <p className="text-[11px] font-mono text-[#52615D]">Creator &amp; Developer, Learnbit</p>
             </div>
           </div>
         </div>
       </section>
 
       {/* 7. Final CTA + Collapsible Datasets & Model Limitations */}
-      <section className="space-y-6 border-t border-[#DCE7E2] pt-12 sm:pt-16">
-        <div className="rounded-[22px] border border-[#DCE7E2] bg-[#EDF7F2] px-6 py-10 sm:px-12 sm:py-12 text-center space-y-4">
-          <h2 className="font-serif text-[32px] sm:text-[42px] leading-[1.1] text-[#14213D]">
+      <section className="space-y-6 border-t border-[#DCE4DF] pt-12 sm:pt-16">
+        <div className="rounded-[22px] border border-[#DCE4DF] bg-[#FCFAF6] px-6 py-10 sm:px-12 sm:py-12 text-center space-y-4">
+          <h2 className="font-serif text-[32px] sm:text-[42px] leading-[1.1] text-[#141329]">
             The best way to understand it is to try it.
           </h2>
           <p className="text-sm sm:text-base text-[#334155] max-w-lg mx-auto">
@@ -357,7 +377,7 @@ export const AboutPage: React.FC = () => {
           <div className="pt-1">
             <Link
               to={firebaseUser ? '/learn' : '/signup'}
-              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 rounded-[12px] bg-[#086B5B] hover:bg-[#065444] text-white text-sm font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-2 min-h-[48px] px-7 rounded-[12px] bg-[#6842FA] hover:bg-[#522EE0] text-white text-sm font-semibold transition-colors shadow-sm"
             >
               <span>{firebaseUser ? 'Open Learning Workspace' : 'Start Learning Free'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -365,15 +385,15 @@ export const AboutPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="rounded-[16px] border border-[#DCE7E2] bg-white overflow-hidden">
+        <div className="rounded-[16px] border border-[#DCE4DF] bg-white overflow-hidden">
           <button
             type="button"
             onClick={() => setDatasetsOpen((v) => !v)}
             aria-expanded={datasetsOpen}
-            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#FCFCF9] transition-colors"
+            className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#FCFAF6] transition-colors"
           >
-            <span className="inline-flex items-center gap-3 text-sm font-bold text-[#14213D]">
-              <ShieldCheck className="w-4 h-4 text-[#086B5B]" aria-hidden="true" />
+            <span className="inline-flex items-center gap-3 text-sm font-bold text-[#141329]">
+              <ShieldCheck className="w-4 h-4 text-[#6842FA]" aria-hidden="true" />
               <span>Datasets &amp; Model Limitations</span>
             </span>
             <ChevronDown
@@ -382,7 +402,7 @@ export const AboutPage: React.FC = () => {
             />
           </button>
           {datasetsOpen && (
-            <div className="px-5 pb-5 pt-2 border-t border-[#DCE7E2] space-y-2.5 text-xs text-[#334155] leading-relaxed">
+            <div className="px-5 pb-5 pt-2 border-t border-[#DCE4DF] space-y-2.5 text-xs text-[#334155] leading-relaxed">
               <p>
                 <strong>MNIST Handwritten Digits</strong> — Used to power the Digit Recognition Lab and compact browser neural network model.
               </p>
@@ -396,7 +416,7 @@ export const AboutPage: React.FC = () => {
                 <strong>Synthetic Educational Datasets</strong> — Small labeled datasets designed specifically for interactive ML Studio experiments and visualisers.
               </p>
               <p className="text-[#52615D] pt-1">
-                <strong>Limitations:</strong> Browser-executed models prioritize speed and clarity over production scale. Optional Ask LearnML responses support study and should always be verified against tests and concepts.
+                <strong>Limitations:</strong> Browser-executed models prioritize speed and clarity over production scale. Optional Ask Bitty responses support study and should always be verified against tests and concepts.
               </p>
             </div>
           )}

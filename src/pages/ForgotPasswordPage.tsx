@@ -6,7 +6,7 @@ import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 export const ForgotPasswordPage: React.FC = () => {
-  usePageTitle('Reset Password', 'Request a password reset link for your LearnML student account.');
+  usePageTitle('Reset Password', 'Request a password reset link for your Learnbit student account.');
 
   const { sendPasswordReset } = useAuth();
   const [email, setEmail] = useState('');

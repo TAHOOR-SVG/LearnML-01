@@ -34,7 +34,7 @@ function buildLinkedInCertUrl(cert: StudentCertificateRecord): string {
   const url = new URL('https://www.linkedin.com/profile/add');
   url.searchParams.set('startTask', 'CERTIFICATION_NAME');
   url.searchParams.set('name', cert.courseTitle);
-  url.searchParams.set('organizationName', 'LearnML');
+  url.searchParams.set('organizationName', 'Learnbit');
   url.searchParams.set('issueYear', String(year));
   url.searchParams.set('issueMonth', String(month));
   url.searchParams.set('certId', cert.certificateId);
@@ -44,7 +44,7 @@ function buildLinkedInCertUrl(cert: StudentCertificateRecord): string {
 
 /**
  * Renders a crisp high-resolution minimalist PNG certificate (1754 × 1240 px, A4 landscape aspect)
- * matching LearnML's PDF design with shared calligraphy signature and genuine QR code.
+ * matching Learnbit's PDF design with shared calligraphy signature and genuine QR code.
  */
 async function exportCertificatePng(cert: StudentCertificateRecord) {
   const W = 1754;
@@ -79,7 +79,7 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#14213D';
   ctx.font = 'bold 52px sans-serif';
-  ctx.fillText('LearnML', W / 2, 210);
+  ctx.fillText('Learnbit', W / 2, 210);
 
   ctx.fillStyle = '#086B5B';
   ctx.font = 'bold 21px monospace';
@@ -135,7 +135,7 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
   const scorePart = cert.showScorePublicly
     ? `  ·  Assessment Score: ${cert.scorePercent.toFixed(0)}%`
     : '';
-  ctx.fillText(`Awarded ${dateLabel}${scorePart}  ·  Issued by LearnML`, W / 2, 712);
+  ctx.fillText(`Awarded ${dateLabel}${scorePart}  ·  Issued by Learnbit`, W / 2, 712);
 
   // Divider
   ctx.strokeStyle = '#DCE7E2';
@@ -217,7 +217,7 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
   const pngUrl = canvas.toDataURL('image/png');
   const a = document.createElement('a');
   a.href = pngUrl;
-  a.download = `LearnML_Certificate_${cert.certificateId}.png`;
+  a.download = `Learnbit_Certificate_${cert.certificateId}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -266,7 +266,7 @@ export const MyCertificatesPage: React.FC = () => {
       try {
         await navigator.share({
           title: `${cert.courseTitle} Certificate`,
-          text: `Verify my LearnML certificate for ${cert.courseTitle}.`,
+          text: `Verify my Learnbit certificate for ${cert.courseTitle}.`,
           url: cert.verificationUrl,
         });
         return;
@@ -426,10 +426,10 @@ export const MyCertificatesPage: React.FC = () => {
                       onClick={() =>
                         void downloadCertificatePdfFile(
                           cert.certificateId,
-                          `LearnML_Certificate_${cert.certificateId}.pdf`,
+                          `Learnbit_Certificate_${cert.certificateId}.pdf`,
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-[#6842FA] text-white text-xs font-bold hover:bg-[#522EE0] cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download PDF</span>
@@ -437,7 +437,7 @@ export const MyCertificatesPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void exportCertificatePng(cert)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] hover:border-[#086B57] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#141329] hover:border-[#6842FA] cursor-pointer"
                     >
                       <ImageIcon className="w-3.5 h-3.5" />
                       <span>Export PNG</span>
@@ -445,14 +445,14 @@ export const MyCertificatesPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void handleShare(cert)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] hover:border-[#086B57] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#141329] hover:border-[#6842FA] cursor-pointer"
                     >
                       <Share2 className="w-3.5 h-3.5" />
                       <span>{copiedKey === `share-${cert.certificateId}` ? 'Link copied' : 'Share'}</span>
                     </button>
                     <Link
                       to={`/verify/${encodeURIComponent(cert.verificationId)}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#086B5B] hover:border-[#086B5B]"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#6842FA] hover:border-[#6842FA]"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Public page</span>
@@ -461,7 +461,7 @@ export const MyCertificatesPage: React.FC = () => {
                       href={buildLinkedInCertUrl(cert)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] hover:border-[#086B5B]"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#141329] hover:border-[#6842FA]"
                     >
                       <span>Add to LinkedIn</span>
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -469,15 +469,15 @@ export const MyCertificatesPage: React.FC = () => {
                   </div>
 
                   {/* LinkedIn Credential Details */}
-                  <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-4 space-y-2.5 text-xs">
-                    <p className="font-bold text-[#14213D]">Add to LinkedIn / Resume Details</p>
+                  <div className="rounded-[14px] bg-[#FCFAF6] border border-[#E5ECE8] p-4 space-y-2.5 text-xs">
+                    <p className="font-bold text-[#141329]">Add to LinkedIn / Resume Details</p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px] text-[#475569]">
                       <div className="flex items-center justify-between gap-2 bg-white border border-[#DCE4DF] rounded-[8px] px-2.5 py-1.5">
                         <span className="truncate">{cert.certificateId}</span>
                         <button
                           type="button"
                           onClick={() => void copyText(`cid-${cert.certificateId}`, cert.certificateId)}
-                          className="text-[#086B57] shrink-0 cursor-pointer"
+                          className="text-[#6842FA] shrink-0 cursor-pointer"
                           aria-label="Copy certificate ID"
                         >
                           {copiedKey === `cid-${cert.certificateId}` ? (
@@ -492,7 +492,7 @@ export const MyCertificatesPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => void copyText(`vid-${cert.certificateId}`, cert.verificationId)}
-                          className="text-[#086B57] shrink-0 cursor-pointer"
+                          className="text-[#6842FA] shrink-0 cursor-pointer"
                           aria-label="Copy verification ID"
                         >
                           {copiedKey === `vid-${cert.certificateId}` ? (
@@ -504,7 +504,7 @@ export const MyCertificatesPage: React.FC = () => {
                       </div>
                     </div>
                     <p className="text-[11px] text-[#52615D]">
-                      Issuing organisation: <strong>LearnML</strong>
+                      Issuing organisation: <strong>Learnbit</strong>
                     </p>
                   </div>
 

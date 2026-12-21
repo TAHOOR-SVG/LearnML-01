@@ -703,7 +703,7 @@ export function MyProgressPage() {
             to="/recap"
             meta="Full overview"
             title="Progress Recap"
-            description="View your complete LearnML checklist across all guided labs."
+            description="View your complete Learnbit checklist across all guided labs."
             accent="pink"
             icon={<Sparkles className="w-5 h-5" aria-hidden="true" />}
           />

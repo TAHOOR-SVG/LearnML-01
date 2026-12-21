@@ -98,7 +98,7 @@ export const VerifyEmailPage: React.FC = () => {
                   </h1>
                   <p className="mt-2 text-sm text-[#52615D] leading-relaxed">
                     We sent a verification link to{' '}
-                    <strong className="text-[#14213D]">{user?.email || 'your email address'}</strong>. Open it to confirm your LearnML account.
+                    <strong className="text-[#14213D]">{user?.email || 'your email address'}</strong>. Open it to confirm your Learnbit account.
                   </p>
                 </div>
 
@@ -141,7 +141,7 @@ export const VerifyEmailPage: React.FC = () => {
 
                 <div className="pt-4 border-t border-[#DCE4DF] flex items-center justify-between text-xs text-[#52615D]">
                   <Link to="/" className="font-semibold text-[#086B57] hover:underline">
-                    Continue to LearnML
+                    Continue to Learnbit
                   </Link>
                   <button
                     type="button"

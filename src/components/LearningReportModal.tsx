@@ -98,7 +98,7 @@ export const LearningReportModal: React.FC<LearningReportModalProps> = ({
               Personal Learning Report
             </p>
             <h2 className="text-lg font-extrabold text-[#14213D]">
-              LearnML Activity &amp; Assessment Summary
+              Learnbit Activity &amp; Assessment Summary
             </h2>
           </div>
           <button
@@ -148,7 +148,7 @@ export const LearningReportModal: React.FC<LearningReportModalProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#52615D]">
-              Project: LearnML · Developed by Mulla Tahoor Irfan (InAmigos Foundation AI &amp; ML Internship — Task 02)
+              Project: Learnbit · Developed by Mulla Tahoor Irfan
             </p>
           </div>
 
