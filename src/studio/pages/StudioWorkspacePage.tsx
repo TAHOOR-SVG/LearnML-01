@@ -279,10 +279,67 @@ export const StudioWorkspacePage: React.FC = () => {
         </div>
       </div>
 
-      {/* Persistent Pipeline Bar: 5 clear steps in Guided Mode, full 7 stages in Free Exploration */}
+      {/* Mobile Compact Step Progress Header (<sm) */}
+      {(() => {
+        const stepsList = isGuided ? GUIDED_FIVE_STEPS : STAGES;
+        const activeStepIdx = Math.max(
+          0,
+          isGuided
+            ? GUIDED_FIVE_STEPS.findIndex((g) => g.mapsTo.includes(activeProject.currentStage))
+            : currentIdx,
+        );
+        const pct = Math.round(((activeStepIdx + 1) / stepsList.length) * 100);
+        return (
+          <div className="sm:hidden rounded-[14px] border border-[#DCE4DF] bg-white p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#086B57]">
+                  Step {activeStepIdx + 1} of {stepsList.length}
+                </p>
+                <p className="text-sm font-extrabold text-[#14213D] truncate">
+                  {stepsList[activeStepIdx]?.label ?? currentStageMeta.label}
+                </p>
+              </div>
+              <span className="text-[11px] font-mono font-semibold text-[#52615D] shrink-0">
+                {pct}%
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-[#EEF2EF] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#086B57] transition-all duration-300"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              {stepsList.map((step, idx) => {
+                const isActive = idx === activeStepIdx;
+                const isDone = idx < activeStepIdx;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setStage(step.id)}
+                    className={`shrink-0 px-2.5 min-h-[32px] rounded-[8px] text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#086B57] text-white'
+                        : isDone
+                          ? 'bg-[#E8F6F0] text-[#075447]'
+                          : 'bg-[#F3F6F2] text-[#52615D]'
+                    }`}
+                  >
+                    {idx + 1}. {step.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Persistent Pipeline Bar (sm+ desktop/tablet preserved intact) */}
       <nav
         aria-label="ML Studio workflow stages"
-        className="overflow-x-auto pb-0.5 -mx-1 px-1"
+        className="hidden sm:block overflow-x-auto pb-0.5 -mx-1 px-1"
       >
         {isGuided ? (
           <div className="inline-flex items-center gap-1.5 min-w-full sm:min-w-0 rounded-[14px] border border-[#DCE4DF] bg-white p-1.5">

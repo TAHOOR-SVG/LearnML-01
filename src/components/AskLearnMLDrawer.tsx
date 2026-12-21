@@ -16,7 +16,6 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
-  Sparkles,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -27,6 +26,8 @@ import { useAskLearnML } from '../services/AskLearnMLContext';
 import { SafeMarkdown } from './SafeMarkdown';
 import { validateInternalRoute } from '../tutor/curriculumIndex';
 import type { TutorDepth } from '../tutor/types';
+import { useMobileUI } from './mobile/MobileUIContext';
+import { BittyMascot } from '../brand/BittyMascot';
 
 function getContextualSuggestions(pageType: string, language: 'english' | 'hinglish'): string[] {
   if (pageType === 'visualiser') {
@@ -55,6 +56,7 @@ function getContextualSuggestions(pageType: string, language: 'english' | 'hingl
 }
 
 export const AskLearnMLDrawer: React.FC = () => {
+  const { setFullscreenOverlay } = useMobileUI();
   const {
     isOpen,
     setIsOpen,
@@ -98,6 +100,14 @@ export const AskLearnMLDrawer: React.FC = () => {
   const [confirmClear, setConfirmClear] = useState(false);
   const [pendingInsertCode, setPendingInsertCode] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const active = isOpen && !isMinimized;
+    setFullscreenOverlay(active);
+    return () => {
+      if (active) setFullscreenOverlay(false);
+    };
+  }, [isOpen, isMinimized, setFullscreenOverlay]);
 
   useEffect(() => {
     if (isOpen && !isMinimized && !showHistory) {
@@ -147,36 +157,35 @@ export const AskLearnMLDrawer: React.FC = () => {
           setIsMinimized(false);
           setIsOpen(true);
         }}
-        className="fixed bottom-20 right-3.5 md:bottom-6 md:right-6 z-40 flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-4 sm:py-3 bg-[#086B57] text-white rounded-full shadow-lg hover:bg-[#065444] transition-all active:scale-95 border border-[#C4EF91]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#086B57] focus-visible:ring-offset-2"
-        aria-label="Open Ask LearnML Assistant"
+        className="hidden md:inline-flex fixed bottom-6 right-6 z-40 items-center gap-2.5 pl-2.5 pr-4 py-2 bg-[#6842FA] text-white rounded-full shadow-lg hover:bg-[#522EE0] transition-all active:scale-95 border-2 border-[#C1FA48] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6842FA] focus-visible:ring-offset-2 cursor-pointer"
+        aria-label="Open Ask Bitty Assistant"
       >
-        <span className="w-6 h-6 rounded-full bg-white/15 flex items-center justify-center text-[#C4EF91]">
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+        <span className="w-8 h-8 rounded-full bg-[#FCFAF6] flex items-center justify-center shrink-0">
+          <BittyMascot expression="winking" size={24} showSparkles={false} />
         </span>
-        <span className="text-xs font-semibold tracking-wide sm:hidden">Ask</span>
-        <span className="text-xs font-semibold tracking-wide hidden sm:inline">Ask LearnML</span>
+        <span className="text-xs font-bold tracking-wide">Ask Bitty</span>
       </button>
     );
   }
 
   if (isMinimized) {
     return (
-      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 flex items-center gap-2 bg-white border border-[#DCE4DF] rounded-full shadow-xl px-3.5 py-2">
+      <div className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 flex items-center gap-2 bg-white border border-[#E4E0F0] rounded-full shadow-xl px-3.5 py-2">
         <button
           type="button"
           onClick={() => setIsMinimized(false)}
-          className="flex items-center gap-2 text-xs font-semibold text-[#14213D]"
+          className="flex items-center gap-2 text-xs font-semibold text-[#141329] cursor-pointer"
         >
-          <span className="w-6 h-6 rounded-full bg-[#086B57] text-[#C4EF91] flex items-center justify-center">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="w-7 h-7 rounded-full bg-[#F1EDFF] flex items-center justify-center">
+            <BittyMascot expression="happy" size={22} showSparkles={false} />
           </span>
-          <span>Ask LearnML</span>
+          <span>Ask Bitty</span>
         </button>
         <button
           type="button"
           onClick={() => setIsOpen(false)}
-          aria-label="Close Ask LearnML"
-          className="p-1 rounded-full text-[#52615D] hover:bg-[#EEF3EF]"
+          aria-label="Close Ask Bitty"
+          className="p-1 rounded-full text-[#5C5A76] hover:bg-[#F1EDFF]"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -192,8 +201,8 @@ export const AskLearnMLDrawer: React.FC = () => {
       tutorContext.pageType;
 
   const panelSizeClass = isExpanded
-    ? 'inset-x-0 bottom-0 h-[92dvh] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[620px] sm:h-[82vh]'
-    : 'inset-x-0 bottom-0 h-[86dvh] sm:inset-auto sm:bottom-6 sm:right-6 sm:w-[410px] sm:h-[600px]';
+    ? 'inset-0 h-[100dvh] md:inset-auto md:bottom-6 md:right-6 md:w-[620px] md:h-[82vh]'
+    : 'inset-0 h-[100dvh] md:inset-auto md:bottom-6 md:right-6 md:w-[410px] md:h-[600px]';
 
   const resetLabel = usage?.resetsAtUtc
     ? `Resets ${new Date(usage.resetsAtUtc).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} UTC`
@@ -202,19 +211,24 @@ export const AskLearnMLDrawer: React.FC = () => {
   return (
     <aside
       role="dialog"
-      aria-label="Ask LearnML learning assistant"
-      className={`fixed z-50 ${panelSizeClass} bg-white rounded-t-[24px] sm:rounded-[24px] border border-[#DCE4DF] shadow-2xl flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]`}
+      aria-label="Ask Bitty learning assistant"
+      className={`fixed z-50 ${panelSizeClass} bg-white md:rounded-[24px] md:border md:border-[#E4E0F0] shadow-2xl flex flex-col overflow-hidden`}
     >
       {/* Header */}
-      <div className="bg-[#086B57] text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+      <div className="bg-[#6842FA] text-white px-4 py-3 safe-top-pad flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center text-[#C4EF91] shrink-0">
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
+          <div className="w-9 h-9 rounded-full bg-[#FCFAF6] flex items-center justify-center shrink-0 ring-2 ring-[#C1FA48]/80">
+            <BittyMascot
+              expression={isLoading ? 'thinking' : 'happy'}
+              animation={isLoading ? 'blink' : 'none'}
+              size={28}
+              showSparkles={false}
+            />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold tracking-tight truncate text-white">Ask LearnML</h2>
-            <p className="text-[11px] text-[#DCEFE5] truncate">
-              Your personal learning assistant
+            <h2 className="text-sm font-bold tracking-tight truncate text-white">Ask Bitty</h2>
+            <p className="text-[11px] text-[#E9E2FF] truncate">
+              Your personal learning buddy
             </p>
           </div>
         </div>
@@ -225,8 +239,8 @@ export const AskLearnMLDrawer: React.FC = () => {
             onClick={() => setShowHistory((s) => !s)}
             title="Conversation history"
             aria-label="Toggle conversation history"
-            className={`p-1.5 rounded-lg transition-colors ${
-              showHistory ? 'bg-white/20 text-white' : 'text-white/80 hover:bg-white/10 hover:text-white'
+            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+              showHistory ? 'bg-white/20 text-white' : 'text-white/85 hover:bg-white/10 hover:text-white'
             }`}
           >
             <History className="w-3.5 h-3.5" />
@@ -239,7 +253,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             }}
             title="New conversation"
             aria-label="Start new conversation"
-            className="p-1.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg text-white/85 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
           >
             <MessageSquarePlus className="w-3.5 h-3.5" />
           </button>
@@ -248,7 +262,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             onClick={() => setIsExpanded(!isExpanded)}
             title={isExpanded ? 'Standard size' : 'Expand panel'}
             aria-label={isExpanded ? 'Shrink panel' : 'Expand panel'}
-            className="hidden sm:flex p-1.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="hidden sm:flex p-1.5 rounded-lg text-white/85 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
           >
             {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
@@ -257,7 +271,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             onClick={() => setIsMinimized(true)}
             title="Minimise"
             aria-label="Minimise assistant"
-            className="p-1.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg text-white/85 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
@@ -266,7 +280,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             onClick={() => setIsOpen(false)}
             title="Close"
             aria-label="Close assistant"
-            className="p-1.5 rounded-lg text-white/80 hover:bg-white/10 hover:text-white transition-colors"
+            className="p-1.5 rounded-lg text-white/85 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -274,7 +288,7 @@ export const AskLearnMLDrawer: React.FC = () => {
       </div>
 
       {/* Controls & Context Bar */}
-      <div className="bg-[#F9FAF7] px-3 py-2 border-b border-[#E5ECE8] flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+      <div className="bg-[#FCFAF6] px-3 py-2 border-b border-[#E4E0F0] flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
         <div className="flex items-center gap-1.5 min-w-0 max-w-[56%]">
           <button
             type="button"
@@ -284,10 +298,10 @@ export const AskLearnMLDrawer: React.FC = () => {
                 ? 'Re-attach current page context'
                 : 'Detach current page context'
             }
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#DCE4DF] text-[#086B57] font-medium hover:bg-[#E8F6F0] truncate max-w-full"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#E4E0F0] text-[#6842FA] font-medium hover:bg-[#F1EDFF] truncate max-w-full cursor-pointer"
           >
             {tutorContext.contextDetached ? (
-              <Link2Off className="w-3 h-3 shrink-0 text-[#52615D]" />
+              <Link2Off className="w-3 h-3 shrink-0 text-[#5C5A76]" />
             ) : (
               <Link2 className="w-3 h-3 shrink-0" />
             )}
@@ -300,7 +314,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             aria-label="Tutor explanation depth"
             value={preferences.experienceLevel}
             onChange={(e) => setDepth(e.target.value as TutorDepth)}
-            className="px-1.5 py-0.5 rounded-md bg-white border border-[#DCE4DF] text-[#14213D] font-medium focus:outline-none focus:border-[#086B57]"
+            className="px-1.5 py-0.5 rounded-md bg-white border border-[#E4E0F0] text-[#141329] font-medium focus:outline-none focus:border-[#6842FA]"
           >
             <option value="beginner">Beginner</option>
             <option value="intermediate">Intermediate</option>
@@ -311,7 +325,7 @@ export const AskLearnMLDrawer: React.FC = () => {
             onClick={() =>
               setLanguage(preferences.language === 'english' ? 'hinglish' : 'english')
             }
-            className="px-2 py-0.5 rounded-md bg-white border border-[#DCE4DF] font-semibold text-[#14213D] hover:bg-[#E8F6F0]"
+            className="px-2 py-0.5 rounded-md bg-white border border-[#E4E0F0] font-semibold text-[#141329] hover:bg-[#F1EDFF] cursor-pointer"
           >
             {preferences.language === 'english' ? 'EN' : 'Hinglish'}
           </button>
@@ -322,12 +336,12 @@ export const AskLearnMLDrawer: React.FC = () => {
       {aiAvailable === false && (
         <div className="px-3.5 py-2 bg-[#FFF8EB] border-b border-[#EFE0B9] text-[11px] text-[#6B4E16] flex items-center justify-between gap-2 shrink-0">
           <span>
-            Live AI is not connected right now. LearnML learning resources remain available below.
+            Live AI is not connected right now. Learnbit learning resources remain available below.
           </span>
           <Link
             to="/learn/glossary"
             onClick={() => setIsOpen(false)}
-            className="font-semibold text-[#086B57] underline whitespace-nowrap"
+            className="font-semibold text-[#6842FA] underline whitespace-nowrap"
           >
             Glossary
           </Link>
@@ -336,14 +350,14 @@ export const AskLearnMLDrawer: React.FC = () => {
 
       {/* Main Content Area: History OR Messages */}
       {showHistory ? (
-        <div className="flex-1 overflow-y-auto p-3.5 bg-[#F9FAF7]/60 space-y-2">
+        <div className="flex-1 overflow-y-auto p-3.5 bg-[#FCFAF6]/70 space-y-2">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-bold text-[#14213D]">Recent Conversations</h3>
+            <h3 className="text-xs font-bold text-[#141329]">Recent Conversations</h3>
             {!confirmClear ? (
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="text-[11px] text-[#8F3A2B] hover:underline font-medium"
+                className="text-[11px] text-[#991B1B] hover:underline font-medium"
               >
                 Clear all
               </button>
@@ -356,14 +370,14 @@ export const AskLearnMLDrawer: React.FC = () => {
                     setConfirmClear(false);
                     setShowHistory(false);
                   }}
-                  className="font-semibold text-[#8F3A2B] underline"
+                  className="font-semibold text-[#991B1B] underline"
                 >
                   Confirm clear
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="text-[#52615D]"
+                  className="text-[#5C5A76]"
                 >
                   Cancel
                 </button>
@@ -376,8 +390,8 @@ export const AskLearnMLDrawer: React.FC = () => {
               key={conv.id}
               className={`rounded-xl border p-2.5 transition-colors ${
                 conv.id === activeConversationId
-                  ? 'bg-[#E8F6F0] border-[#086B57]/40'
-                  : 'bg-white border-[#DCE4DF] hover:border-[#086B57]/30'
+                  ? 'bg-[#F1EDFF] border-[#6842FA]/40'
+                  : 'bg-white border-[#E4E0F0] hover:border-[#6842FA]/30'
               }`}
             >
               {editingConvId === conv.id ? (
@@ -386,7 +400,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                     type="text"
                     value={editTitleVal}
                     onChange={(e) => setEditTitleVal(e.target.value)}
-                    className="flex-1 px-2 py-1 text-xs rounded border border-[#086B57] bg-white focus:outline-none"
+                    className="flex-1 px-2 py-1 text-xs rounded border border-[#6842FA] bg-white focus:outline-none"
                     autoFocus
                   />
                   <button
@@ -395,7 +409,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                       renameConversation(conv.id, editTitleVal);
                       setEditingConvId(null);
                     }}
-                    className="px-2 py-1 text-[11px] font-semibold bg-[#086B57] text-white rounded"
+                    className="px-2 py-1 text-[11px] font-semibold bg-[#6842FA] text-white rounded"
                   >
                     Save
                   </button>
@@ -410,8 +424,8 @@ export const AskLearnMLDrawer: React.FC = () => {
                     }}
                     className="text-left min-w-0 flex-1"
                   >
-                    <p className="text-xs font-semibold text-[#14213D] truncate">{conv.title}</p>
-                    <p className="text-[10px] text-[#52615D] mt-0.5">
+                    <p className="text-xs font-semibold text-[#141329] truncate">{conv.title}</p>
+                    <p className="text-[10px] text-[#5C5A76] mt-0.5">
                       {conv.messages.length} messages ·{' '}
                       {new Date(conv.updatedAt).toLocaleDateString()}
                     </p>
@@ -424,7 +438,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                         setEditTitleVal(conv.title);
                       }}
                       aria-label="Rename conversation"
-                      className="p-1 text-[#52615D] hover:text-[#14213D] rounded hover:bg-black/5"
+                      className="p-1 text-[#5C5A76] hover:text-[#141329] rounded hover:bg-black/5"
                     >
                       <Edit3 className="w-3 h-3" />
                     </button>
@@ -432,7 +446,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                       type="button"
                       onClick={() => deleteConversation(conv.id)}
                       aria-label="Delete conversation"
-                      className="p-1 text-[#52615D] hover:text-[#8F3A2B] rounded hover:bg-black/5"
+                      className="p-1 text-[#5C5A76] hover:text-[#991B1B] rounded hover:bg-black/5"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -443,7 +457,7 @@ export const AskLearnMLDrawer: React.FC = () => {
           ))}
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#F9FAF7]/60">
+        <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-[#FCFAF6]/70">
           {messages.map((m) => (
             <div
               key={m.id}
@@ -452,12 +466,12 @@ export const AskLearnMLDrawer: React.FC = () => {
               <div
                 className={`max-w-[90%] rounded-[18px] px-3.5 py-2.5 shadow-xs ${
                   m.role === 'user'
-                    ? 'bg-[#086B57] text-white rounded-br-sm text-[12.5px] leading-relaxed'
+                    ? 'bg-[#6842FA] text-white rounded-br-sm text-[12.5px] leading-relaxed'
                     : m.status === 'unavailable'
-                      ? 'bg-[#FFFDF6] text-[#14213D] border border-[#E7D8B1] rounded-bl-sm'
+                      ? 'bg-[#FFFDF6] text-[#141329] border border-[#E7D8B1] rounded-bl-sm'
                       : m.status === 'error'
-                        ? 'bg-[#FFF7F5] text-[#14213D] border border-[#EAC6BF] rounded-bl-sm'
-                        : 'bg-white text-[#14213D] border border-[#DCE4DF] rounded-bl-sm'
+                        ? 'bg-[#FFF7F5] text-[#141329] border border-[#EAC6BF] rounded-bl-sm'
+                        : 'bg-white text-[#141329] border border-[#E4E0F0] rounded-bl-sm'
                 }`}
               >
                 {m.role === 'user' ? (
@@ -465,13 +479,13 @@ export const AskLearnMLDrawer: React.FC = () => {
                 ) : (
                   <>
                     {m.hintLevel && (
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#086B57] mb-1 font-semibold">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#6842FA] mb-1 font-semibold">
                         Progressive Hint · Level {m.hintLevel} of 4
                       </div>
                     )}
                     {m.status === 'unavailable' && (
                       <div className="text-[10px] font-mono uppercase tracking-wider text-[#8C6418] mb-1 font-semibold">
-                        LearnML learning resources
+                        Learnbit learning resources
                       </div>
                     )}
                     <SafeMarkdown
@@ -486,7 +500,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                 )}
               </div>
 
-              {/* Verified LearnML Resource Chips */}
+              {/* Verified Learnbit Resource Chips */}
               {m.role === 'model' && m.resources && m.resources.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5 max-w-[92%]">
                   {m.resources
@@ -499,7 +513,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                         onClick={() => {
                           if (window.innerWidth < 640) setIsOpen(false);
                         }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#E8F6F0] border border-[#CBE5D8] text-[10.5px] font-medium text-[#086B57] hover:bg-[#D7EEE3]"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#F1EDFF] border border-[#D2C6FC] text-[10.5px] font-medium text-[#6842FA] hover:bg-[#E4DCFF]"
                       >
                         <BookOpen className="w-3 h-3 shrink-0" />
                         <span className="truncate max-w-[170px]">{res.title}</span>
@@ -511,16 +525,16 @@ export const AskLearnMLDrawer: React.FC = () => {
 
               {/* Message Utility Actions */}
               {m.role === 'model' && m.id !== messages[0]?.id && (
-                <div className="mt-1 flex items-center gap-2 px-1 text-[#52615D]">
+                <div className="mt-1 flex items-center gap-2 px-1 text-[#5C5A76]">
                   <button
                     type="button"
                     onClick={() => handleCopyMessage(m.id, m.text)}
                     aria-label="Copy message"
-                    className="inline-flex items-center gap-1 text-[10px] hover:text-[#14213D]"
+                    className="inline-flex items-center gap-1 text-[10px] hover:text-[#141329]"
                   >
                     {copiedId === m.id ? (
                       <>
-                        <Check className="w-3 h-3 text-[#086B57]" /> Copied
+                        <Check className="w-3 h-3 text-[#6842FA]" /> Copied
                       </>
                     ) : (
                       <>
@@ -532,7 +546,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                     <button
                       type="button"
                       onClick={retryLastMessage}
-                      className="inline-flex items-center gap-1 text-[10px] text-[#086B57] hover:underline"
+                      className="inline-flex items-center gap-1 text-[10px] text-[#6842FA] hover:underline"
                     >
                       <RotateCcw className="w-3 h-3" /> Retry
                     </button>
@@ -544,7 +558,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                         onClick={() => setMessageFeedback(m.id, 'helpful')}
                         aria-label="Mark helpful"
                         className={`p-0.5 rounded ${
-                          m.feedback === 'helpful' ? 'text-[#086B57]' : 'hover:text-[#14213D]'
+                          m.feedback === 'helpful' ? 'text-[#6842FA]' : 'hover:text-[#141329]'
                         }`}
                       >
                         <ThumbsUp className="w-3 h-3" />
@@ -554,7 +568,7 @@ export const AskLearnMLDrawer: React.FC = () => {
                         onClick={() => setMessageFeedback(m.id, 'unhelpful')}
                         aria-label="Mark unhelpful"
                         className={`p-0.5 rounded ${
-                          m.feedback === 'unhelpful' ? 'text-[#8F3A2B]' : 'hover:text-[#14213D]'
+                          m.feedback === 'unhelpful' ? 'text-[#991B1B]' : 'hover:text-[#141329]'
                         }`}
                       >
                         <ThumbsDown className="w-3 h-3" />
@@ -568,22 +582,22 @@ export const AskLearnMLDrawer: React.FC = () => {
 
           {/* Explicit Code Share Preview Confirmation Card */}
           {pendingCodeShare && (
-            <div className="rounded-xl border border-[#086B57]/40 bg-[#F2F8F5] p-3 space-y-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#086B57]">
+            <div className="rounded-xl border border-[#6842FA]/40 bg-[#F1EDFF]/70 p-3 space-y-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6842FA]">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Preview code excerpt before sharing</span>
               </div>
-              <p className="text-[11px] text-[#30403C]">
+              <p className="text-[11px] text-[#363450]">
                 Only the excerpt below will be sent for tutoring
                 {pendingCodeShare.redactedCount > 0
                   ? ` (${pendingCodeShare.redactedCount} sensitive value(s) auto-redacted).`
                   : '.'}
               </p>
-              <pre className="max-h-32 overflow-auto rounded-lg bg-[#14211E] text-[#E6F1ED] p-2 text-[10.5px] font-mono">
+              <pre className="max-h-32 overflow-auto rounded-lg bg-[#141329] text-[#F1EDFF] p-2 text-[10.5px] font-mono">
                 <code>{pendingCodeShare.codeSnippet}</code>
               </pre>
               {pendingCodeShare.errorMessage && (
-                <p className="text-[10.5px] font-mono text-[#8F3A2B] truncate">
+                <p className="text-[10.5px] font-mono text-[#991B1B] truncate">
                   Error: {pendingCodeShare.errorMessage}
                 </p>
               )}
@@ -591,14 +605,14 @@ export const AskLearnMLDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={confirmCodeShare}
-                  className="px-3 py-1.5 rounded-lg bg-[#086B57] text-white text-[11px] font-semibold hover:bg-[#065444]"
+                  className="px-3 py-1.5 rounded-lg bg-[#6842FA] text-white text-[11px] font-semibold hover:bg-[#522EE0]"
                 >
-                  Share & Ask Tutor
+                  Share & Ask Bitty
                 </button>
                 <button
                   type="button"
                   onClick={cancelCodeShare}
-                  className="px-3 py-1.5 rounded-lg bg-white border border-[#DCE4DF] text-[#52615D] text-[11px] font-medium hover:bg-[#EEF2EF]"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E0F0] text-[#5C5A76] text-[11px] font-medium hover:bg-[#F5F2FB]"
                 >
                   Cancel
                 </button>
@@ -608,11 +622,11 @@ export const AskLearnMLDrawer: React.FC = () => {
 
           {/* Code Insert Confirmation Card */}
           {pendingInsertCode && insertCodeIntoEditor && (
-            <div className="rounded-xl border border-[#DCE4DF] bg-white p-3 space-y-2 shadow-sm">
-              <p className="text-[11px] font-semibold text-[#14213D]">
+            <div className="rounded-xl border border-[#E4E0F0] bg-white p-3 space-y-2 shadow-sm">
+              <p className="text-[11px] font-semibold text-[#141329]">
                 Insert this snippet into your Python editor? (It will NOT run automatically.)
               </p>
-              <pre className="max-h-24 overflow-auto rounded bg-[#F5F7F5] p-2 text-[10.5px] font-mono text-[#14213D]">
+              <pre className="max-h-24 overflow-auto rounded bg-[#FCFAF6] p-2 text-[10.5px] font-mono text-[#141329]">
                 <code>{pendingInsertCode}</code>
               </pre>
               <div className="flex items-center gap-2">
@@ -622,14 +636,14 @@ export const AskLearnMLDrawer: React.FC = () => {
                     insertCodeIntoEditor(pendingInsertCode);
                     setPendingInsertCode(null);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-[#086B57] text-white text-[11px] font-semibold"
+                  className="px-2.5 py-1 rounded-lg bg-[#6842FA] text-white text-[11px] font-semibold"
                 >
                   Insert safely
                 </button>
                 <button
                   type="button"
                   onClick={() => setPendingInsertCode(null)}
-                  className="px-2.5 py-1 rounded-lg border border-[#DCE4DF] text-[11px] text-[#52615D]"
+                  className="px-2.5 py-1 rounded-lg border border-[#E4E0F0] text-[11px] text-[#5C5A76]"
                 >
                   Cancel
                 </button>
@@ -639,14 +653,14 @@ export const AskLearnMLDrawer: React.FC = () => {
 
           {isLoading && (
             <div className="flex items-center gap-2">
-              <div className="bg-white text-[#52615D] border border-[#DCE4DF] rounded-[18px] rounded-bl-sm px-3.5 py-2.5 text-xs flex items-center gap-2">
-                <span className="inline-block w-2 h-2 rounded-full bg-[#086B57] animate-pulse" />
-                <span>Thinking through your question…</span>
+              <div className="bg-white text-[#5C5A76] border border-[#E4E0F0] rounded-[18px] rounded-bl-sm px-3.5 py-2.5 text-xs flex items-center gap-2">
+                <BittyMascot expression="thinking" animation="blink" size={20} showSparkles={false} />
+                <span>Bitty is thinking through your question…</span>
               </div>
               <button
                 type="button"
                 onClick={stopGenerating}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#DCE4DF] text-[11px] font-medium text-[#8F3A2B] hover:bg-[#FFF5F3]"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E0F0] text-[11px] font-medium text-[#991B1B] hover:bg-[#FFF5F3]"
               >
                 <Square className="w-2.5 h-2.5 fill-current" />
                 Stop
@@ -659,14 +673,14 @@ export const AskLearnMLDrawer: React.FC = () => {
 
       {/* Contextual Suggestions (max 3) */}
       {!showHistory && (
-        <div className="px-3 py-2 bg-white border-t border-[#E5ECE8] flex flex-wrap gap-1.5 shrink-0">
+        <div className="px-3 py-2 bg-white border-t border-[#E4E0F0] flex flex-wrap gap-1.5 shrink-0">
           {suggestions.slice(0, 3).map((s) => (
             <button
               key={s}
               type="button"
               disabled={isLoading}
               onClick={() => sendMessage(s)}
-              className="px-2.5 py-1 bg-[#F9FAF7] hover:bg-[#E8F6F0] text-[#086B57] border border-[#DCE4DF] rounded-lg text-[11px] font-medium transition-colors disabled:opacity-50"
+              className="px-2.5 py-1 bg-[#FCFAF6] hover:bg-[#F1EDFF] text-[#6842FA] border border-[#E4E0F0] rounded-lg text-[11px] font-medium transition-colors disabled:opacity-50 cursor-pointer"
             >
               {s}
             </button>
@@ -676,7 +690,7 @@ export const AskLearnMLDrawer: React.FC = () => {
 
       {/* Input Footer */}
       {!showHistory && (
-        <form onSubmit={handleSend} className="p-3 bg-white border-t border-[#DCE4DF] shrink-0">
+        <form onSubmit={handleSend} className="p-3 safe-bottom-pad bg-white border-t border-[#E4E0F0] shrink-0">
           <div className="flex items-center gap-2">
             <input
               type="text"
@@ -685,18 +699,18 @@ export const AskLearnMLDrawer: React.FC = () => {
               maxLength={4000}
               placeholder={
                 preferences.language === 'hinglish'
-                  ? 'ML concept, graph ya code ke baare mein poochhein…'
-                  : 'Ask about a concept, graph, error, or metric…'
+                  ? 'Bitty se ML concept, graph ya code ke baare mein poochhein…'
+                  : 'Ask Bitty about a concept, graph, error, or metric…'
               }
-              aria-label="Ask LearnML question"
-              className="flex-1 bg-[#F9FAF7] border border-[#DCE4DF] rounded-xl px-3 py-2 text-xs text-[#14213D] placeholder:text-[#6E7D78] focus:outline-none focus:border-[#086B57]"
+              aria-label="Ask Bitty question"
+              className="flex-1 bg-[#FCFAF6] border border-[#E4E0F0] rounded-xl px-3 py-2 text-xs text-[#141329] placeholder:text-[#787594] focus:outline-none focus:border-[#6842FA]"
             />
             {isLoading ? (
               <button
                 type="button"
                 onClick={stopGenerating}
                 aria-label="Stop generating"
-                className="p-2.5 bg-[#8F3A2B] text-white rounded-xl hover:bg-[#742E22] transition-colors shrink-0"
+                className="p-2.5 bg-[#991B1B] text-white rounded-xl hover:bg-[#7F1D1D] transition-colors shrink-0 cursor-pointer"
               >
                 <Square className="w-4 h-4 fill-current" />
               </button>
@@ -705,17 +719,17 @@ export const AskLearnMLDrawer: React.FC = () => {
                 type="submit"
                 disabled={!inputVal.trim()}
                 aria-label="Send message"
-                className="p-2.5 bg-[#086B57] text-white rounded-xl hover:bg-[#065444] transition-colors disabled:opacity-45 shrink-0"
+                className="p-2.5 bg-[#6842FA] text-white rounded-xl hover:bg-[#522EE0] transition-colors disabled:opacity-45 shrink-0 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>
             )}
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#64736E] px-0.5">
+          <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#5C5A76] px-0.5">
             <span>
               {remainingRequests} chats left today · {resetLabel}
             </span>
-            <span>AI guidance · verify key math</span>
+            <span>Ask Bitty · verify key math</span>
           </div>
         </form>
       )}

@@ -1,5 +1,11 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  setPersistence,
+  type Auth,
+} from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer, type Firestore } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
 
@@ -29,15 +35,53 @@ export interface FirestoreErrorInfo {
   };
 }
 
+export type AuthPersistenceMode = 'local' | 'session';
+const PERSISTENCE_MODE_KEY = 'learnml_auth_persistence_mode_v1';
+
+export function getStoredAuthPersistenceMode(): AuthPersistenceMode {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(PERSISTENCE_MODE_KEY) === 'session' ? 'session' : 'local';
+    }
+  } catch {
+    // Ignore storage failures
+  }
+  return 'local';
+}
+
+export async function applyAuthPersistenceMode(mode: AuthPersistenceMode): Promise<void> {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(PERSISTENCE_MODE_KEY, mode);
+    }
+  } catch {
+    // Ignore storage failures
+  }
+  if (!auth) return;
+  try {
+    await setPersistence(
+      auth,
+      mode === 'session' ? browserSessionPersistence : browserLocalPersistence,
+    );
+  } catch {
+    // Non-blocking fallback when persistence API is restricted in private mode
+  }
+}
+
+const viteEnv: Record<string, string | undefined> =
+  typeof import.meta !== 'undefined' && (import.meta as { env?: Record<string, string | undefined> }).env
+    ? ((import.meta as { env?: Record<string, string | undefined> }).env ?? {})
+    : {};
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || appletConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || appletConfig.storageBucket || '',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || appletConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || appletConfig.appId || '',
+  apiKey: viteEnv.VITE_FIREBASE_API_KEY || appletConfig.apiKey || '',
+  authDomain: viteEnv.VITE_FIREBASE_AUTH_DOMAIN || appletConfig.authDomain || '',
+  projectId: viteEnv.VITE_FIREBASE_PROJECT_ID || appletConfig.projectId || '',
+  storageBucket: viteEnv.VITE_FIREBASE_STORAGE_BUCKET || appletConfig.storageBucket || '',
+  messagingSenderId: viteEnv.VITE_FIREBASE_MESSAGING_SENDER_ID || appletConfig.messagingSenderId || '',
+  appId: viteEnv.VITE_FIREBASE_APP_ID || appletConfig.appId || '',
   firestoreDatabaseId:
-    import.meta.env.VITE_FIREBASE_DATABASE_ID ||
+    viteEnv.VITE_FIREBASE_DATABASE_ID ||
     appletConfig.firestoreDatabaseId ||
     '(default)',
 };
@@ -60,6 +104,15 @@ if (hasConfig && getApps().length === 0) {
   app = getApps()[0];
   auth = getAuth(app);
   db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+// Configure default persistence cleanly in browser environments
+if (auth && typeof window !== 'undefined') {
+  const initialMode = getStoredAuthPersistenceMode();
+  void setPersistence(
+    auth,
+    initialMode === 'session' ? browserSessionPersistence : browserLocalPersistence,
+  ).catch(() => undefined);
 }
 
 export function handleFirestoreError(
@@ -88,8 +141,8 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Startup connection verification
-if (db) {
+// Startup connection verification (browser only)
+if (db && typeof window !== 'undefined') {
   getDocFromServer(doc(db, 'test', 'connection'))
     .then(() => {})
     .catch((err) => {

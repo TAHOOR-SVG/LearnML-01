@@ -1,0 +1,47 @@
+import React from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { useRegisterSW } from 'virtual:pwa-register/react';
+
+export const PWAUpdateToast: React.FC = () => {
+  const {
+    needRefresh: [needRefresh, setNeedRefresh],
+    updateServiceWorker,
+  } = useRegisterSW({
+    onRegisterError() {
+      // Silently ignore registration errors in unsupported/dev environments
+    },
+  });
+
+  if (!needRefresh) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-auto md:right-5 md:w-[360px] z-50 rounded-[14px] border border-[#BCD2C7] bg-white shadow-[0_14px_34px_rgba(20,33,61,0.14)] p-3.5 flex items-center gap-3"
+    >
+      <div className="w-9 h-9 rounded-[10px] bg-[#E8F6F0] flex items-center justify-center shrink-0">
+        <RefreshCw className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-bold text-[#14213D]">Update available</p>
+        <p className="text-[11.5px] text-[#52615D]">Refresh to load the latest LearnML version.</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => void updateServiceWorker(true)}
+        className="px-3 min-h-[34px] rounded-[9px] bg-[#086B57] text-white text-xs font-bold shrink-0 cursor-pointer"
+      >
+        Refresh
+      </button>
+      <button
+        type="button"
+        onClick={() => setNeedRefresh(false)}
+        aria-label="Dismiss update notification"
+        className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#52615D] hover:bg-[#F3F6F2] shrink-0 cursor-pointer"
+      >
+        <X className="w-4 h-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+};

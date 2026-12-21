@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../services/AuthContext';
+import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import {
   Settings,
   Cloud,
@@ -13,12 +13,30 @@ import {
   Eye,
   LogOut,
   Trash2,
+  KeyRound,
+  MonitorOff,
 } from 'lucide-react';
 import { readLearningProgress, readQuizResults, readGuidedJourney } from '../services/storage';
+import {
+  readAcademyProgress,
+  readBookmarks,
+  readStudyNotes,
+  readRevisionSchedule,
+} from '../learning/services/curriculumStorage';
 import { useAskLearnML } from '../services/AskLearnMLContext';
+import { DeleteAccountModal } from '../components/DeleteAccountModal';
 
 export const SettingsPage: React.FC = () => {
-  const { user, emailVerified, resendVerificationEmail, syncStatus, logout, deleteAccount, sendPasswordReset } = useAuth();
+  const {
+    user,
+    emailVerified,
+    resendVerificationEmail,
+    syncStatus,
+    logout,
+    revokeAllSessions,
+    sendPasswordReset,
+    changePassword,
+  } = useAuth();
   const { preferences: tutorPrefs, setCloudHistoryEnabled, clearAllHistory } = useAskLearnML();
   const [aiCleared, setAiCleared] = useState(false);
   const navigate = useNavigate();
@@ -26,6 +44,17 @@ export const SettingsPage: React.FC = () => {
   const [resetSent, setResetSent] = useState(false);
   const [verifySent, setVerifySent] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [revokingAll, setRevokingAll] = useState(false);
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [passwordStatus, setPasswordStatus] = useState<{ kind: 'ok' | 'err'; text: string } | null>(
+    null,
+  );
+  const [changingPassword, setChangingPassword] = useState(false);
 
   // Preferences
   const [language, setLanguage] = useState<'English' | 'Hinglish'>('English');
@@ -49,8 +78,12 @@ export const SettingsPage: React.FC = () => {
       if (storedReduced === 'true') setReducedMotion(true);
       const storedText = localStorage.getItem('learnml_text_size');
       if (storedText === 'comfortable') setTextSize('comfortable');
-    } catch {}
+    } catch {
+      // Ignore storage errors
+    }
   }, []);
+
+  const hasPasswordProvider = Boolean(user?.providerIds.includes('password'));
 
   const handleSavePreferences = () => {
     try {
@@ -60,20 +93,26 @@ export const SettingsPage: React.FC = () => {
       localStorage.setItem('learnml_text_size', textSize);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2500);
-    } catch {}
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const handleExportData = () => {
     try {
       const data = {
         app: 'LearnML',
-        version: '1.0.0',
+        version: '2.0.0',
         user: user
           ? { uid: user.uid, email: user.email, displayName: user.displayName }
           : null,
         learningProgress: readLearningProgress(),
+        academyProgress: readAcademyProgress(),
         quizResults: readQuizResults(),
         guidedJourney: readGuidedJourney(),
+        studyNotes: readStudyNotes(),
+        bookmarks: readBookmarks(),
+        revisionSchedule: readRevisionSchedule(),
         exportedAt: new Date().toISOString(),
       };
       const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -98,8 +137,33 @@ export const SettingsPage: React.FC = () => {
       await sendPasswordReset(user.email);
       setResetSent(true);
       setTimeout(() => setResetSent(false), 4000);
+    } catch {
+      // Ignore non-critical error
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordStatus(null);
+    if (newPassword.length < 6) {
+      setPasswordStatus({ kind: 'err', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordStatus({ kind: 'err', text: 'New password entries do not match.' });
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordStatus({ kind: 'ok', text: 'Password updated successfully.' });
     } catch (err) {
-      console.error(err);
+      setPasswordStatus({ kind: 'err', text: getFriendlyAuthError(err) });
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -108,19 +172,24 @@ export const SettingsPage: React.FC = () => {
     navigate('/');
   };
 
-  const handleDelete = async () => {
-    if (
-      window.confirm(
-        'Are you sure you want to delete your LearnML account, cloud progress, and local profile? This cannot be undone.',
-      )
-    ) {
-      await deleteAccount();
-      navigate('/');
+  const handleRevokeAll = async () => {
+    setRevokingAll(true);
+    try {
+      await revokeAllSessions();
+      navigate('/login');
+    } finally {
+      setRevokingAll(false);
     }
   };
 
   return (
     <div className="max-w-[840px] mx-auto py-6 sm:py-10 px-4 space-y-8">
+      <DeleteAccountModal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        onDeleted={() => navigate('/')}
+      />
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <button
@@ -181,7 +250,7 @@ export const SettingsPage: React.FC = () => {
               <p className="text-xs text-[#52615D]">
                 {emailVerified
                   ? 'Your email address is verified.'
-                  : 'Verify your email to secure account recovery.'}
+                  : 'Optional — helpful for password recovery, never required for assessments.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -214,6 +283,73 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
+          {hasPasswordProvider && (
+            <div className="pt-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">
+                  Change Password
+                </p>
+              </div>
+              <form onSubmit={handleChangePassword} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Current password"
+                  aria-label="Current password"
+                  className="px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs text-[#14213D]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="New password (6+ chars)"
+                  aria-label="New password"
+                  className="px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs text-[#14213D]"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  aria-label="Confirm new password"
+                  className="px-3.5 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs text-[#14213D]"
+                />
+                <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-2">
+                  {passwordStatus ? (
+                    <span
+                      className={`text-xs font-medium ${
+                        passwordStatus.kind === 'ok' ? 'text-[#086B57]' : 'text-[#991B1B]'
+                      }`}
+                    >
+                      {passwordStatus.text}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-[#52615D]">
+                      Requires your current password for verification.
+                    </span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="px-4 py-2 rounded-[10px] bg-[#14213D] hover:bg-[#086B57] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {changingPassword ? 'Updating…' : 'Update Password'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
           {user?.email && (
             <div className="flex items-center justify-between pt-4">
               <div>
@@ -230,19 +366,32 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Sign-in Session</p>
-              <p className="text-xs text-[#52615D]">Sign out from this device</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Sign-in Sessions</p>
+              <p className="text-xs text-[#52615D]">
+                Sign out of this browser and clear the active server session cache. To invalidate sessions on all other devices globally, change your password above.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#52615D] hover:text-[#14213D] hover:border-[#086B57] transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={revokingAll}
+                onClick={() => void handleRevokeAll()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-bold text-[#14213D] hover:bg-[#E8F6F0] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <MonitorOff className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{revokingAll ? 'Signing out…' : 'Sign Out & Clear Session'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#52615D] hover:text-[#14213D] hover:border-[#086B57] transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -266,7 +415,7 @@ export const SettingsPage: React.FC = () => {
             </label>
             <select
               value={language}
-              onChange={(e) => setLanguage(e.target.value as any)}
+              onChange={(e) => setLanguage(e.target.value as 'English' | 'Hinglish')}
               className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs sm:text-sm text-[#14213D] font-medium"
             >
               <option value="English">English (Clear, accessible terminology)</option>
@@ -280,7 +429,7 @@ export const SettingsPage: React.FC = () => {
             </label>
             <select
               value={mode}
-              onChange={(e) => setMode(e.target.value as any)}
+              onChange={(e) => setMode(e.target.value as 'guided' | 'free')}
               className="w-full px-3.5 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] text-xs sm:text-sm text-[#14213D] font-medium"
             >
               <option value="guided">Guided Mode (Step-by-step roadmap)</option>
@@ -372,7 +521,7 @@ export const SettingsPage: React.FC = () => {
             <select
               value={textSize}
               onChange={(e) => {
-                setTextSize(e.target.value as any);
+                setTextSize(e.target.value as 'normal' | 'comfortable');
                 handleSavePreferences();
               }}
               className="px-3 py-1.5 rounded-[10px] border border-[#DCE4DF] text-xs font-semibold"
@@ -410,17 +559,17 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex items-center justify-between pt-4 gap-3">
             <div>
               <p className="text-sm font-bold text-[#14213D]">Export Personal Learning Archive</p>
               <p className="text-xs text-[#52615D]">
-                Download a complete JSON snapshot of your notes, quizzes, and lesson completions.
+                Download a complete JSON snapshot of your academy lessons, notes, bookmarks, quizzes, and revision schedule.
               </p>
             </div>
             <button
               type="button"
               onClick={handleExportData}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-xs cursor-pointer shrink-0"
             >
               {exported ? (
                 <>
@@ -436,7 +585,7 @@ export const SettingsPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-4">
+          <div className="flex items-center justify-between pt-4 gap-3">
             <div>
               <p className="text-sm font-bold text-red-800">Delete Account &amp; Records</p>
               <p className="text-xs text-[#52615D]">
@@ -445,8 +594,8 @@ export const SettingsPage: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={handleDelete}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-red-50 border border-red-300 text-red-700 text-xs font-bold hover:bg-red-100 transition-colors cursor-pointer"
+              onClick={() => setDeleteModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[10px] bg-red-50 border border-red-300 text-red-700 text-xs font-bold hover:bg-red-100 transition-colors cursor-pointer shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete Account</span>

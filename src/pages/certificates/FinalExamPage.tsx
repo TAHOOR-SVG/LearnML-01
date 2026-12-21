@@ -1,0 +1,678 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Flag,
+  Grid2x2,
+  ShieldCheck,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import { useMobileUI } from '../../components/mobile/MobileUIContext';
+import { BottomSheet } from '../../components/mobile/BottomSheet';
+import {
+  DEFAULT_COURSE_ID,
+  resumeFinalExam,
+  saveExamAnswer,
+  startFinalExam,
+  submitFinalExam,
+} from '../../services/certificationApi';
+import type { ActiveExamPayload } from '../../shared/certificationTypes';
+
+type SyncBadgeState = 'saved' | 'saving' | 'offline' | 'pending' | 'error';
+
+function formatTimer(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export const FinalExamPage: React.FC = () => {
+  const { courseId = DEFAULT_COURSE_ID } = useParams<{ courseId: string }>();
+  const navigate = useNavigate();
+  const { setFullscreenOverlay } = useMobileUI();
+
+  const [checking, setChecking] = useState(true);
+  const [pledgeChecked, setPledgeChecked] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState('');
+
+  const [exam, setExam] = useState<ActiveExamPayload | null>(null);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, number>>({});
+  const [flagged, setFlagged] = useState<Set<string>>(new Set());
+  const [syncState, setSyncState] = useState<SyncBadgeState>('saved');
+  const [navSheetOpen, setNavSheetOpen] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const serverOffsetMsRef = useRef(0);
+  const [remainingMs, setRemainingMs] = useState(60 * 60 * 1000);
+  const pendingQueueRef = useRef<
+    Array<{ questionId: string; selectedIndex: number | null; flagged?: boolean }>
+  >([]);
+  const autoSubmittedRef = useRef(false);
+
+  // Hide global bottom nav & treat as focused fullscreen session
+  useEffect(() => {
+    setFullscreenOverlay(true);
+    return () => setFullscreenOverlay(false);
+  }, [setFullscreenOverlay]);
+
+  const applyExamPayload = useCallback((payload: ActiveExamPayload) => {
+    const serverNowMs = Date.parse(payload.serverNow);
+    serverOffsetMsRef.current = serverNowMs - Date.now();
+    setExam(payload);
+    setAnswers(payload.answers || {});
+    setFlagged(new Set(payload.flaggedIds || []));
+    setRemainingMs(Math.max(0, Date.parse(payload.expiresAt) - serverNowMs));
+  }, []);
+
+  // Try resuming existing active attempt on load
+  useEffect(() => {
+    let cancelled = false;
+    setChecking(true);
+    void resumeFinalExam(courseId)
+      .then((res) => {
+        if (!cancelled && res?.exam) {
+          applyExamPayload(res.exam);
+        }
+      })
+      .catch(() => {
+        // Show pre-exam start screen cleanly
+      })
+      .finally(() => {
+        if (!cancelled) setChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, applyExamPayload]);
+
+  const handleFinalSubmit = useCallback(async () => {
+    if (!exam || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await submitFinalExam(exam.attemptId);
+      navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : 'Could not submit exam. Please retry.');
+      setSubmitting(false);
+    }
+  }, [exam, submitting, navigate]);
+
+  // Countdown tick synced to server clock
+  useEffect(() => {
+    if (!exam) return;
+    const expiresMs = Date.parse(exam.expiresAt);
+    const interval = window.setInterval(() => {
+      const estServerNow = Date.now() + serverOffsetMsRef.current;
+      const left = Math.max(0, expiresMs - estServerNow);
+      setRemainingMs(left);
+      if (left === 0 && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true;
+        void handleFinalSubmit();
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [exam, handleFinalSubmit]);
+
+  // Flush pending offline saves when back online
+  const flushQueue = useCallback(async () => {
+    if (!exam || pendingQueueRef.current.length === 0) return;
+    if (!navigator.onLine) {
+      setSyncState('offline');
+      return;
+    }
+    setSyncState('saving');
+    const batch = [...pendingQueueRef.current];
+    pendingQueueRef.current = [];
+    for (const item of batch) {
+      try {
+        const res = await saveExamAnswer({
+          attemptId: exam.attemptId,
+          questionId: item.questionId,
+          selectedIndex: item.selectedIndex,
+          flagged: item.flagged,
+        });
+        if (res.expired && res.result) {
+          navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
+          return;
+        }
+        if (res.serverNow) {
+          serverOffsetMsRef.current = Date.parse(res.serverNow) - Date.now();
+        }
+      } catch {
+        pendingQueueRef.current.push(item);
+        setSyncState('pending');
+        return;
+      }
+    }
+    setSyncState('saved');
+  }, [exam, navigate]);
+
+  useEffect(() => {
+    const onOnline = () => void flushQueue();
+    const onOffline = () => setSyncState('offline');
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [flushQueue]);
+
+  // Gentle beforeunload warning while exam is active
+  useEffect(() => {
+    if (!exam) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [exam]);
+
+  const handleStart = async () => {
+    if (!pledgeChecked || starting) return;
+    setStarting(true);
+    setStartError('');
+    try {
+      const res = await startFinalExam(true, courseId);
+      applyExamPayload(res.exam);
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : 'Unable to start the final examination.');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const persistUpdate = useCallback(
+    async (questionId: string, selectedIndex: number | null, isFlagged?: boolean) => {
+      if (!exam) return;
+      if (!navigator.onLine) {
+        pendingQueueRef.current.push({ questionId, selectedIndex, flagged: isFlagged });
+        setSyncState('offline');
+        return;
+      }
+      setSyncState('saving');
+      try {
+        const res = await saveExamAnswer({
+          attemptId: exam.attemptId,
+          questionId,
+          selectedIndex,
+          flagged: isFlagged,
+        });
+        if (res.expired && res.result) {
+          navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
+          return;
+        }
+        if (res.serverNow) {
+          serverOffsetMsRef.current = Date.parse(res.serverNow) - Date.now();
+        }
+        setSyncState('saved');
+      } catch {
+        pendingQueueRef.current.push({ questionId, selectedIndex, flagged: isFlagged });
+        setSyncState('error');
+      }
+    },
+    [exam, navigate],
+  );
+
+  const handleSelectOption = (questionId: string, optIdx: number) => {
+    setAnswers((prev) => ({ ...prev, [questionId]: optIdx }));
+    void persistUpdate(questionId, optIdx, flagged.has(questionId));
+  };
+
+  const handleToggleFlag = (questionId: string) => {
+    const next = new Set(flagged);
+    const willFlag = !next.has(questionId);
+    if (willFlag) next.add(questionId);
+    else next.delete(questionId);
+    setFlagged(next);
+    const currentAns = questionId in answers ? answers[questionId] : null;
+    void persistUpdate(questionId, currentAns, willFlag);
+  };
+
+  const answeredCount = Object.keys(answers).length;
+  const currentQuestion = exam ? exam.questions[currentIdx] : null;
+
+  const unansweredCount = useMemo(
+    () => (exam ? exam.totalQuestions - answeredCount : 0),
+    [exam, answeredCount],
+  );
+
+  if (checking) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center p-6 text-sm text-[#52615D]">
+        Preparing your formal examination environment…
+      </div>
+    );
+  }
+
+  // Pre-exam instructions & honour pledge confirmation
+  if (!exam) {
+    return (
+      <div className="min-h-[100dvh] bg-[#F9FAF7] flex items-center justify-center p-4">
+        <div className="w-full max-w-xl rounded-[24px] border border-[#DCE4DF] bg-white p-6 sm:p-8 shadow-sm space-y-6">
+          <div className="space-y-2">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold">
+              Formal Final Examination
+            </p>
+            <h1 className="font-serif text-[30px] sm:text-[36px] leading-[1.1] text-[#14213D]">
+              Ready when you are.
+            </h1>
+            <p className="text-sm text-[#52615D] leading-relaxed">
+              This timed examination unlocks your independent LearnML certificate. Read the rules carefully before starting.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
+              <p className="font-mono text-[#52615D] uppercase text-[10px]">Questions</p>
+              <p className="text-lg font-extrabold text-[#14213D] mt-0.5 tabular-nums">50 × 2 marks</p>
+            </div>
+            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
+              <p className="font-mono text-[#52615D] uppercase text-[10px]">Duration</p>
+              <p className="text-lg font-extrabold text-[#14213D] mt-0.5 tabular-nums">60 minutes</p>
+            </div>
+            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
+              <p className="font-mono text-[#52615D] uppercase text-[10px]">Passing Score</p>
+              <p className="text-lg font-extrabold text-[#086B57] mt-0.5 tabular-nums">80% (80/100)</p>
+            </div>
+            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
+              <p className="font-mono text-[#52615D] uppercase text-[10px]">Retest Rules</p>
+              <p className="text-sm sm:text-base font-extrabold text-[#14213D] mt-0.5">30m wait · 3 / 24h</p>
+            </div>
+          </div>
+
+          <ul className="space-y-2 text-xs text-[#475569] leading-relaxed list-disc pl-5">
+            <li>No negative marking. Unanswered questions earn 0 marks.</li>
+            <li>You may retry after a 30-minute cooldown, up to 3 attempts per rolling 24 hours.</li>
+            <li>Ask LearnML AI Tutor is paused server-side during your active attempt.</li>
+            <li>Your timer runs continuously on the server and cannot be paused after starting.</li>
+            <li>Answers auto-save securely. Refreshing safely resumes your active session.</li>
+            <li>Passing never alters or skips your curriculum lesson history.</li>
+          </ul>
+
+          <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-[#F4F9F6] border border-[#BCD2C7] cursor-pointer text-xs text-[#14213D]">
+            <input
+              type="checkbox"
+              checked={pledgeChecked}
+              onChange={(e) => setPledgeChecked(e.target.checked)}
+              className="mt-0.5 accent-[#086B57] w-4 h-4 shrink-0"
+            />
+            <span className="font-medium leading-relaxed">
+              I confirm that I will complete this formal examination independently and honestly without external assistance.
+            </span>
+          </label>
+
+          {startError && (
+            <div className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-xs text-red-900 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{startError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Link
+              to="/certificates"
+              className="px-4 py-2.5 rounded-[12px] border border-[#DCE4DF] text-xs font-semibold text-[#52615D] hover:text-[#14213D]"
+            >
+              Back to Certification Centre
+            </Link>
+            <button
+              type="button"
+              disabled={!pledgeChecked || starting}
+              onClick={handleStart}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-[12px] bg-[#086B57] text-white text-sm font-bold hover:bg-[#065444] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{starting ? 'Starting…' : 'Start Exam Now'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const urgentTime = remainingMs < 5 * 60 * 1000;
+
+  return (
+    <div className="min-h-[100dvh] bg-[#F9FAF7] flex flex-col">
+      {/* Focused Exam Top Bar */}
+      <header className="sticky top-0 z-30 bg-white border-b border-[#DCE4DF] px-4 py-3 safe-top-pad">
+        <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-[#086B57] font-bold truncate">
+              Formal Examination
+            </p>
+            <p className="text-xs sm:text-sm font-bold text-[#14213D] truncate">
+              Question {currentIdx + 1} of {exam.totalQuestions}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-mono font-bold ${
+                syncState === 'saved'
+                  ? 'bg-[#E8F6F0] text-[#086B57]'
+                  : syncState === 'offline' || syncState === 'error'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-[#FFF8EB] text-[#6B4E16]'
+              }`}
+            >
+              {syncState === 'offline' ? (
+                <WifiOff className="w-3 h-3" />
+              ) : (
+                <Wifi className="w-3 h-3" />
+              )}
+              <span className="hidden sm:inline">
+                {syncState === 'saved'
+                  ? 'Saved'
+                  : syncState === 'saving'
+                    ? 'Saving…'
+                    : syncState === 'offline'
+                      ? 'Offline'
+                      : 'Pending'}
+              </span>
+            </span>
+
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] font-mono text-xs sm:text-sm font-bold tabular-nums border ${
+                urgentTime
+                  ? 'bg-red-50 text-red-800 border-red-200'
+                  : 'bg-[#F4F9F6] text-[#14213D] border-[#BCD2C7]'
+              }`}
+              aria-live="polite"
+            >
+              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{formatTimer(remainingMs)}</span>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-[1200px] w-full mx-auto px-4 py-5 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Question Card */}
+        {currentQuestion && (
+          <section className="lg:col-span-8 bg-white rounded-[22px] border border-[#DCE4DF] p-5 sm:p-7 space-y-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EEF2EF]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                <span className="px-2 py-0.5 rounded bg-[#E8F6F0] text-[#086B57] font-bold">
+                  {currentQuestion.topicLabel}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-[#F3F6F2] text-[#475569] font-semibold">
+                  {currentQuestion.difficulty} · {currentQuestion.marks} marks
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleToggleFlag(currentQuestion.questionId)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-[11px] font-semibold border cursor-pointer ${
+                  flagged.has(currentQuestion.questionId)
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : 'bg-white border-[#DCE4DF] text-[#52615D] hover:border-[#086B57]'
+                }`}
+              >
+                <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{flagged.has(currentQuestion.questionId) ? 'Flagged' : 'Flag'}</span>
+              </button>
+            </div>
+
+            <h2 className="text-base sm:text-lg font-bold text-[#14213D] leading-snug">
+              {currentQuestion.prompt}
+            </h2>
+
+            {currentQuestion.codeSnippet && (
+              <pre className="rounded-[12px] bg-[#14213D] text-[#E6F1ED] p-4 text-xs font-mono overflow-x-auto leading-relaxed">
+                <code>{currentQuestion.codeSnippet}</code>
+              </pre>
+            )}
+
+            <div className="space-y-2.5">
+              {currentQuestion.options.map((opt, optIdx) => {
+                const selected = answers[currentQuestion.questionId] === optIdx;
+                const letter = String.fromCharCode(65 + optIdx);
+                return (
+                  <button
+                    key={optIdx}
+                    type="button"
+                    onClick={() => handleSelectOption(currentQuestion.questionId, optIdx)}
+                    className={`w-full min-h-[54px] text-left rounded-[14px] border p-3.5 sm:p-4 flex items-start gap-3 transition-colors cursor-pointer ${
+                      selected
+                        ? 'border-[#086B57] bg-[#E8F6F0] ring-1 ring-[#086B57]'
+                        : 'border-[#DCE4DF] bg-[#F9FAF7] hover:border-[#BCD2C7]'
+                    }`}
+                  >
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono font-bold shrink-0 mt-0.5 ${
+                        selected ? 'bg-[#086B57] text-white' : 'bg-white border border-[#DCE4DF] text-[#475569]'
+                      }`}
+                    >
+                      {letter}
+                    </span>
+                    <span className="text-sm text-[#14213D] leading-relaxed">{opt}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop Question Navigation Footer */}
+            <div className="hidden sm:flex items-center justify-between pt-4 border-t border-[#EEF2EF]">
+              <button
+                type="button"
+                disabled={currentIdx === 0}
+                onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[#DCE4DF] text-xs font-bold text-[#14213D] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Previous</span>
+              </button>
+
+              {currentIdx < exam.totalQuestions - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setCurrentIdx((i) => Math.min(exam.totalQuestions - 1, i + 1))}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#14213D] text-white text-xs font-bold hover:bg-[#086B57] cursor-pointer"
+                >
+                  <span>Next Question</span>
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setSubmitModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Review &amp; Submit</span>
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Desktop Sidebar Navigator */}
+        <aside className="hidden lg:block lg:col-span-4 bg-white rounded-[22px] border border-[#DCE4DF] p-5 space-y-4 sticky top-20">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#14213D]">Question Navigator</h3>
+            <span className="text-xs font-mono text-[#086B57] font-bold">
+              {answeredCount}/{exam.totalQuestions}
+            </span>
+          </div>
+          <div className="grid grid-cols-5 gap-2">
+            {exam.questions.map((q) => {
+              const isAns = q.questionId in answers;
+              const isFlag = flagged.has(q.questionId);
+              const isCur = q.index === currentIdx;
+              return (
+                <button
+                  key={q.questionId}
+                  type="button"
+                  onClick={() => setCurrentIdx(q.index)}
+                  className={`h-9 rounded-[8px] text-xs font-mono font-bold border transition-colors cursor-pointer ${
+                    isCur
+                      ? 'ring-2 ring-[#14213D] border-[#14213D]'
+                      : ''
+                  } ${
+                    isFlag
+                      ? 'bg-amber-50 border-amber-400 text-amber-900'
+                      : isAns
+                        ? 'bg-[#086B57] border-[#086B57] text-white'
+                        : 'bg-[#F9FAF7] border-[#DCE4DF] text-[#475569]'
+                  }`}
+                >
+                  {q.index + 1}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmitModalOpen(true)}
+            className="w-full min-h-[44px] rounded-[12px] bg-[#086B57] text-white text-sm font-bold hover:bg-[#065444] transition-colors cursor-pointer"
+          >
+            Review &amp; Submit Exam
+          </button>
+        </aside>
+      </main>
+
+      {/* Mobile Sticky Action Bar */}
+      <div className="sm:hidden sticky bottom-0 z-30 bg-white border-t border-[#DCE4DF] px-3 py-2.5 safe-bottom-pad flex items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={currentIdx === 0}
+          onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
+          className="h-11 px-3 rounded-[10px] border border-[#DCE4DF] text-xs font-bold text-[#14213D] disabled:opacity-40"
+        >
+          Prev
+        </button>
+        <button
+          type="button"
+          onClick={() => setNavSheetOpen(true)}
+          className="h-11 px-3 rounded-[10px] bg-[#F4F9F6] border border-[#BCD2C7] text-xs font-bold text-[#086B57] inline-flex items-center gap-1.5"
+        >
+          <Grid2x2 className="w-4 h-4" />
+          <span>
+            {answeredCount}/{exam.totalQuestions}
+          </span>
+        </button>
+        {currentIdx < exam.totalQuestions - 1 ? (
+          <button
+            type="button"
+            onClick={() => setCurrentIdx((i) => Math.min(exam.totalQuestions - 1, i + 1))}
+            className="h-11 px-4 rounded-[10px] bg-[#14213D] text-white text-xs font-bold"
+          >
+            Next
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setSubmitModalOpen(true)}
+            className="h-11 px-4 rounded-[10px] bg-[#086B57] text-white text-xs font-bold"
+          >
+            Submit
+          </button>
+        )}
+      </div>
+
+      {/* Mobile Question Navigator BottomSheet */}
+      <BottomSheet
+        open={navSheetOpen}
+        onClose={() => setNavSheetOpen(false)}
+        title={`Navigator (${answeredCount}/${exam.totalQuestions} answered)`}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-5 gap-2">
+            {exam.questions.map((q) => {
+              const isAns = q.questionId in answers;
+              const isFlag = flagged.has(q.questionId);
+              return (
+                <button
+                  key={q.questionId}
+                  type="button"
+                  onClick={() => {
+                    setCurrentIdx(q.index);
+                    setNavSheetOpen(false);
+                  }}
+                  className={`h-10 rounded-[10px] text-xs font-mono font-bold border ${
+                    isFlag
+                      ? 'bg-amber-50 border-amber-400 text-amber-900'
+                      : isAns
+                        ? 'bg-[#086B57] border-[#086B57] text-white'
+                        : 'bg-[#F9FAF7] border-[#DCE4DF] text-[#475569]'
+                  }`}
+                >
+                  {q.index + 1}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setNavSheetOpen(false);
+              setSubmitModalOpen(true);
+            }}
+            className="w-full min-h-[46px] rounded-[12px] bg-[#086B57] text-white text-sm font-bold"
+          >
+            Review &amp; Submit Exam
+          </button>
+        </div>
+      </BottomSheet>
+
+      {/* Final Submission Confirmation Modal */}
+      {submitModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#14213D]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm final exam submission"
+        >
+          <div className="w-full max-w-md rounded-[22px] bg-white border border-[#DCE4DF] p-6 space-y-4 shadow-2xl">
+            <h2 className="text-lg font-extrabold text-[#14213D]">Submit Final Examination?</h2>
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+              You have answered <strong>{answeredCount}</strong> of{' '}
+              <strong>{exam.totalQuestions}</strong> questions.{' '}
+              {unansweredCount > 0 ? (
+                <span className="text-amber-800 font-semibold">
+                  {unansweredCount} question(s) are still unanswered (worth 0 marks).
+                </span>
+              ) : (
+                'All questions have an answer saved.'
+              )}
+            </p>
+            <p className="text-xs text-[#52615D]">
+              Flagged for review: <strong>{flagged.size}</strong>. Submission is final and graded immediately on the server.
+            </p>
+            {startError && <p className="text-xs text-red-700 font-medium">{startError}</p>}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSubmitModalOpen(false)}
+                className="px-4 py-2.5 rounded-[10px] border border-[#DCE4DF] text-xs font-semibold text-[#52615D] cursor-pointer"
+              >
+                Keep Reviewing
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleFinalSubmit()}
+                className="px-5 py-2.5 rounded-[10px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] cursor-pointer disabled:opacity-60"
+              >
+                {submitting ? 'Grading…' : 'Confirm Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -6,9 +6,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Startup connection validation test document
+    // Startup connection validation document
     match /test/connection {
       allow get: if true;
+      allow list, write: if false;
     }
 
     // Helper Primitives
@@ -36,12 +37,136 @@ service cloud.firestore {
       return !(field in incoming()) || (incoming()[field] is string && incoming()[field].size() <= maxLen);
     }
 
+    function isValidUserProfile(userId) {
+      return incoming().keys().hasOnly([
+          'uid',
+          'email',
+          'displayName',
+          'photoURL',
+          'institution',
+          'course',
+          'yearOfStudy',
+          'learningObjective',
+          'experienceLevel',
+          'preferredLanguage',
+          'dailyLearningGoal',
+          'timezone',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        incoming().keys().hasAll(['uid', 'displayName']) &&
+        incoming().uid == userId &&
+        incoming().displayName is string &&
+        incoming().displayName.size() >= 1 &&
+        incoming().displayName.size() <= 128 &&
+        isValidOptionalString('email', 256) &&
+        isValidOptionalString('photoURL', 1024) &&
+        isValidOptionalString('institution', 256) &&
+        isValidOptionalString('course', 256) &&
+        isValidOptionalString('yearOfStudy', 64) &&
+        isValidOptionalString('learningObjective', 256) &&
+        isValidOptionalString('experienceLevel', 64) &&
+        isValidOptionalString('preferredLanguage', 64) &&
+        (!('dailyLearningGoal' in incoming()) || (incoming().dailyLearningGoal is number && incoming().dailyLearningGoal >= 1 && incoming().dailyLearningGoal <= 480)) &&
+        isValidOptionalString('timezone', 64) &&
+        isValidOptionalString('createdAt', 64) &&
+        isValidOptionalString('updatedAt', 64);
+    }
+
+    function isValidUserProfileUpdate(userId) {
+      return isValidUserProfile(userId) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'displayName',
+          'photoURL',
+          'institution',
+          'course',
+          'yearOfStudy',
+          'learningObjective',
+          'experienceLevel',
+          'preferredLanguage',
+          'dailyLearningGoal',
+          'timezone',
+          'updatedAt'
+        ]);
+    }
+
+    function isValidLessonProgress() {
+      return incoming().keys().hasOnly(['lessonId', 'moduleId', 'completed', 'completedAt', 'score']) &&
+        incoming().keys().hasAll(['lessonId', 'completed']) &&
+        incoming().lessonId is string && incoming().lessonId.size() >= 1 && incoming().lessonId.size() <= 128 &&
+        incoming().completed is bool &&
+        isValidOptionalString('moduleId', 128) &&
+        isValidOptionalString('completedAt', 64) &&
+        (!('score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100));
+    }
+
+    function isValidQuizAttempt() {
+      return incoming().keys().hasOnly(['attemptId', 'quizId', 'score', 'totalQuestions', 'completedAt']) &&
+        incoming().keys().hasAll(['attemptId', 'score', 'totalQuestions']) &&
+        incoming().attemptId is string && incoming().attemptId.size() >= 1 && incoming().attemptId.size() <= 128 &&
+        isValidOptionalString('quizId', 128) &&
+        incoming().score is number && incoming().score >= 0 && incoming().score <= 500 &&
+        incoming().totalQuestions is number && incoming().totalQuestions >= 1 && incoming().totalQuestions <= 500 &&
+        isValidOptionalString('completedAt', 64);
+    }
+
+    function isValidBookmark() {
+      return incoming().keys().hasOnly(['bookmarkId', 'targetType', 'targetId', 'title', 'createdAt']) &&
+        incoming().keys().hasAll(['bookmarkId', 'targetId', 'title']) &&
+        incoming().bookmarkId is string && incoming().bookmarkId.size() >= 1 && incoming().bookmarkId.size() <= 128 &&
+        isValidOptionalString('targetType', 64) &&
+        incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 128 &&
+        incoming().title is string && incoming().title.size() <= 256 &&
+        isValidOptionalString('createdAt', 64);
+    }
+
+    function isValidStudyNote() {
+      return incoming().keys().hasOnly(['noteId', 'lessonId', 'title', 'content', 'updatedAt']) &&
+        incoming().keys().hasAll(['noteId', 'content']) &&
+        incoming().noteId is string && incoming().noteId.size() >= 1 && incoming().noteId.size() <= 128 &&
+        isValidOptionalString('lessonId', 128) &&
+        isValidOptionalString('title', 256) &&
+        incoming().content is string && incoming().content.size() >= 1 && incoming().content.size() <= 10000 &&
+        isValidOptionalString('updatedAt', 64);
+    }
+
+    function isValidProjectMeta() {
+      return incoming().keys().hasOnly(['projectId', 'title', 'type', 'description', 'lastModified']) &&
+        incoming().keys().hasAll(['projectId', 'title', 'type']) &&
+        incoming().projectId is string && incoming().projectId.size() >= 1 && incoming().projectId.size() <= 128 &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 256 &&
+        incoming().type is string && incoming().type.size() >= 1 && incoming().type.size() <= 64 &&
+        isValidOptionalString('description', 1024) &&
+        isValidOptionalString('lastModified', 64);
+    }
+
+    function isValidAchievement() {
+      return incoming().keys().hasOnly(['badgeId', 'unlocked', 'unlockedAt', 'progress', 'maxProgress']) &&
+        incoming().keys().hasAll(['badgeId', 'unlocked']) &&
+        incoming().badgeId is string && incoming().badgeId.size() >= 1 && incoming().badgeId.size() <= 128 &&
+        incoming().unlocked is bool &&
+        isValidOptionalString('unlockedAt', 64) &&
+        (!('progress' in incoming()) || (incoming().progress is number && incoming().progress >= 0 && incoming().progress <= 10000)) &&
+        (!('maxProgress' in incoming()) || (incoming().maxProgress is number && incoming().maxProgress >= 1 && incoming().maxProgress <= 10000));
+    }
+
+    function isValidDailyActivity() {
+      return incoming().keys().hasOnly(['dateKey', 'activeMinutes', 'completedActivities', 'xpEarned']) &&
+        incoming().keys().hasAll(['dateKey']) &&
+        incoming().dateKey is string && incoming().dateKey.size() >= 1 && incoming().dateKey.size() <= 32 &&
+        (!('activeMinutes' in incoming()) || (incoming().activeMinutes is number && incoming().activeMinutes >= 0 && incoming().activeMinutes <= 1440)) &&
+        (!('completedActivities' in incoming()) || (incoming().completedActivities is number && incoming().completedActivities >= 0 && incoming().completedActivities <= 1000)) &&
+        (!('xpEarned' in incoming()) || (incoming().xpEarned is number && incoming().xpEarned >= 0 && incoming().xpEarned <= 50000));
+    }
+
     function isValidTutorPreferences() {
       return incoming().keys().hasOnly(['language', 'experienceLevel', 'cloudHistoryEnabled', 'updatedAt']) &&
         isValidOptionalString('language', 16) &&
-        (!( 'language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
-        (!( 'experienceLevel' in incoming()) || incoming().experienceLevel in ['beginner', 'intermediate', 'advanced']) &&
-        (!( 'cloudHistoryEnabled' in incoming()) || incoming().cloudHistoryEnabled is bool) &&
+        (!('language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
+        (!('experienceLevel' in incoming()) || incoming().experienceLevel in ['beginner', 'intermediate', 'advanced']) &&
+        (!('cloudHistoryEnabled' in incoming()) || incoming().cloudHistoryEnabled is bool) &&
         isValidOptionalString('updatedAt', 64);
     }
 
@@ -50,8 +175,8 @@ service cloud.firestore {
         incoming().keys().hasAll(['id', 'title']) &&
         incoming().id is string && incoming().id.size() <= 128 &&
         incoming().title is string && incoming().title.size() <= 256 &&
-        (!( 'language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
-        (!( 'messageCount' in incoming()) || (incoming().messageCount is number && incoming().messageCount >= 0 && incoming().messageCount <= 500)) &&
+        (!('language' in incoming()) || incoming().language in ['english', 'hinglish']) &&
+        (!('messageCount' in incoming()) || (incoming().messageCount is number && incoming().messageCount >= 0 && incoming().messageCount <= 500)) &&
         isValidOptionalString('createdAt', 64) &&
         isValidOptionalString('updatedAt', 64);
     }
@@ -62,7 +187,7 @@ service cloud.firestore {
         incoming().id is string && incoming().id.size() <= 128 &&
         incoming().role in ['user', 'model'] &&
         incoming().text is string && incoming().text.size() <= 8000 &&
-        (!( 'status' in incoming()) || incoming().status in ['ok', 'unavailable', 'error', 'stopped']) &&
+        (!('status' in incoming()) || incoming().status in ['ok', 'unavailable', 'error', 'stopped']) &&
         isValidOptionalString('timestamp', 64);
     }
 
@@ -72,9 +197,9 @@ service cloud.firestore {
         incoming().id is string && incoming().id.size() <= 128 &&
         incoming().topic is string && incoming().topic.size() <= 128 &&
         incoming().totalQuestions is number && incoming().totalQuestions >= 1 && incoming().totalQuestions <= 100 &&
-        (!( 'score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100)) &&
-        (!( 'difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
-        (!( 'isAiGenerated' in incoming()) || incoming().isAiGenerated is bool) &&
+        (!('score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100)) &&
+        (!('difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
+        (!('isAiGenerated' in incoming()) || incoming().isAiGenerated is bool) &&
         isValidOptionalString('completedAt', 64);
     }
 
@@ -83,9 +208,9 @@ service cloud.firestore {
         incoming().keys().hasAll(['id', 'track']) &&
         incoming().id is string && incoming().id.size() <= 128 &&
         incoming().track is string && incoming().track.size() <= 128 &&
-        (!( 'questionCount' in incoming()) || (incoming().questionCount is number && incoming().questionCount >= 1 && incoming().questionCount <= 20)) &&
-        (!( 'finalScore' in incoming()) || (incoming().finalScore is number && incoming().finalScore >= 0 && incoming().finalScore <= 100)) &&
-        (!( 'difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
+        (!('questionCount' in incoming()) || (incoming().questionCount is number && incoming().questionCount >= 1 && incoming().questionCount <= 20)) &&
+        (!('finalScore' in incoming()) || (incoming().finalScore is number && incoming().finalScore >= 0 && incoming().finalScore <= 100)) &&
+        (!('difficulty' in incoming()) || incoming().difficulty in ['beginner', 'intermediate', 'advanced']) &&
         isValidOptionalString('completedAt', 64);
     }
 
@@ -95,58 +220,56 @@ service cloud.firestore {
         incoming().id is string && incoming().id.size() <= 128 &&
         incoming().moduleId is string && incoming().moduleId.size() <= 128 &&
         isValidOptionalString('reason', 400) &&
-        (!( 'priority' in incoming()) || incoming().priority in ['high', 'medium', 'low']) &&
-        (!( 'status' in incoming()) || incoming().status in ['active', 'skipped', 'completed']) &&
+        (!('priority' in incoming()) || incoming().priority in ['high', 'medium', 'low']) &&
+        (!('status' in incoming()) || incoming().status in ['active', 'skipped', 'completed']) &&
         isValidOptionalString('updatedAt', 64);
     }
 
-    // User Profile: Isolated to owner
+    // User Profile: Isolated strictly to owner
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
-      allow list: if false; // Disallow public listing of user records
+      allow list: if false;
 
-      allow create: if isOwner(userId) && isValidId(userId) &&
-        incoming().uid == userId &&
-        incoming().displayName is string &&
-        incoming().displayName.size() <= 128;
-
-      allow update: if isOwner(userId) && isValidId(userId) &&
-        incoming().uid == existing().uid &&
-        incoming().displayName is string &&
-        incoming().displayName.size() <= 128;
-
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(userId);
+      allow update: if isOwner(userId) && isValidId(userId) && isValidUserProfileUpdate(userId);
       allow delete: if isOwner(userId) && isValidId(userId);
 
-      // Phase 06 Subcollections: strictly bounded to the owning student
       match /lessonProgress/{lessonId} {
-        allow read, write: if isOwner(userId) && isValidId(lessonId);
+        allow get, list, delete: if isOwner(userId) && isValidId(lessonId);
+        allow create, update: if isOwner(userId) && isValidId(lessonId) && isValidLessonProgress();
       }
 
       match /quizAttempts/{attemptId} {
-        allow read, write: if isOwner(userId) && isValidId(attemptId);
+        allow get, list, delete: if isOwner(userId) && isValidId(attemptId);
+        allow create, update: if isOwner(userId) && isValidId(attemptId) && isValidQuizAttempt();
       }
 
       match /bookmarks/{bookmarkId} {
-        allow read, write: if isOwner(userId) && isValidId(bookmarkId);
+        allow get, list, delete: if isOwner(userId) && isValidId(bookmarkId);
+        allow create, update: if isOwner(userId) && isValidId(bookmarkId) && isValidBookmark();
       }
 
       match /notes/{noteId} {
-        allow read, write: if isOwner(userId) && isValidId(noteId);
+        allow get, list, delete: if isOwner(userId) && isValidId(noteId);
+        allow create, update: if isOwner(userId) && isValidId(noteId) && isValidStudyNote();
       }
 
       match /projects/{projectId} {
-        allow read, write: if isOwner(userId) && isValidId(projectId);
+        allow get, list, delete: if isOwner(userId) && isValidId(projectId);
+        allow create, update: if isOwner(userId) && isValidId(projectId) && isValidProjectMeta();
       }
 
       match /achievements/{badgeId} {
-        allow read, write: if isOwner(userId) && isValidId(badgeId);
+        allow get, list, delete: if isOwner(userId) && isValidId(badgeId);
+        allow create, update: if isOwner(userId) && isValidId(badgeId) && isValidAchievement();
       }
 
       match /dailyActivity/{dateId} {
-        allow read, write: if isOwner(userId) && isValidId(dateId);
+        allow get, list, delete: if isOwner(userId) && isValidId(dateId);
+        allow create, update: if isOwner(userId) && isValidId(dateId) && isValidDailyActivity();
       }
 
-      // Phase 07: Context-Aware AI Tutor & Assessments (strict schema validation)
+      // Phase 07: Context-Aware AI Tutor & Assessments
       match /tutorPreferences/{documentId} {
         allow read: if isOwner(userId) && isValidId(documentId);
         allow create, update: if isOwner(userId) && isValidId(documentId) && isValidTutorPreferences();
@@ -183,12 +306,64 @@ service cloud.firestore {
         allow delete: if isOwner(userId) && isValidId(documentId);
       }
 
-      // Server-managed AI usage counters: clients can read own usage only, NEVER reset or modify quotas
+      // Server-managed AI usage counters: read own only, never client-writable
       match /aiUsage/{dateId} {
         allow get: if isOwner(userId) && isValidId(dateId);
-        allow list: if false;
+        allow list, write: if false;
+      }
+
+      // Server-authoritative exam attempts (owner read-only, never client-writable)
+      match /examAttempts/{attemptId} {
+        allow get, list: if isOwner(userId) && isValidId(attemptId);
         allow write: if false;
       }
+
+      // Student references to issued certificates (owner read-only, never client-writable)
+      match /certificateReferences/{certificateId} {
+        allow get, list: if isOwner(userId) && isValidId(certificateId);
+        allow write: if false;
+      }
+
+      // Server-managed course certification progress (owner read-only)
+      match /certificationProgress/{courseId} {
+        allow get, list: if isOwner(userId) && isValidId(courseId);
+        allow write: if false;
+      }
+    }
+
+    // Authenticated metadata lookup (server-managed only)
+    match /certificationPrograms/{programId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Server-only exam configs, protected question banks, canonical certificates & audit logs
+    match /examConfigurations/{configId} {
+      allow read, write: if false;
+    }
+
+    match /protectedQuestionBanks/{questionId} {
+      allow read, write: if false;
+    }
+
+    match /issuedCertificates/{certificateId} {
+      allow read, write: if false;
+    }
+
+    match /verificationIndex/{verificationId} {
+      allow read, write: if false;
+    }
+
+    match /examAttemptsServer/{attemptId} {
+      allow read, write: if false;
+    }
+
+    match /certificateCorrectionRequests/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /certificateAuditLogs/{eventId} {
+      allow read, write: if false;
     }
   }
 }

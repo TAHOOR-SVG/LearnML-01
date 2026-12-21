@@ -1,35 +1,36 @@
 import React from 'react';
 import { useAuth } from '../services/AuthContext';
-import { Cloud, ArrowRight, CheckCircle2, X, Bookmark, NotebookPen } from 'lucide-react';
-import { readLearningProgress, readQuizResults, readGuidedJourney } from '../services/storage';
+import {
+  Cloud,
+  ArrowRight,
+  CheckCircle2,
+  X,
+  Bookmark,
+  NotebookPen,
+  Loader2,
+} from 'lucide-react';
 
 export const MigrationModal: React.FC = () => {
   const {
     migrationModalOpen,
+    migrationBusy,
+    migrationError,
+    migrationSnapshot,
     confirmMigration,
     dismissMigration,
+    deferMigration,
     hasLocalProgressToMigrate,
-    setMigrationModalOpen,
   } = useAuth();
 
   if (!migrationModalOpen || !hasLocalProgressToMigrate) return null;
 
-  const progress = readLearningProgress();
-  const quizzes = readQuizResults();
-  const journey = readGuidedJourney();
-
-  let notesCount = 0;
-  let bookmarksCount = 0;
-  try {
-    const rawNotes = localStorage.getItem('learnml_study_notes_v1');
-    if (rawNotes) notesCount = JSON.parse(rawNotes).length || 0;
-    const rawBookmarks = localStorage.getItem('learnml_bookmarks_v1');
-    if (rawBookmarks) bookmarksCount = JSON.parse(rawBookmarks).length || 0;
-  } catch {}
-
-  const completedLessons = progress.completedLessonIds?.length || 0;
-  const quizCount = quizzes?.length || 0;
-  const journeySteps = journey.completedStepIds?.length || 0;
+  const completedLessons =
+    migrationSnapshot.completedLegacyLessons.length +
+    migrationSnapshot.completedAcademyLessons.length;
+  const quizCount = migrationSnapshot.quizAttemptsCount;
+  const journeySteps = migrationSnapshot.guidedStepIds.length;
+  const notesCount = migrationSnapshot.notesCount;
+  const bookmarksCount = migrationSnapshot.bookmarksCount;
 
   return (
     <div
@@ -41,8 +42,9 @@ export const MigrationModal: React.FC = () => {
       <div className="bg-white rounded-[24px] border border-[#DCE4DF] max-w-md w-full p-6 sm:p-8 shadow-[0_20px_50px_rgba(20,33,61,0.15)] space-y-6 relative animate-in fade-in zoom-in-95 duration-200">
         <button
           type="button"
-          onClick={() => setMigrationModalOpen(false)}
-          className="absolute top-5 right-5 p-2 text-[#52615D] hover:text-[#14213D] rounded-full hover:bg-[#F9FAF7] transition-colors"
+          onClick={deferMigration}
+          disabled={migrationBusy}
+          className="absolute top-5 right-5 p-2 text-[#52615D] hover:text-[#14213D] rounded-full hover:bg-[#F9FAF7] transition-colors disabled:opacity-40"
           aria-label="Decide later"
         >
           <X className="w-5 h-5" aria-hidden="true" />
@@ -117,29 +119,49 @@ export const MigrationModal: React.FC = () => {
           )}
         </div>
 
-        {/* 3 Clear Options: Merge my progress, Keep it on this device, Decide later */}
+        {migrationError ? (
+          <div
+            role="alert"
+            className="rounded-[12px] border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B]"
+          >
+            {migrationError}
+          </div>
+        ) : null}
+
         <div className="space-y-2 pt-1">
           <button
             type="button"
-            onClick={confirmMigration}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-sm min-h-[44px] cursor-pointer"
+            disabled={migrationBusy}
+            onClick={() => void confirmMigration()}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-[12px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] transition-colors shadow-sm min-h-[44px] cursor-pointer disabled:opacity-60"
           >
-            <span>Merge my progress</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            {migrationBusy ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                <span>Syncing progress to your account…</span>
+              </>
+            ) : (
+              <>
+                <span>Merge my progress</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </>
+            )}
           </button>
 
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={migrationBusy}
               onClick={dismissMigration}
-              className="px-3 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#334155] hover:border-[#086B57] transition-colors min-h-[40px] cursor-pointer text-center"
+              className="px-3 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#334155] hover:border-[#086B57] transition-colors min-h-[40px] cursor-pointer text-center disabled:opacity-60"
             >
               Keep it on this device
             </button>
             <button
               type="button"
-              onClick={() => setMigrationModalOpen(false)}
-              className="px-3 py-2.5 rounded-[12px] border border-transparent hover:bg-[#F9FAF7] text-xs font-semibold text-[#52615D] transition-colors min-h-[40px] cursor-pointer text-center"
+              disabled={migrationBusy}
+              onClick={deferMigration}
+              className="px-3 py-2.5 rounded-[12px] border border-transparent hover:bg-[#F9FAF7] text-xs font-semibold text-[#52615D] transition-colors min-h-[40px] cursor-pointer text-center disabled:opacity-60"
             >
               Decide later
             </button>

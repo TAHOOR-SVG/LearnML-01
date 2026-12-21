@@ -73,7 +73,7 @@ export const SecondaryButton = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         {...props}
-        className={`inline-flex items-center justify-center gap-2 border border-[#DCE4DF] bg-white text-[#14213D] hover:border-[#086B57] hover:bg-[#F9FAF7] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${sizes[size]} ${className}`}
+        className={`inline-flex items-center justify-center gap-2 border border-[#E4E0F0] bg-white text-[#141329] hover:border-[#6842FA] hover:bg-[#F5F2FB] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${sizes[size]} ${className}`}
       >
         {children}
       </button>
@@ -90,7 +90,7 @@ export const IconButton: React.FC<
     aria-label={label}
     title={label}
     {...props}
-    className={`inline-flex items-center justify-center w-11 h-11 rounded-[10px] border border-[#DCE4DF] bg-white text-[#14213D] hover:border-[#086B57] hover:bg-[#E8F6F0] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${className}`}
+    className={`inline-flex items-center justify-center w-11 h-11 rounded-[10px] border border-[#E4E0F0] bg-white text-[#141329] hover:border-[#6842FA] hover:bg-[#F1EDFF] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${className}`}
   >
     {children}
   </button>
@@ -108,14 +108,14 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ kicker, titleBefore, titleAccent, titleAfter = '', subtitle, action }) => (
-  <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#DCE4DF]">
+  <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E4E0F0]">
     <div className="space-y-2 max-w-2xl">
       {kicker ? (
-        <p className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-[0.08em] text-[#086B57]">
+        <p className="text-[11px] sm:text-xs font-mono font-semibold uppercase tracking-[0.08em] text-[#6842FA]">
           {kicker}
         </p>
       ) : null}
-      <h1 className="text-[30px] sm:text-[42px] font-extrabold tracking-[-0.025em] text-[#14213D] leading-[1.08]">
+      <h1 className="text-[30px] sm:text-[42px] font-extrabold tracking-[-0.025em] text-[#141329] leading-[1.08]">
         {titleBefore}
         {titleAccent ? (
           <>
@@ -126,7 +126,7 @@ export const PageHeader: React.FC<{
         {titleAfter}
       </h1>
       {subtitle ? (
-        <p className="text-[15px] sm:text-base text-[#334155] leading-relaxed">
+        <p className="text-[15px] sm:text-base text-[#363450] leading-relaxed">
           {subtitle}
         </p>
       ) : null}
@@ -146,7 +146,7 @@ export const ExperimentPanel: React.FC<{
 }> = ({ children, className = '', id }) => (
   <section
     id={id}
-    className={`rounded-[18px] border border-[#DCE4DF] bg-white p-4 sm:p-6 shadow-[0_2px_10px_rgba(20,33,61,0.03)] ${className}`}
+    className={`rounded-[18px] border border-[#E4E0F0] bg-white p-4 sm:p-6 shadow-[0_2px_10px_rgba(20,19,41,0.03)] ${className}`}
   >
     {children}
   </section>
@@ -156,15 +156,15 @@ export const ResultPanel: React.FC<{
   children: React.ReactNode;
   tone?: 'mint' | 'peach' | 'lavender' | 'yellow' | 'blue' | 'white' | 'rose';
   className?: string;
-}> = ({ children, tone = 'mint', className = '' }) => {
+}> = ({ children, tone = 'lavender', className = '' }) => {
   const toneClasses: Record<string, string> = {
-    mint: 'bg-[#E8F6F0] border-[#BCD2C7]',
-    peach: 'bg-[#FFF0E3] border-[#E8C5AB]',
-    lavender: 'bg-[#F0EBFF] border-[#CEC2EF]',
-    yellow: 'bg-[#FFF6D9] border-[#E5CF8B]',
-    blue: 'bg-[#EAF2FF] border-[#C5D8F5]',
-    rose: 'bg-[#FCEBF2] border-[#EABBC9]',
-    white: 'bg-white border-[#DCE4DF]',
+    mint: 'bg-[#F3FCDD] border-[#C8EA7A]',
+    peach: 'bg-[#FFF1E6] border-[#E8C5AB]',
+    lavender: 'bg-[#F1EDFF] border-[#D2C6FC]',
+    yellow: 'bg-[#FFF7DA] border-[#E5CF8B]',
+    blue: 'bg-[#ECF3FF] border-[#C5D8F5]',
+    rose: 'bg-[#FDECF3] border-[#EABBC9]',
+    white: 'bg-white border-[#E4E0F0]',
   };
   return (
     <section
@@ -190,18 +190,18 @@ export const ActivityCard: React.FC<{
   title,
   description,
   icon,
-  accent = 'mint',
+  accent = 'lavender',
   done = false,
   recommended = false,
   meta,
 }) => {
   const accentBg: Record<string, string> = {
-    mint: 'bg-[#E8F6F0] text-[#086B57] border-[#BCD2C7]',
-    peach: 'bg-[#FFF0E3] text-[#B45309] border-[#E8C5AB]',
-    lavender: 'bg-[#F0EBFF] text-[#4C1D95] border-[#CEC2EF]',
-    yellow: 'bg-[#FFF6D9] text-[#92400E] border-[#E5CF8B]',
-    blue: 'bg-[#EAF2FF] text-[#1E3A8A] border-[#C5D8F5]',
-    pink: 'bg-[#FCEBF2] text-[#9D174D] border-[#EABBC9]',
+    mint: 'bg-[#F3FCDD] text-[#141329] border-[#B6DF5E]',
+    peach: 'bg-[#FFF1E6] text-[#B45309] border-[#E8C5AB]',
+    lavender: 'bg-[#F1EDFF] text-[#6842FA] border-[#D2C6FC]',
+    yellow: 'bg-[#FFF7DA] text-[#92400E] border-[#E5CF8B]',
+    blue: 'bg-[#ECF3FF] text-[#1E3A8A] border-[#C5D8F5]',
+    pink: 'bg-[#FDECF3] text-[#9D174D] border-[#EABBC9]',
   };
 
   return (
@@ -209,10 +209,10 @@ export const ActivityCard: React.FC<{
       to={to}
       className={`group rounded-[16px] border p-4 sm:p-5 transition-all hover:-translate-y-0.5 flex items-start justify-between gap-4 ${
         recommended
-          ? 'border-[#086B57] bg-[#F3F6F2]/70 ring-1 ring-[#086B57]/20 shadow-[0_4px_14px_rgba(8,107,87,0.08)]'
+          ? 'border-[#6842FA] bg-[#F1EDFF]/50 ring-1 ring-[#6842FA]/20 shadow-[0_4px_14px_rgba(104,66,250,0.08)]'
           : done
-            ? 'border-[#BCD2C7] bg-white shadow-[0_2px_10px_rgba(8,107,87,0.05)]'
-            : 'border-[#DCE4DF] bg-white hover:border-[#086B57]'
+            ? 'border-[#C8EA7A] bg-white shadow-[0_2px_10px_rgba(20,19,41,0.04)]'
+            : 'border-[#E4E0F0] bg-white hover:border-[#6842FA]'
       }`}
     >
       <div className="flex items-start gap-3.5 min-w-0">
@@ -224,12 +224,12 @@ export const ActivityCard: React.FC<{
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             {meta ? (
-              <span className="text-[11px] font-mono font-semibold text-[#52615D] tabular-nums">
+              <span className="text-[11px] font-mono font-semibold text-[#5C5A76] tabular-nums">
                 {meta}
               </span>
             ) : null}
             {recommended && !done ? (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#C4EF91] border border-[#94C66A] text-[10px] font-mono font-bold text-[#143A25]">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] bg-[#C1FA48] border border-[#89C217] text-[10px] font-mono font-bold text-[#141329]">
                 NEXT UP
               </span>
             ) : null}
@@ -240,16 +240,16 @@ export const ActivityCard: React.FC<{
               </span>
             ) : null}
           </div>
-          <h3 className="text-base sm:text-[18px] font-bold text-[#14213D] group-hover:text-[#086B57] transition-colors">
+          <h3 className="text-base sm:text-[18px] font-bold text-[#141329] group-hover:text-[#6842FA] transition-colors">
             {title}
           </h3>
-          <p className="text-sm text-[#334155] leading-relaxed line-clamp-2">
+          <p className="text-sm text-[#363450] leading-relaxed line-clamp-2">
             {description}
           </p>
         </div>
       </div>
       <ArrowRight
-        className="w-4 h-4 text-[#52615D] group-hover:text-[#086B57] group-hover:translate-x-0.5 transition-all shrink-0 mt-1"
+        className="w-4 h-4 text-[#5C5A76] group-hover:text-[#6842FA] group-hover:translate-x-0.5 transition-all shrink-0 mt-1"
         aria-hidden="true"
       />
     </Link>
@@ -269,13 +269,13 @@ export const ProgressIndicator: React.FC<{
   return (
     <Link
       to={to}
-      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[10px] border border-[#DCE4DF] bg-white hover:border-[#086B57] text-xs font-semibold text-[#14213D] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[10px] border border-[#E4E0F0] bg-white hover:border-[#6842FA] text-xs font-semibold text-[#141329] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
       aria-label={`Learning progress ${completed} of ${total} steps completed`}
     >
       <span
         className="w-4 h-4 rounded-full grid place-items-center shrink-0"
         style={{
-          background: `conic-gradient(#086B57 ${pct}%, #DCE4DF 0)`,
+          background: `conic-gradient(#6842FA ${pct}%, #E4E0F0 0)`,
         }}
         aria-hidden="true"
       >
@@ -293,11 +293,11 @@ export const StatusBadge: React.FC<{
   tone?: 'success' | 'warning' | 'error' | 'neutral' | 'mint';
 }> = ({ children, tone = 'mint' }) => {
   const classes: Record<string, string> = {
-    mint: 'bg-[#E8F6F0] text-[#075447] border-[#BCD2C7]',
-    success: 'bg-[#C4EF91]/55 text-[#143A25] border-[#94C66A]',
-    warning: 'bg-[#FFF0E3] text-[#9A3412] border-[#E8C5AB]',
-    error: 'bg-[#FCEBF2] text-[#9F1239] border-[#EABBC9]',
-    neutral: 'bg-[#F9FAF7] text-[#334155] border-[#DCE4DF]',
+    mint: 'bg-[#F1EDFF] text-[#522EE0] border-[#D2C6FC]',
+    success: 'bg-[#C1FA48]/60 text-[#141329] border-[#89C217]',
+    warning: 'bg-[#FFF1E6] text-[#9A3412] border-[#E8C5AB]',
+    error: 'bg-[#FDECF3] text-[#9F1239] border-[#EABBC9]',
+    neutral: 'bg-[#FCFAF6] text-[#363450] border-[#E4E0F0]',
   };
   return (
     <span
@@ -319,12 +319,12 @@ export const InputField: React.FC<
     <input
       id={id}
       {...props}
-      className={`w-full rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] px-3.5 py-2.5 text-sm text-[#14213D] placeholder:text-[#52615D]/70 focus:outline-none focus:bg-white focus:border-[#086B57] min-h-[42px] ${className}`}
+      className={`w-full rounded-[10px] border border-[#E4E0F0] bg-[#FCFAF6] px-3.5 py-2.5 text-sm text-[#141329] placeholder:text-[#5C5A76]/70 focus:outline-none focus:bg-white focus:border-[#6842FA] min-h-[42px] ${className}`}
     />
   );
   if (!label) return inputEl;
   return (
-    <label className="block space-y-1.5 text-xs font-semibold text-[#14213D]">
+    <label className="block space-y-1.5 text-xs font-semibold text-[#141329]">
       <span>{label}</span>
       {inputEl}
     </label>
@@ -337,14 +337,14 @@ export const SelectField: React.FC<
   const selectEl = (
     <select
       {...props}
-      className={`rounded-[10px] border border-[#DCE4DF] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-[#14213D] focus:outline-none focus:border-[#086B57] min-h-[40px] ${className}`}
+      className={`rounded-[10px] border border-[#E4E0F0] bg-white px-3 py-2 text-xs sm:text-sm font-semibold text-[#141329] focus:outline-none focus:border-[#6842FA] min-h-[40px] ${className}`}
     >
       {children}
     </select>
   );
   if (!label) return selectEl;
   return (
-    <label className="block space-y-1.5 text-xs font-semibold text-[#14213D]">
+    <label className="block space-y-1.5 text-xs font-semibold text-[#141329]">
       <span>{label}</span>
       {selectEl}
     </label>
@@ -361,9 +361,9 @@ export const Slider: React.FC<{
   onChange: (value: number) => void;
 }> = ({ label, value, min, max, step = 1, unit = '', onChange }) => (
   <label className="block space-y-1.5">
-    <div className="flex items-center justify-between text-xs font-semibold text-[#14213D]">
+    <div className="flex items-center justify-between text-xs font-semibold text-[#141329]">
       <span>{label}</span>
-      <span className="font-mono text-[#086B57] tabular-nums">
+      <span className="font-mono text-[#6842FA] tabular-nums">
         {value}
         {unit}
       </span>
@@ -375,7 +375,7 @@ export const Slider: React.FC<{
       step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      className="w-full accent-[#086B57] cursor-pointer"
+      className="w-full accent-[#6842FA] cursor-pointer"
     />
   </label>
 );
@@ -394,16 +394,16 @@ export const Toggle: React.FC<{
     className="flex items-center justify-between gap-3 w-full text-left cursor-pointer py-1"
   >
     <div>
-      <p className="text-xs sm:text-sm font-semibold text-[#14213D]">{label}</p>
+      <p className="text-xs sm:text-sm font-semibold text-[#141329]">{label}</p>
       {description ? (
-        <p className="text-xs text-[#52615D]">{description}</p>
+        <p className="text-xs text-[#5C5A76]">{description}</p>
       ) : null}
     </div>
     <span
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
         checked
-          ? 'bg-[#086B57] border-[#075447]'
-          : 'bg-[#DCE4DF] border-[#BCD2C7]'
+          ? 'bg-[#6842FA] border-[#522EE0]'
+          : 'bg-[#E4E0F0] border-[#CBC4E3]'
       }`}
     >
       <span
@@ -426,7 +426,7 @@ export const Tabs: React.FC<{
 }> = ({ items, activeId, onChange }) => (
   <div
     role="tablist"
-    className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] p-1"
+    className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-[#E4E0F0] bg-[#FCFAF6] p-1"
   >
     {items.map((item) => {
       const active = item.id === activeId;
@@ -439,8 +439,8 @@ export const Tabs: React.FC<{
           onClick={() => onChange(item.id)}
           className={`px-3 py-1.5 rounded-[9px] text-xs font-bold transition-colors whitespace-nowrap min-h-[36px] cursor-pointer ${
             active
-              ? 'bg-white text-[#086B57] border border-[#BCD2C7]'
-              : 'text-[#334155] hover:text-[#14213D] border border-transparent'
+              ? 'bg-white text-[#6842FA] border border-[#D2C6FC]'
+              : 'text-[#363450] hover:text-[#141329] border border-transparent'
           }`}
         >
           {item.label}
@@ -457,16 +457,16 @@ export const Accordion: React.FC<{
 }> = ({ title, children, defaultOpen = false }) => (
   <details
     open={defaultOpen}
-    className="rounded-[16px] border border-[#DCE4DF] bg-white p-4 sm:p-5 group"
+    className="rounded-[16px] border border-[#E4E0F0] bg-white p-4 sm:p-5 group"
   >
-    <summary className="flex items-center justify-between gap-3 cursor-pointer font-bold text-sm sm:text-base text-[#14213D] list-none">
+    <summary className="flex items-center justify-between gap-3 cursor-pointer font-bold text-sm sm:text-base text-[#141329] list-none">
       <span>{title}</span>
       <ChevronDown
-        className="w-5 h-5 text-[#52615D] transition-transform group-open:rotate-180 shrink-0"
+        className="w-5 h-5 text-[#5C5A76] transition-transform group-open:rotate-180 shrink-0"
         aria-hidden="true"
       />
     </summary>
-    <div className="mt-4 pt-4 border-t border-[#DCE4DF] text-sm text-[#334155] space-y-4">
+    <div className="mt-4 pt-4 border-t border-[#E4E0F0] text-sm text-[#363450] space-y-4">
       {children}
     </div>
   </details>
@@ -488,7 +488,7 @@ export const Pagination: React.FC<{
         <ChevronLeft className="w-4 h-4" aria-hidden="true" />
         <span>Previous</span>
       </SecondaryButton>
-      <span className="text-xs font-mono font-semibold text-[#52615D] tabular-nums">
+      <span className="text-xs font-mono font-semibold text-[#5C5A76] tabular-nums">
         Page {page} of {totalPages}
       </span>
       <SecondaryButton
@@ -542,14 +542,14 @@ export const ConfirmationDialog: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#14213D]/35 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#141329]/35 backdrop-blur-[2px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       onClick={onCancel}
     >
       <div
-        className="w-full sm:max-w-md rounded-t-[20px] sm:rounded-[18px] border border-[#DCE4DF] bg-white p-5 sm:p-6 shadow-xl safe-bottom-pad space-y-4"
+        className="w-full sm:max-w-md rounded-t-[20px] sm:rounded-[18px] border border-[#E4E0F0] bg-white p-5 sm:p-6 shadow-xl safe-bottom-pad space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -557,15 +557,15 @@ export const ConfirmationDialog: React.FC<{
             <span
               className={`w-9 h-9 rounded-[10px] border flex items-center justify-center shrink-0 ${
                 tone === 'danger'
-                  ? 'bg-[#FCEBF2] border-[#EABBC9] text-[#B91C1C]'
-                  : 'bg-[#E8F6F0] border-[#BCD2C7] text-[#086B57]'
+                  ? 'bg-[#FDECF3] border-[#EABBC9] text-[#B91C1C]'
+                  : 'bg-[#F1EDFF] border-[#D2C6FC] text-[#6842FA]'
               }`}
             >
               <AlertTriangle className="w-4 h-4" aria-hidden="true" />
             </span>
             <h2
               id="confirm-dialog-title"
-              className="text-base font-extrabold text-[#14213D]"
+              className="text-base font-extrabold text-[#141329]"
             >
               {title}
             </h2>
@@ -574,13 +574,13 @@ export const ConfirmationDialog: React.FC<{
             type="button"
             onClick={onCancel}
             aria-label="Close confirmation"
-            className="p-2 rounded-lg text-[#52615D] hover:bg-[#F9FAF7]"
+            className="p-2 rounded-lg text-[#5C5A76] hover:bg-[#FCFAF6]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="text-sm text-[#334155] leading-relaxed">{message}</p>
+        <p className="text-sm text-[#363450] leading-relaxed">{message}</p>
 
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <SecondaryButton ref={cancelRef} size="sm" onClick={onCancel}>
@@ -590,7 +590,7 @@ export const ConfirmationDialog: React.FC<{
             <button
               type="button"
               onClick={onConfirm}
-              className="px-4 py-2 rounded-[10px] border border-[#EABBC9] bg-[#FCEBF2] hover:bg-[#f9d9e6] text-[#B91C1C] text-xs font-bold min-h-[38px] cursor-pointer"
+              className="px-4 py-2 rounded-[10px] border border-[#EABBC9] bg-[#FDECF3] hover:bg-[#f9d9e6] text-[#B91C1C] text-xs font-bold min-h-[38px] cursor-pointer"
             >
               {confirmLabel}
             </button>
@@ -612,11 +612,11 @@ export const ConfirmationDialog: React.FC<{
 export const LoadingState: React.FC<{ message?: string }> = ({
   message = 'Loading model weights…',
 }) => (
-  <div className="max-w-md mx-auto my-10 rounded-[18px] border border-[#DCE4DF] bg-white p-8 flex flex-col items-center justify-center gap-3 text-center">
-    <div className="w-11 h-11 rounded-[12px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
-      <LoaderCircle className="w-5 h-5 animate-spin text-[#086B57]" aria-hidden="true" />
+  <div className="max-w-md mx-auto my-10 rounded-[18px] border border-[#E4E0F0] bg-white p-8 flex flex-col items-center justify-center gap-3 text-center">
+    <div className="w-11 h-11 rounded-[12px] bg-[#F1EDFF] border border-[#D2C6FC] flex items-center justify-center">
+      <LoaderCircle className="w-5 h-5 animate-spin text-[#6842FA]" aria-hidden="true" />
     </div>
-    <p className="text-sm font-semibold text-[#14213D]">{message}</p>
+    <p className="text-sm font-semibold text-[#141329]">{message}</p>
   </div>
 );
 
@@ -624,9 +624,9 @@ export const ErrorState: React.FC<{
   message?: string;
   onRetry?: () => void;
 }> = ({ message = 'Could not load model data.', onRetry }) => (
-  <div className="max-w-md mx-auto my-10 rounded-[18px] border border-[#EABBC9] bg-[#FCEBF2]/50 p-7 flex flex-col items-center justify-center gap-3 text-center">
+  <div className="max-w-md mx-auto my-10 rounded-[18px] border border-[#EABBC9] bg-[#FDECF3]/50 p-7 flex flex-col items-center justify-center gap-3 text-center">
     <AlertTriangle className="w-6 h-6 text-[#B91C1C]" aria-hidden="true" />
-    <p className="text-sm font-semibold text-[#14213D]">{message}</p>
+    <p className="text-sm font-semibold text-[#141329]">{message}</p>
     {onRetry ? (
       <PrimaryButton size="sm" onClick={onRetry}>
         Try Again
@@ -641,10 +641,10 @@ export const EmptyState: React.FC<{
   description: string;
   action?: React.ReactNode;
 }> = ({ illustration, title, description, action }) => (
-  <div className="rounded-[18px] border border-[#DCE4DF] bg-white p-8 sm:p-10 text-center space-y-3 flex flex-col items-center">
+  <div className="rounded-[18px] border border-[#E4E0F0] bg-white p-8 sm:p-10 text-center space-y-3 flex flex-col items-center">
     {illustration ? <div className="mb-1">{illustration}</div> : null}
-    <h2 className="text-lg font-extrabold text-[#14213D]">{title}</h2>
-    <p className="text-sm text-[#334155] max-w-md leading-relaxed">
+    <h2 className="text-lg font-extrabold text-[#141329]">{title}</h2>
+    <p className="text-sm text-[#363450] max-w-md leading-relaxed">
       {description}
     </p>
     {action ? <div className="pt-2">{action}</div> : null}
@@ -655,25 +655,25 @@ export const DataTable: React.FC<{
   headers: string[];
   rows: React.ReactNode[][];
 }> = ({ headers, rows }) => (
-  <div className="overflow-x-auto rounded-[12px] border border-[#DCE4DF] bg-white">
+  <div className="overflow-x-auto rounded-[12px] border border-[#E4E0F0] bg-white">
     <table className="w-full text-left border-collapse text-xs sm:text-sm">
       <thead>
-        <tr className="bg-[#F9FAF7] border-b border-[#DCE4DF]">
+        <tr className="bg-[#FCFAF6] border-b border-[#E4E0F0]">
           {headers.map((h) => (
             <th
               key={h}
-              className="px-3 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#52615D]"
+              className="px-3 py-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#5C5A76]"
             >
               {h}
             </th>
           ))}
         </tr>
       </thead>
-      <tbody className="divide-y divide-[#DCE4DF]">
+      <tbody className="divide-y divide-[#E4E0F0]">
         {rows.map((cells, idx) => (
-          <tr key={idx} className="hover:bg-[#F9FAF7]/60">
+          <tr key={idx} className="hover:bg-[#F5F2FB]/60">
             {cells.map((cell, cIdx) => (
-              <td key={cIdx} className="px-3 py-2.5 text-[#14213D] tabular-nums">
+              <td key={cIdx} className="px-3 py-2.5 text-[#141329] tabular-nums">
                 {cell}
               </td>
             ))}
@@ -692,7 +692,7 @@ export const Tooltip: React.FC<{
     {children}
     <span
       role="tooltip"
-      className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 rounded-[8px] border border-[#BCD2C7] bg-white text-[11px] font-medium text-[#14213D] shadow-md whitespace-nowrap z-30"
+      className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1.5 rounded-[8px] border border-[#D2C6FC] bg-white text-[11px] font-medium text-[#141329] shadow-md whitespace-nowrap z-30"
     >
       {text}
     </span>
@@ -710,11 +710,11 @@ export const ToastBanner: React.FC<{
       aria-live="polite"
       className={`rounded-[12px] border px-4 py-2.5 text-xs font-semibold flex items-center gap-2 ${
         tone === 'success'
-          ? 'bg-[#E8F6F0] border-[#BCD2C7] text-[#075447]'
-          : 'bg-white border-[#DCE4DF] text-[#14213D]'
+          ? 'bg-[#F3FCDD] border-[#C8EA7A] text-[#141329]'
+          : 'bg-white border-[#E4E0F0] text-[#141329]'
       }`}
     >
-      <Check className="w-4 h-4 shrink-0 text-[#086B57]" aria-hidden="true" />
+      <Check className="w-4 h-4 shrink-0 text-[#6842FA]" aria-hidden="true" />
       <span>{message}</span>
     </div>
   );

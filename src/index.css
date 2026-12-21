@@ -4,38 +4,41 @@
 
 :root {
   color-scheme: light;
-  --bg-page: #F9FAF7;
-  --bg-secondary: #F3F6F2;
+  --bg-page: #FCFAF6;
+  --bg-secondary: #F5F2FB;
   --surface: #FFFFFF;
-  --text-primary: #14213D;
-  --text-secondary: #334155;
-  --text-muted: #52615D;
-  --green-primary: #086B57;
-  --green-interactive: #0F766E;
-  --green-deep: #075447;
-  --cta-bg: #C4EF91;
-  --cta-hover: #B5E880;
-  --cta-pressed: #A9DB73;
-  --cta-border: #94C66A;
-  --cta-text: #143A25;
-  --mint: #E8F6F0;
-  --peach: #FFF0E3;
-  --lavender: #F0EBFF;
-  --yellow: #FFF6D9;
-  --blue: #EAF2FF;
-  --pink: #FCEBF2;
-  --border-default: #DCE4DF;
-  --border-strong: #BCD2C7;
+  --text-primary: #141329;
+  --text-secondary: #363450;
+  --text-muted: #5C5A76;
+  --brand-violet: #6842FA;
+  --brand-violet-deep: #522EE0;
+  --brand-violet-soft: #F1EDFF;
+  --green-primary: #6842FA;
+  --green-interactive: #522EE0;
+  --green-deep: #3D1FC2;
+  --cta-bg: #C1FA48;
+  --cta-hover: #B4F236;
+  --cta-pressed: #A6E328;
+  --cta-border: #89C217;
+  --cta-text: #141329;
+  --mint: #F3FCDD;
+  --peach: #FFF1E6;
+  --lavender: #F1EDFF;
+  --yellow: #FFF7DA;
+  --blue: #ECF3FF;
+  --pink: #FDECF3;
+  --border-default: #E4E0F0;
+  --border-strong: #CBC4E3;
   --success: #087F5B;
   --warning: #B45309;
   --error: #B91C1C;
 }
 
 @theme {
-  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Instrument Serif", Georgia, Cambria, "Times New Roman", serif;
-  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
@@ -80,7 +83,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--green-primary);
+    outline: 2px solid var(--brand-violet);
     outline-offset: 2px;
   }
 }
@@ -89,8 +92,66 @@
   font-variant-numeric: tabular-nums;
 }
 
+.safe-top-pad {
+  padding-top: env(safe-area-inset-top);
+}
+
 .safe-bottom-pad {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom-nav-pad {
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes learnbitSheetUp {
+  from {
+    opacity: 0.92;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes learnbitBackdropFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.anim-sheet-up {
+  animation: learnbitSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-backdrop-fade {
+  animation: learnbitBackdropFade 180ms ease-out both;
+}
+
+/* Native touch ergonomics */
+@media (max-width: 767px) {
+  html,
+  body {
+    -webkit-tap-highlight-color: transparent;
+  }
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }
 
 /* Editorial serif italic accent word */
@@ -98,11 +159,11 @@
   font-family: var(--font-serif);
   font-style: italic;
   font-weight: 400;
-  color: var(--green-primary);
+  color: var(--brand-violet);
   letter-spacing: -0.01em;
 }
 
-/* Soft neobrutalist primary CTA */
+/* Crisp pixel-playful Neon Lime primary CTA */
 .cta-lime {
   background-color: var(--cta-bg);
   color: var(--cta-text);
@@ -123,8 +184,8 @@
   box-shadow: 0 1px 0 var(--cta-border);
 }
 
-/* Signature editorial entrance & Hero stationery drawing animations */
-@keyframes learnmlFadeLift {
+/* Editorial entrance & drawing animations */
+@keyframes learnbitFadeLift {
   from {
     opacity: 0;
     transform: translateY(10px);
@@ -135,7 +196,7 @@
   }
 }
 
-@keyframes learnmlDrawStroke {
+@keyframes learnbitDrawStroke {
   from {
     stroke-dashoffset: 260;
   }
@@ -144,7 +205,7 @@
   }
 }
 
-@keyframes learnmlArrowReveal {
+@keyframes learnbitArrowReveal {
   from {
     opacity: 0;
     transform: translateX(-8px);
@@ -155,7 +216,7 @@
   }
 }
 
-@keyframes learnmlPopIn {
+@keyframes learnbitPopIn {
   0% {
     opacity: 0;
     transform: scale(0.6);
@@ -171,33 +232,149 @@
 }
 
 .anim-fade-lift {
-  animation: learnmlFadeLift 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitFadeLift 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .anim-draw-stroke {
   stroke-dasharray: 260;
   stroke-dashoffset: 260;
-  animation: learnmlDrawStroke 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitDrawStroke 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .anim-arrow-reveal {
-  animation: learnmlArrowReveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitArrowReveal 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes learnbitCheckDraw {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .anim-pop-in {
-  animation: learnmlPopIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitPopIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-check-draw {
+  stroke-dasharray: 36;
+  stroke-dashoffset: 36;
+  animation: learnbitCheckDraw 500ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+
+/* Bitty Mascot Micro-Animations */
+@keyframes bittyFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes bittyBounce {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-6px) scale(1.04);
+  }
+  70% {
+    transform: translateY(1px) scale(0.98);
+  }
+}
+
+@keyframes bittyTurn {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  30% {
+    transform: rotate(-4deg);
+  }
+  70% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes bittyCelebrate {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translateY(-7px) rotate(-5deg) scale(1.06);
+  }
+  65% {
+    transform: translateY(-4px) rotate(4deg) scale(1.04);
+  }
+}
+
+@keyframes bittyEyeBlink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes bittySparklePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.08);
+  }
+}
+
+.bitty-anim-float {
+  animation: bittyFloat 3.6s ease-in-out infinite;
+}
+
+.bitty-anim-bounce {
+  animation: bittyBounce 1.2s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.bitty-anim-turn {
+  animation: bittyTurn 2.8s ease-in-out infinite;
+}
+
+.bitty-anim-celebrate {
+  animation: bittyCelebrate 1.4s cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+.bitty-anim-blink .bitty-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bittyEyeBlink 2.6s ease-in-out infinite;
+}
+
+.bitty-sparkles-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bittySparklePulse 2.2s ease-in-out infinite;
 }
 
 /* Subtle dotted grid surfaces */
 .dotted-surface {
   background-color: var(--surface);
-  background-image: radial-gradient(#DCE4DF 1px, transparent 1px);
+  background-image: radial-gradient(#E4E0F0 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 .dotted-mint {
   background-color: var(--mint);
-  background-image: radial-gradient(#BCD2C7 1.1px, transparent 1.1px);
+  background-image: radial-gradient(#C8EA7A 1.1px, transparent 1.1px);
   background-size: 16px 16px;
 }
 
@@ -209,7 +386,7 @@
 
 .dotted-lavender {
   background-color: var(--lavender);
-  background-image: radial-gradient(#CEC2EF 1.1px, transparent 1.1px);
+  background-image: radial-gradient(#CFC2FA 1.1px, transparent 1.1px);
   background-size: 16px 16px;
 }
 
@@ -217,8 +394,8 @@
 .graph-paper {
   background-color: #FFFFFF;
   background-image:
-    linear-gradient(to right, rgba(220, 228, 223, 0.55) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(220, 228, 223, 0.55) 1px, transparent 1px);
+    linear-gradient(to right, rgba(228, 224, 240, 0.65) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(228, 224, 240, 0.65) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -232,9 +409,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: var(--mint);
+    background: var(--lavender);
     border: 1px solid var(--border-strong);
-    color: var(--green-deep);
+    color: var(--brand-violet-deep);
     padding: 10px 14px;
     border-radius: 12px;
     font-weight: 700;
@@ -245,7 +422,7 @@
   body,
   #root > div {
     background: #FFFFFF !important;
-    color: #14213D !important;
+    color: #141329 !important;
   }
   .no-print,
   header,

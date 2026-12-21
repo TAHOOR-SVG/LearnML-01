@@ -8,16 +8,16 @@ export const PrivacyPolicyPage: React.FC = () => {
       <div>
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B57] hover:underline mb-4"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B5B] hover:underline mb-4"
         >
           <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Back to Home</span>
         </Link>
         <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5 text-[#086B57]" aria-hidden="true" />
+          <div className="w-10 h-10 rounded-[10px] bg-[#EDF7F2] border border-[#DCE7E2] flex items-center justify-center">
+            <ShieldCheck className="w-5 h-5 text-[#086B5B]" aria-hidden="true" />
           </div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold">
+          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B5B] font-semibold">
             Privacy Policy
           </p>
         </div>
@@ -25,70 +25,72 @@ export const PrivacyPolicyPage: React.FC = () => {
           Your learning data, clearly explained.
         </h1>
         <p className="mt-3 text-sm text-[#52615D]">
-          Draft policy describing how LearnML handles account data, browser storage, cloud sync, and optional AI tutoring. Please review before public production launch.
+          How LearnML handles your account details, session persistence, browser storage, cloud progress, certifications, and optional AI tutoring.
         </p>
       </div>
 
-      <div className="bg-white border border-[#DCE4DF] rounded-[20px] p-6 sm:p-8 space-y-7 text-sm text-[#334155] leading-relaxed">
+      <div className="bg-white border border-[#DCE7E2] rounded-[20px] p-6 sm:p-8 space-y-7 text-sm text-[#334155] leading-relaxed">
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">1. Account Information We Collect</h2>
+          <h2 className="text-base font-bold text-[#14213D]">1. Account Information &amp; Sessions</h2>
           <p>
-            LearnML requires an account to access lessons, interactive labs, Python projects, quizzes, and the AI tutor. When you register with email/password or Google Sign-In via Firebase Authentication, we store your display name, email address, unique account ID, and optional profile photo URL to identify your personal workspace.
+            LearnML requires a signed-in account to save learning progress, access interactive labs, and take formal assessments. When you register with email/password or Google Sign-In via Firebase Authentication, we store your display name, email address, unique user ID, and optional profile photo URL. You may choose persistent browser sessions or shared-device session persistence that signs out when the browser tab closes, and you can revoke all active sessions anytime in Settings.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#14213D]">2. Learning Progress &amp; Cloud Synchronisation</h2>
           <p>
-            Lesson completion, bookmarks, notes, quiz history, saved ML Studio experiments, and Python project states are stored inside your browser (localStorage / IndexedDB) and synced to your private Firebase Firestore account record when cloud sync is available. Security rules restrict access so only your signed-in account can read or update your private records.
+            Lesson progress, bookmarks, notes, quiz history, and saved ML Studio or Python project state are cached locally in your browser and synced to your private Cloud Firestore profile. Firestore security rules enforce strict owner-only access so only your signed-in account can read or update your personal learning records.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#14213D]">3. Local Browser Execution &amp; Uploaded Datasets</h2>
           <p>
-            Interactive visualisations, ML Studio model training, and the Pyodide Python environment run directly in your browser. CSV/Excel files you upload inside ML Studio are processed locally for your experiments and are never uploaded to the Ask LearnML AI service as raw dataset rows.
+            Interactive visualisations, ML Studio training, and the Pyodide Python environment execute directly inside your browser. CSV or Excel files you load into ML Studio remain on your device and are never uploaded as raw dataset rows to the Ask LearnML AI service.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">4. Ask LearnML AI Tutor (External Processing)</h2>
+          <h2 className="text-base font-bold text-[#14213D]">4. Ask LearnML AI Tutor</h2>
           <p>
-            When you explicitly submit a question, request a progressive hint, generate practice questions, or start a mock interview, your prompt and minimal page context (such as current lesson title, algorithm name, or aggregate model metrics) are sent through LearnML&apos;s server endpoint to Google Gemini for response generation. Code snippets are only sent when you review and approve the sharing prompt. Cloud storage of AI chat history is optional and controlled inside Ask LearnML preferences.
+            When you submit a tutoring question, request a hint, generate practice questions, or run a mock interview, your prompt and minimal screen context are routed through LearnML&apos;s server endpoint to Google Gemini. Code snippets are sent only when you choose to include them. Ask LearnML is automatically paused server-side during an active certification assessment.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#14213D]">5. What We Do Not Do</h2>
           <p>
-            LearnML does not sell student data, serve third-party advertising trackers, expose server API keys to the browser, or create institutional profiles. Daily AI usage counts are maintained per signed-in account solely to keep the service fair and reliable.
+            LearnML does not sell learner data, embed third-party advertising trackers, expose server API keys to the browser, or build institutional surveillance profiles.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">6. Managing or Deleting Your Data</h2>
+          <h2 className="text-base font-bold text-[#14213D]">6. Certificates &amp; Public Verification</h2>
           <p>
-            You can clear local and cloud AI chat history from the Ask LearnML drawer, export your progress as a report, update your display name in Profile, or permanently delete your account inside{' '}
-            <Link to="/settings" className="text-[#086B57] font-semibold hover:underline">
+            Earned certificates can be verified at <span className="font-mono text-xs">/verify/:verificationId</span>. To protect learner privacy, public verification responds strictly to exact Verification IDs, is marked <span className="font-mono text-xs">noindex</span> for search engines, never publishes a searchable directory, and returns only your confirmed certificate name, course title, issue date, issuer, validity status, and your score only if you choose to make it public.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-base font-bold text-[#14213D]">7. Exporting &amp; Deleting Your Data</h2>
+          <p>
+            You may export a complete archive of your learning progress, notes, bookmarks, and revision schedule, or permanently delete your account after fresh reauthentication inside{' '}
+            <Link to="/settings" className="text-[#086B5B] font-semibold hover:underline">
               Account Settings
             </Link>
-            . Note that deleting your account removes your Firebase Auth record and profile document; clearing browser storage removes local copies on that device.
+            . Account deletion removes your Firebase Authentication account, private Firestore records, active session tokens, and local device caches.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-base font-bold text-[#14213D]">7. Updates &amp; Contact</h2>
+          <h2 className="text-base font-bold text-[#14213D]">8. Stewardship &amp; Attribution</h2>
           <p>
-            LearnML is an independent educational project created by Tahoor Mulla. For project documentation, dataset attributions, or issue reports, visit the{' '}
-            <a
-              href="https://github.com/TAHOOR-SVG/LearnML-01"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#086B57] font-semibold hover:underline"
-            >
-              LearnML GitHub repository
-            </a>
-            .
+            LearnML is independently created and maintained by Mulla Tahoor Irfan. Learn more about the platform&apos;s educational approach and dataset attributions on the{' '}
+            <Link to="/about" className="text-[#086B5B] font-semibold hover:underline">
+              About LearnML
+            </Link>{' '}
+            page.
           </p>
         </section>
       </div>

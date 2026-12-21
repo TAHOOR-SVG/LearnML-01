@@ -302,10 +302,10 @@ export const NotebookPage: React.FC = () => {
       </div>
 
       {/* Header + primary actions */}
-      <header className="rounded-[20px] border border-[#DCE4DF] bg-white p-4 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1 flex-1 min-w-[200px]">
-            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#086B57]">
+      <header className="rounded-[18px] sm:rounded-[20px] border border-[#DCE4DF] bg-white p-3.5 sm:p-6 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div className="space-y-1 flex-1 min-w-0">
+            <div className="text-[10.5px] sm:text-[11px] font-mono uppercase tracking-[0.14em] text-[#086B57]">
               Notebook Mode
             </div>
             <input
@@ -313,16 +313,16 @@ export const NotebookPage: React.FC = () => {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               aria-label="Notebook title"
-              className="w-full max-w-md text-2xl sm:text-3xl font-semibold text-[#14213D] bg-transparent border-b border-transparent focus:border-[#086B57] focus:outline-none pb-0.5"
+              className="w-full max-w-md text-xl sm:text-3xl font-semibold text-[#14213D] bg-transparent border-b border-transparent focus:border-[#086B57] focus:outline-none pb-0.5"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar sm:flex-wrap pb-0.5">
             {runningCellId ? (
               <button
                 type="button"
                 onClick={handleStop}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-[10px] bg-[#DC2626] text-white text-xs font-semibold"
+                className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-[10px] bg-[#DC2626] text-white text-xs font-semibold"
               >
                 <Square className="w-3.5 h-3.5 fill-current" /> Stop
               </button>
@@ -330,7 +330,7 @@ export const NotebookPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void handleRunAll()}
-                className="inline-flex items-center gap-1.5 h-10 px-4 rounded-[10px] bg-[#086B57] text-white text-xs font-semibold hover:bg-[#065444]"
+                className="shrink-0 inline-flex items-center gap-1.5 h-10 px-4 rounded-[10px] bg-[#086B57] text-white text-xs font-semibold hover:bg-[#065444]"
               >
                 <Play className="w-3.5 h-3.5 fill-current" /> Run All
               </button>
@@ -338,28 +338,28 @@ export const NotebookPage: React.FC = () => {
             <button
               type="button"
               onClick={() => void handleRestart()}
-              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+              className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Restart
             </button>
             <button
               type="button"
               onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+              className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
             >
               <Save className="w-3.5 h-3.5" /> Save
             </button>
             <button
               type="button"
               onClick={handleExport}
-              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+              className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
             >
               <Download className="w-3.5 h-3.5" /> .ipynb
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
+              className="shrink-0 inline-flex items-center gap-1.5 h-10 px-3 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-semibold text-[#14213D] hover:border-[#086B57]"
             >
               <Upload className="w-3.5 h-3.5" /> Import
             </button>

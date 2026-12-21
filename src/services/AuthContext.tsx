@@ -1,20 +1,44 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  signOut as fbSignOut,
-  onAuthStateChanged,
+  EmailAuthProvider,
   GoogleAuthProvider,
-  signInWithPopup,
-  sendPasswordResetEmail,
-  sendEmailVerification,
-  updateProfile,
+  createUserWithEmailAndPassword,
   deleteUser as fbDeleteUser,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as fbSignOut,
+  updatePassword,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
-import { auth, db, hasConfig } from './firebase';
-import { readLearningProgress, readQuizResults, readGuidedJourney } from './storage';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  applyAuthPersistenceMode,
+  auth,
+  db,
+  getStoredAuthPersistenceMode,
+  hasConfig,
+  type AuthPersistenceMode,
+} from './firebase';
+import { purgeOwnerFirestoreRecords } from './cloudProgressSync';
+import {
+  commitCloudMerge,
+  commitDecideLater,
+  commitKeepLocal,
+  evaluateMigrationPrompt,
+  type LocalProgressSnapshot,
+} from './migrationManager';
+import { inspectLocalProgress } from './anonMarker';
+import {
+  AUTH_REVOKED_NOTICE_KEY,
+  clearTransientSessionCaches,
+  purgeAllLocalAccountData,
+} from './sessionCleanup';
 
 export interface LearnMLUser {
   uid: string;
@@ -23,6 +47,7 @@ export interface LearnMLUser {
   photoURL: string | null;
   emailVerified: boolean;
   createdAt: string;
+  providerIds: string[];
 }
 
 export type SyncStatus = 'synced' | 'syncing' | 'offline' | 'local';
@@ -33,39 +58,30 @@ interface AuthContextType {
   loading: boolean;
   emailVerified: boolean;
   syncStatus: SyncStatus;
+  persistenceMode: AuthPersistenceMode;
+  setPersistenceMode: (mode: AuthPersistenceMode) => Promise<void>;
   login: (email: string, pass: string) => Promise<void>;
   signup: (email: string, pass: string, name: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
+  revokeAllSessions: () => Promise<{ mode: 'local_and_process' | 'client_only' }>;
   sendPasswordReset: (email: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   updateDisplayName: (name: string) => Promise<void>;
-  deleteAccount: () => Promise<void>;
+  deleteAccount: (options?: { currentPassword?: string; useGoogleReauth?: boolean }) => Promise<void>;
   migrationModalOpen: boolean;
+  migrationBusy: boolean;
+  migrationError: string;
+  migrationSnapshot: LocalProgressSnapshot;
   setMigrationModalOpen: (open: boolean) => void;
-  confirmMigration: () => void;
+  confirmMigration: () => Promise<void>;
   dismissMigration: () => void;
+  deferMigration: () => void;
   hasLocalProgressToMigrate: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const LEGACY_LOCAL_USER_KEY = 'learnml_guest_user_v1';
-
-function detectLocalProgress(): boolean {
-  try {
-    const lp = readLearningProgress();
-    const qr = readQuizResults();
-    const gj = readGuidedJourney();
-    return Boolean(
-      (lp.completedLessonIds && lp.completedLessonIds.length > 0) ||
-        (qr && qr.length > 0) ||
-        (gj.completedStepIds && gj.completedStepIds.length > 0),
-    );
-  } catch {
-    return false;
-  }
-}
 
 export function getFriendlyAuthError(err: unknown): string {
   const code = (err as { code?: string })?.code || '';
@@ -84,11 +100,11 @@ export function getFriendlyAuthError(err: unknown): string {
       return 'Too many attempts. Please wait a few minutes before trying again.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Google sign-in was cancelled. You can try again anytime.';
+      return 'Google verification was cancelled. You can try again anytime.';
     case 'auth/network-request-failed':
       return 'Network connection error. Please check your internet connection and retry.';
     case 'auth/requires-recent-login':
-      return 'For your security, please sign out and sign back in before completing this action.';
+      return 'For your security, please verify your password or sign in again before completing this action.';
     case 'auth/expired-action-code':
       return 'This password reset link has expired. Please request a new one.';
     case 'auth/invalid-action-code':
@@ -105,14 +121,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(hasConfig ? 'offline' : 'local');
+  const [persistenceMode, setPersistenceModeState] = useState<AuthPersistenceMode>(() =>
+    getStoredAuthPersistenceMode(),
+  );
   const [migrationModalOpen, setMigrationModalOpen] = useState<boolean>(false);
-  const [hasLocalProgressToMigrate, setHasLocalProgressToMigrate] = useState<boolean>(() =>
-    detectLocalProgress(),
+  const [migrationBusy, setMigrationBusy] = useState<boolean>(false);
+  const [migrationError, setMigrationError] = useState<string>('');
+  const [migrationSnapshot, setMigrationSnapshot] = useState<LocalProgressSnapshot>(() =>
+    inspectLocalProgress(),
   );
 
+  const hasLocalProgressToMigrate = migrationSnapshot.totalItems > 0;
+
   useEffect(() => {
-    const hasProgress = detectLocalProgress();
-    setHasLocalProgressToMigrate(hasProgress);
+    setMigrationSnapshot(inspectLocalProgress());
 
     if (!auth || !hasConfig) {
       setFirebaseUser(null);
@@ -132,35 +154,62 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!userSnap.exists()) {
               await setDoc(userDocRef, {
                 uid: fbUser.uid,
-                email: fbUser.email,
+                email: fbUser.email || '',
                 displayName: fbUser.displayName || 'LearnML Student',
                 photoURL: fbUser.photoURL || '',
                 createdAt: new Date().toISOString(),
               });
             }
           } catch {
-            // Non-blocking profile sync failure
+            // Non-blocking profile initialization
           }
         }
-        const legacyRaw = (() => {
-          try {
-            return localStorage.getItem(LEGACY_LOCAL_USER_KEY);
-          } catch {
-            return null;
-          }
-        })();
-        const currentProgress = detectLocalProgress();
-        setHasLocalProgressToMigrate(currentProgress);
-        if (legacyRaw || currentProgress) {
-          setMigrationModalOpen(true);
-        }
+
+        const evaluation = evaluateMigrationPrompt({ uid: fbUser.uid });
+        setMigrationSnapshot(evaluation.snapshot);
+        setMigrationModalOpen(evaluation.shouldPrompt);
       } else {
+        setMigrationModalOpen(false);
         setSyncStatus(hasConfig ? 'offline' : 'local');
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
+  }, []);
+
+  const logout = useCallback(async () => {
+    if (auth && hasConfig) {
+      await fbSignOut(auth);
+    }
+    setFirebaseUser(null);
+    setMigrationModalOpen(false);
+    clearTransientSessionCaches();
+    setSyncStatus(hasConfig ? 'offline' : 'local');
+  }, []);
+
+  // Automatically log out and surface notice if backend flags token revocation
+  useEffect(() => {
+    const onTokenRevoked = () => {
+      try {
+        sessionStorage.setItem(
+          AUTH_REVOKED_NOTICE_KEY,
+          'Your session was signed out from all devices. Please sign in again.',
+        );
+      } catch {
+        // Ignore storage failures
+      }
+      if (auth && hasConfig) {
+        void fbSignOut(auth).finally(() => {
+          setFirebaseUser(null);
+          setMigrationModalOpen(false);
+          clearTransientSessionCaches({ preserveRevokedNotice: true });
+          setSyncStatus(hasConfig ? 'offline' : 'local');
+        });
+      }
+    };
+    window.addEventListener('learnml:token-revoked', onTokenRevoked);
+    return () => window.removeEventListener('learnml:token-revoked', onTokenRevoked);
   }, []);
 
   const activeUser: LearnMLUser | null = firebaseUser
@@ -171,6 +220,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         photoURL: firebaseUser.photoURL || null,
         emailVerified: Boolean(firebaseUser.emailVerified),
         createdAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
+        providerIds: (firebaseUser.providerData || [])
+          .map((p) => p.providerId)
+          .filter((id): id is string => Boolean(id)),
       }
     : null;
 
@@ -183,8 +235,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return auth;
   };
 
+  const setPersistenceMode = async (mode: AuthPersistenceMode) => {
+    setPersistenceModeState(mode);
+    await applyAuthPersistenceMode(mode);
+  };
+
   const login = async (email: string, pass: string) => {
     const fbAuth = ensureAuthReady();
+    await applyAuthPersistenceMode(persistenceMode);
     setSyncStatus('syncing');
     try {
       await signInWithEmailAndPassword(fbAuth, email.trim(), pass);
@@ -197,6 +255,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signup = async (email: string, pass: string, name: string) => {
     const fbAuth = ensureAuthReady();
+    await applyAuthPersistenceMode(persistenceMode);
     setSyncStatus('syncing');
     try {
       const cleanName = name.trim().slice(0, 80) || 'LearnML Student';
@@ -206,7 +265,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           await sendEmailVerification(cred.user);
         } catch {
-          // Non-blocking: user can resend verification later from Profile or Verify Email page
+          // Non-blocking: user can verify anytime if desired
         }
         if (db) {
           try {
@@ -231,6 +290,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async () => {
     const fbAuth = ensureAuthReady();
+    await applyAuthPersistenceMode(persistenceMode);
     setSyncStatus('syncing');
     try {
       const provider = new GoogleAuthProvider();
@@ -242,18 +302,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const logout = async () => {
-    if (auth && hasConfig) {
-      await fbSignOut(auth);
+  const revokeAllSessions = async (): Promise<{ mode: 'local_and_process' | 'client_only' }> => {
+    const fbAuth = ensureAuthReady();
+    let mode: 'local_and_process' | 'client_only' = 'client_only';
+    if (fbAuth.currentUser) {
+      try {
+        const token = await fbAuth.currentUser.getIdToken();
+        const res = await fetch('/api/auth/revoke-sessions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (res.ok) {
+          const data = (await res.json().catch(() => null)) as { mode?: string } | null;
+          if (data?.mode === 'local_and_process') {
+            mode = 'local_and_process';
+          }
+        }
+      } catch {
+        // Proceed with local sign-out even if server call fails offline
+      }
     }
-    setFirebaseUser(null);
-    setMigrationModalOpen(false);
-    setSyncStatus(hasConfig ? 'offline' : 'local');
+    await logout();
+    return { mode };
   };
 
   const sendPasswordReset = async (email: string) => {
     const fbAuth = ensureAuthReady();
     await sendPasswordResetEmail(fbAuth, email.trim());
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const fbAuth = ensureAuthReady();
+    const currentUser = fbAuth.currentUser;
+    if (!currentUser || !currentUser.email) {
+      throw new Error('Password changes are only available for email/password accounts.');
+    }
+    const credential = EmailAuthProvider.credential(currentUser.email, currentPassword);
+    await reauthenticateWithCredential(currentUser, credential);
+    await updatePassword(currentUser, newPassword);
   };
 
   const resendVerificationEmail = async () => {
@@ -278,7 +367,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await setDoc(
           doc(db, 'users', fbAuth.currentUser.uid),
-          { displayName: cleanName },
+          { displayName: cleanName, updatedAt: new Date().toISOString() },
           { merge: true },
         );
       } catch {
@@ -288,37 +377,100 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFirebaseUser({ ...fbAuth.currentUser } as FirebaseUser);
   };
 
-  const deleteAccount = async () => {
+  const deleteAccount = async (options?: {
+    currentPassword?: string;
+    useGoogleReauth?: boolean;
+  }) => {
     const fbAuth = ensureAuthReady();
-    if (!fbAuth.currentUser) {
+    const currentUser = fbAuth.currentUser;
+    if (!currentUser) {
       throw new Error('No signed-in account found.');
     }
-    const uid = fbAuth.currentUser.uid;
+
+    const providers = currentUser.providerData.map((p) => p.providerId);
+    const hasPasswordProvider = providers.includes('password');
+    const hasGoogleProvider = providers.includes('google.com');
+
+    if (options?.useGoogleReauth || (!hasPasswordProvider && hasGoogleProvider)) {
+      await reauthenticateWithPopup(currentUser, new GoogleAuthProvider());
+    } else if (hasPasswordProvider && currentUser.email) {
+      if (!options?.currentPassword) {
+        throw new Error('Please enter your current password to confirm account deletion.');
+      }
+      const cred = EmailAuthProvider.credential(currentUser.email, options.currentPassword);
+      await reauthenticateWithCredential(currentUser, cred);
+    }
+
+    const uid = currentUser.uid;
+
+    // Best-effort purge of server-side user progress / exam session state
+    try {
+      const token = await currentUser.getIdToken();
+      await fetch('/api/auth/delete-user-data', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    } catch {
+      // Proceed even if backend cleanup call fails
+    }
+
+    // Best-effort purge of client-owned Firestore subcollections and profile doc
+    await purgeOwnerFirestoreRecords(uid);
     if (db) {
       try {
         await deleteDoc(doc(db, 'users', uid));
       } catch {
-        // Proceed with deleting auth account even if profile doc cleanup fails
+        // Non-blocking
       }
     }
-    await fbDeleteUser(fbAuth.currentUser);
-    try {
-      localStorage.removeItem(LEGACY_LOCAL_USER_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+
+    await fbDeleteUser(currentUser);
+    purgeAllLocalAccountData();
+    setFirebaseUser(null);
+    setMigrationModalOpen(false);
+    setSyncStatus(hasConfig ? 'offline' : 'local');
   };
 
-  const confirmMigration = () => {
-    setMigrationModalOpen(false);
+  const confirmMigration = async () => {
+    if (!firebaseUser) {
+      setMigrationModalOpen(false);
+      return;
+    }
+    setMigrationBusy(true);
+    setMigrationError('');
     try {
-      localStorage.removeItem(LEGACY_LOCAL_USER_KEY);
-    } catch {
-      // Ignore storage errors
+      setSyncStatus('syncing');
+      const result = await commitCloudMerge(firebaseUser.uid);
+      setMigrationSnapshot(result.snapshot);
+      setSyncStatus('synced');
+      setMigrationModalOpen(false);
+    } catch (err) {
+      setSyncStatus('offline');
+      setMigrationError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not upload local progress right now. Please try again.',
+      );
+    } finally {
+      setMigrationBusy(false);
     }
   };
 
   const dismissMigration = () => {
+    if (firebaseUser) {
+      const snapshot = commitKeepLocal(firebaseUser.uid);
+      setMigrationSnapshot(snapshot);
+    }
+    setMigrationModalOpen(false);
+  };
+
+  const deferMigration = () => {
+    if (firebaseUser) {
+      commitDecideLater(firebaseUser.uid);
+    }
     setMigrationModalOpen(false);
   };
 
@@ -330,18 +482,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         emailVerified: Boolean(firebaseUser?.emailVerified),
         syncStatus,
+        persistenceMode,
+        setPersistenceMode,
         login,
         signup,
         loginWithGoogle,
         logout,
+        revokeAllSessions,
         sendPasswordReset,
+        changePassword,
         resendVerificationEmail,
         updateDisplayName,
         deleteAccount,
         migrationModalOpen,
+        migrationBusy,
+        migrationError,
+        migrationSnapshot,
         setMigrationModalOpen,
         confirmMigration,
         dismissMigration,
+        deferMigration,
         hasLocalProgressToMigrate,
       }}
     >

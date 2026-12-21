@@ -49,6 +49,7 @@ import type {
 } from '../types/visualiser';
 import type { SimulationEngineApi } from '../hooks/useSimulationEngine';
 import { AnimationControls } from './AnimationControls';
+import { BottomSheet } from '../../components/mobile/BottomSheet';
 
 export interface ChallengeEvalResult {
   challengeId: string;
@@ -119,6 +120,7 @@ export function VisualiserLayout<TState>({
   const [fullscreen, setFullscreen] = useState(false);
   const [mobileParamsOpen, setMobileParamsOpen] = useState(false);
   const [mobileOptionsOpen, setMobileOptionsOpen] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'visual' | 'explanation' | 'advanced'>('visual');
   const [challengeFeedback, setChallengeFeedback] = useState<Record<string, ChallengeEvalResult>>({});
   const [whatIfState, setWhatIfState] = useState<
     Record<string, { picked?: number; ran?: boolean; explanation?: string }>
@@ -349,64 +351,71 @@ export function VisualiserLayout<TState>({
           </div>
         </div>
 
-        {/* Mobile expandable secondary options panel */}
-        {mobileOptionsOpen ? (
-          <div className="md:hidden rounded-[12px] border border-[#DCE4DF] bg-white p-3 space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <ExperienceModeToggle compact />
-              <div className="flex items-center gap-1.5">
-                <div
-                  role="group"
-                  aria-label="Language toggle"
-                  className="inline-flex rounded-[9px] border border-[#DCE4DF] bg-[#F9FAF7] p-0.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('en')}
-                    className={`px-2 py-1 rounded-[7px] text-xs font-bold cursor-pointer ${
-                      !isHinglish ? 'bg-[#086B57] text-white' : 'text-[#52615D]'
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLanguage('hinglish')}
-                    className={`px-2 py-1 rounded-[7px] text-xs font-bold cursor-pointer ${
-                      isHinglish ? 'bg-[#086B57] text-white' : 'text-[#52615D]'
-                    }`}
-                  >
-                    HI
-                  </button>
-                </div>
+        {/* Mobile Settings BottomSheet (clean native panel instead of inline stack) */}
+        <BottomSheet
+          open={mobileOptionsOpen}
+          onClose={() => setMobileOptionsOpen(false)}
+          title={meta.name}
+          subtitle={`${meta.category} · ${meta.difficulty}`}
+        >
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D]">
+                Experience Mode
+              </p>
+              <ExperienceModeToggle compact className="w-full justify-between" />
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D]">
+                Language
+              </p>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleBookmark}
-                  aria-pressed={isBookmarked}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[9px] border text-xs font-bold cursor-pointer ${
-                    isBookmarked
-                      ? 'border-[#086B57] bg-[#E8F6F0] text-[#086B57]'
-                      : 'border-[#DCE4DF] bg-white text-[#14213D]'
+                  onClick={() => setLanguage('en')}
+                  className={`min-h-[42px] rounded-[11px] border text-sm font-bold cursor-pointer ${
+                    !isHinglish ? 'bg-[#086B57] text-white border-[#086B57]' : 'bg-[#F9FAF7] text-[#14213D] border-[#DCE4DF]'
                   }`}
                 >
-                  <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{isBookmarked ? 'Saved' : 'Save'}</span>
+                  English
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLanguage('hinglish')}
+                  className={`min-h-[42px] rounded-[11px] border text-sm font-bold cursor-pointer ${
+                    isHinglish ? 'bg-[#086B57] text-white border-[#086B57]' : 'bg-[#F9FAF7] text-[#14213D] border-[#DCE4DF]'
+                  }`}
+                >
+                  Hinglish
                 </button>
               </div>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#EDF2EE]">
-              <span className={`px-2 py-0.5 rounded-[7px] border text-[11px] font-mono font-bold ${diffTone}`}>
-                {meta.difficulty}
-              </span>
+
+            <div className="space-y-2 pt-2 border-t border-[#E5ECE8]">
+              <button
+                type="button"
+                onClick={handleBookmark}
+                aria-pressed={isBookmarked}
+                className="w-full min-h-[44px] px-4 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] flex items-center justify-between text-sm font-bold text-[#14213D] cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-[#086B57] text-[#086B57]' : 'text-[#52615D]'}`} aria-hidden="true" />
+                  <span>{isBookmarked ? 'Saved to Bookmarks' : 'Bookmark Visualiser'}</span>
+                </span>
+              </button>
+
               {meta.relatedLessons[0] ? (
                 <Link
                   to={`/learn/${meta.relatedLessons[0].moduleId}/${meta.relatedLessons[0].lessonId}`}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#086B57]"
+                  onClick={() => setMobileOptionsOpen(false)}
+                  className="w-full min-h-[44px] px-4 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] flex items-center gap-2 text-sm font-bold text-[#14213D]"
                 >
-                  <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Related Lesson</span>
+                  <BookOpen className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                  <span>Open Related Lesson</span>
                 </Link>
               ) : null}
+
               <button
                 type="button"
                 onClick={() => {
@@ -424,30 +433,58 @@ export function VisualiserLayout<TState>({
                     },
                   );
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-[#E8F6F0] border border-[#BCD2C7] text-xs font-bold text-[#086B57]"
+                className="w-full min-h-[44px] px-4 rounded-[12px] bg-[#086B57] text-white flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Explain This</span>
+                <Sparkles className="w-4 h-4 text-[#C4EF91]" aria-hidden="true" />
+                <span>Ask LearnML to Explain</span>
               </button>
             </div>
           </div>
-        ) : null}
+        </BottomSheet>
       </div>
 
-      {/* Header + Metadata: ultra-compact on mobile, editorial PageHeader on desktop */}
-      <div className="md:hidden space-y-1">
-        <h1 className="text-[22px] font-extrabold tracking-[-0.02em] text-[#14213D] leading-tight">
-          {meta.name}
-        </h1>
-        <p className="text-xs text-[#52615D] leading-snug">
-          {isHinglish
-            ? engine
-              ? `${meta.hinglishExplanation} Play daba kar step-by-step dekhein.`
-              : `${meta.hinglishExplanation} Chart par try karke live changes dekhein.`
-            : engine
-              ? `${meta.oneLineExplanation} Tap Play below to watch each step.`
-              : `${meta.oneLineExplanation} Interact with the visual below to see live updates.`}
-        </p>
+      {/* Header + Mobile Visual/Explanation/Advanced segmented control */}
+      <div className="md:hidden space-y-2.5">
+        <div className="space-y-0.5">
+          <h1 className="text-[20px] font-extrabold tracking-[-0.02em] text-[#14213D] leading-tight">
+            {meta.name}
+          </h1>
+          <p className="text-xs text-[#52615D] leading-snug line-clamp-2">
+            {isHinglish ? meta.hinglishExplanation : meta.oneLineExplanation}
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Visualiser view"
+          className="grid grid-cols-3 rounded-[11px] bg-[#EEF3EF] p-1 border border-[#DCE4DF]"
+        >
+          {(
+            [
+              { id: 'visual', label: 'Visual' },
+              { id: 'explanation', label: 'Explain' },
+              { id: 'advanced', label: 'Controls' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === t.id}
+              onClick={() => {
+                setMobileTab(t.id);
+                if (t.id === 'advanced') setMobileParamsOpen(true);
+              }}
+              className={`min-h-[36px] rounded-[8px] text-[12px] font-bold transition-all cursor-pointer ${
+                mobileTab === t.id
+                  ? 'bg-white text-[#086B57] shadow-xs'
+                  : 'text-[#52615D]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="hidden md:block">
@@ -476,12 +513,12 @@ export function VisualiserLayout<TState>({
         />
       </div>
 
-      {/* Three Learning Mode Selector (shown in Free Exploration or when expanded from Guided) */}
+      {/* Three Learning Mode Selector (desktop + mobile Controls tab) */}
       {!isGuided || showAdvancedInGuided ? (
         <div
           role="tablist"
           aria-label="Learning depth mode"
-          className="grid grid-cols-3 gap-1.5 sm:gap-2 rounded-[14px] border border-[#DCE4DF] bg-white p-1 sm:p-1.5"
+          className={`${mobileTab === 'advanced' ? 'grid' : 'hidden md:grid'} grid-cols-3 gap-1.5 sm:gap-2 rounded-[14px] border border-[#DCE4DF] bg-white p-1 sm:p-1.5`}
         >
           {(
             [
@@ -528,8 +565,8 @@ export function VisualiserLayout<TState>({
             : 'grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start'
         }
       >
-        {/* Left ~65% Column (8/12) */}
-        <div className={fullscreen ? 'max-w-[1320px] mx-auto space-y-3 sm:space-y-4' : 'lg:col-span-8 space-y-3 sm:space-y-4 min-w-0'}>
+        {/* Left ~65% Column (8/12) — kept mounted to preserve simulation state */}
+        <div className={fullscreen ? 'max-w-[1320px] mx-auto space-y-3 sm:space-y-4' : `${mobileTab === 'visual' ? 'block' : 'hidden md:block'} lg:col-span-8 space-y-3 sm:space-y-4 min-w-0`}>
           <ExperimentPanel className="!p-3 sm:!p-5 space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#086B57]">
@@ -599,7 +636,7 @@ export function VisualiserLayout<TState>({
           className={
             fullscreen
               ? 'max-w-[1320px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-4'
-              : 'lg:col-span-4 space-y-4 min-w-0'
+              : `${mobileTab === 'visual' || mobileTab === 'advanced' || mobileTab === 'explanation' ? 'block' : 'hidden md:block'} lg:col-span-4 space-y-4 min-w-0`
           }
         >
           {/* Live Calculation Summary (always visible right beside / beneath controls) */}

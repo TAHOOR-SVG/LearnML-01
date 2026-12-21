@@ -153,6 +153,13 @@ export function MyProgressPage() {
         subtitle="Manage your learning streak, cloud progress, daily study plan, and Python practice."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/certificates"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#BCD2C7] bg-[#E8F6F0] text-xs font-bold text-[#075447] hover:bg-[#D7EEE3] transition-colors"
+            >
+              <Award className="w-4 h-4" aria-hidden="true" />
+              <span>Certificates</span>
+            </Link>
             <SecondaryButton size="sm" onClick={() => setReportOpen(true)}>
               <FileText className="w-4 h-4" aria-hidden="true" />
               <span>Export PDF Report</span>

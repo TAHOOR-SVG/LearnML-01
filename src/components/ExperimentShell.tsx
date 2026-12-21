@@ -103,8 +103,9 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
   })();
 
   return (
-    <div className="space-y-6 anim-fade-lift">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 md:space-y-6 anim-fade-lift">
+      {/* Desktop Top Back + Mode Bar */}
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/explore"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52615D] hover:text-[#086B57] min-h-[38px] transition-colors"
@@ -126,25 +127,35 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
         </div>
       </div>
 
-      <PageHeader
-        kicker={headerBadge}
-        titleBefore={renderedTitle.before}
-        titleAccent={renderedTitle.accent}
-        titleAfter={renderedTitle.after}
-        subtitle={subtitle}
-        action={
-          <SecondaryButton size="sm" onClick={replayWalkthrough}>
-            <HelpCircle className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
-            <span>Walkthrough</span>
-          </SecondaryButton>
-        }
-      />
+      {/* Mobile compact intro */}
+      <div className="md:hidden space-y-1">
+        <h1 className="text-[20px] font-extrabold tracking-[-0.02em] text-[#14213D] leading-tight">
+          {title}
+        </h1>
+        <p className="text-[12.5px] text-[#52615D] leading-snug">{subtitle}</p>
+      </div>
 
-      {/* First-Time Contextual Walkthrough */}
+      <div className="hidden md:block">
+        <PageHeader
+          kicker={headerBadge}
+          titleBefore={renderedTitle.before}
+          titleAccent={renderedTitle.accent}
+          titleAfter={renderedTitle.after}
+          subtitle={subtitle}
+          action={
+            <SecondaryButton size="sm" onClick={replayWalkthrough}>
+              <HelpCircle className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+              <span>Walkthrough</span>
+            </SecondaryButton>
+          }
+        />
+      </div>
+
+      {/* First-Time Contextual Walkthrough (desktop + dismissible) */}
       {showWalkthrough && walkthroughSteps.length > 0 ? (
         <section
           aria-label="First-time walkthrough"
-          className="rounded-[18px] border border-[#BCD2C7] bg-[#E8F6F0] p-4 sm:p-5 space-y-3"
+          className="hidden md:block rounded-[18px] border border-[#BCD2C7] bg-[#E8F6F0] p-4 sm:p-5 space-y-3"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-mono font-semibold text-[#086B57]">
@@ -203,10 +214,10 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
         </section>
       ) : null}
 
-      {/* Compact Pipeline Flow Strip */}
+      {/* Compact Pipeline Flow Strip (desktop) */}
       <div
         aria-label="Experiment workflow"
-        className="rounded-[14px] border border-[#DCE4DF] bg-white px-4 py-3 flex flex-wrap items-center gap-2 text-xs font-mono text-[#52615D]"
+        className="hidden md:flex rounded-[14px] border border-[#DCE4DF] bg-white px-4 py-3 flex-wrap items-center gap-2 text-xs font-mono text-[#52615D]"
       >
         {flowSteps.map((step, idx) => (
           <React.Fragment key={step}>
@@ -221,8 +232,8 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
         ))}
       </div>
 
-      {/* Understand Concept Card */}
-      <ExperimentPanel className="py-4 sm:py-5">
+      {/* Understand Concept Card (desktop) */}
+      <ExperimentPanel className="hidden md:block py-4 sm:py-5">
         <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.06em] text-[#086B57]">
           01 · Understand
         </p>
@@ -232,24 +243,29 @@ export const ExperimentShell: React.FC<ExperimentShellProps> = ({
       </ExperimentPanel>
 
       {/* Main Two-Column Lab Stage: Input (left) + Live Output (right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <ExperimentPanel className="lg:col-span-6 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-start">
+        <ExperimentPanel className="lg:col-span-6 space-y-3 md:space-y-4 !p-4 md:!p-6">
           <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.06em] text-[#086B57]">
-            02 · Try It
+            Try It
           </p>
           {tryItContent}
         </ExperimentPanel>
 
-        <ResultPanel tone={resultTone} className="lg:col-span-6 space-y-4">
+        <ResultPanel tone={resultTone} className="lg:col-span-6 space-y-3 md:space-y-4 !p-4 md:!p-6">
           <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.06em] text-[#086B57]">
-            03 · Live Prediction
+            Live Prediction
           </p>
           {observeContent}
         </ResultPanel>
       </div>
 
-      {/* Understand Why */}
-      <ExperimentPanel className="space-y-4">
+      {/* Mobile collapsible explanation */}
+      <div className="md:hidden">
+        <Accordion title="Why it made that prediction">{whyContent}</Accordion>
+      </div>
+
+      {/* Desktop Understand Why */}
+      <ExperimentPanel className="hidden md:block space-y-4">
         <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.06em] text-[#086B57]">
           04 · Why It Made That Guess
         </p>

@@ -119,7 +119,7 @@ function getClient(): { client: GoogleGenAI; model: string } {
     throw new TutorError(
       503,
       'ai_unavailable',
-      'Ask LearnML live AI is currently turned off in server settings. You can still browse LearnML learning resources below.',
+      'Ask Bitty live AI is currently turned off in server settings. You can still browse Learnbit learning resources below.',
     );
   }
   const apiKey = resolveGeminiApiKey();
@@ -127,7 +127,7 @@ function getClient(): { client: GoogleGenAI; model: string } {
     throw new TutorError(
       503,
       'ai_unavailable',
-      'Live AI tutoring is not connected yet because the server API key is not configured. Explore the linked LearnML learning resources in the meantime.',
+      'Live AI tutoring is not connected yet because the server API key is not configured. Explore the linked Learnbit learning resources in the meantime.',
     );
   }
   if (!cachedClient || cachedClient.apiKey !== apiKey) {

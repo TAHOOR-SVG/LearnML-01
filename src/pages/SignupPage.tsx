@@ -4,6 +4,7 @@ import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import { sanitizeInternalRedirect } from '../utils/authRedirect';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
+import { LearnMLLogo } from '../assets/LearnMLLogo';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 function GoogleIcon() {
@@ -101,7 +102,7 @@ export const SignupPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-[1060px] mx-auto py-6 sm:py-10">
+    <div className="max-w-[1060px] mx-auto py-2 sm:py-10">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left Editorial Artwork */}
         <div className="hidden lg:block lg:col-span-6">
@@ -121,12 +122,15 @@ export const SignupPage: React.FC = () => {
 
         {/* Right Signup Form */}
         <div className="lg:col-span-6">
-          <div className="bg-white border border-[#DCE4DF] rounded-[20px] p-6 sm:p-8 shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-5">
+          <div className="bg-white border border-[#E5ECE8] md:border-[#DCE4DF] rounded-[20px] p-5 sm:p-8 md:shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-4 sm:space-y-5">
             <div className="space-y-1.5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold lg:hidden">
-                Independent Learning
-              </p>
-              <h1 className="font-serif text-[34px] sm:text-[38px] leading-[1.1] text-[#14213D]">
+              <div className="flex items-center gap-2 lg:hidden mb-2">
+                <div className="w-8 h-8 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
+                  <LearnMLLogo className="w-5 h-5" />
+                </div>
+                <span className="text-sm font-extrabold tracking-tight text-[#14213D]">LearnML</span>
+              </div>
+              <h1 className="font-serif text-[31px] sm:text-[38px] leading-[1.1] text-[#14213D]">
                 Let&apos;s start learning.
               </h1>
               <p className="text-sm text-[#52615D]">

@@ -98,7 +98,7 @@ function SpamLab({ model }: { model: Spam }) {
             Clear text
           </button>
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex sm:grid sm:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           {SPAM_SAMPLE_MESSAGES.map((sample) => {
             const active = text === sample.text;
             return (
@@ -107,7 +107,7 @@ function SpamLab({ model }: { model: Spam }) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => handleSelectSample(sample.text)}
-                className={`text-left px-3 py-2 rounded-[10px] border text-xs font-semibold transition-colors min-h-[42px] cursor-pointer ${
+                className={`text-left px-3 py-2 rounded-[10px] border text-xs font-semibold transition-colors min-h-[40px] cursor-pointer whitespace-nowrap sm:whitespace-normal shrink-0 ${
                   active
                     ? 'border-[#E8C5AB] bg-[#FFF0E3] text-[#9A3412]'
                     : 'border-[#DCE4DF] bg-[#F9FAF7] text-[#14213D] hover:border-[#086B57]'

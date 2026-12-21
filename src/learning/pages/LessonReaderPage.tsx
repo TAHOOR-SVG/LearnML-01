@@ -61,6 +61,8 @@ import {
 import { getVisualisersForLesson } from '../../visualisation/registry/catalog';
 import { useExperienceMode } from '../../hooks/useExperienceMode';
 import { useAskLearnML } from '../../services/AskLearnMLContext';
+import { BottomSheet } from '../../components/mobile/BottomSheet';
+import { useMobileUI } from '../../components/mobile/MobileUIContext';
 
 export const LessonReaderPage: React.FC = () => {
   const { moduleId, lessonId } = useParams<{
@@ -75,10 +77,12 @@ export const LessonReaderPage: React.FC = () => {
 
   const { isGuided } = useExperienceMode();
   const { updateTutorContext, openWithPrompt } = useAskLearnML();
+  const { setHeaderTitleOverride, setHeaderBackOverride } = useMobileUI();
   const [inspectedTerm, setInspectedTerm] = useState<GlossaryEntry | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSavedToast, setNoteSavedToast] = useState<string | null>(null);
   const [mobileLessonsOpen, setMobileLessonsOpen] = useState(false);
+  const [largeReadingText, setLargeReadingText] = useState(false);
 
   const {
     progress,
@@ -149,8 +153,20 @@ export const LessonReaderPage: React.FC = () => {
         parameters: undefined,
         metrics: undefined,
       });
+      const idx = mod.lessons.findIndex((l) => l.id === activeLesson.id);
+      setHeaderTitleOverride(`Lesson ${idx + 1} of ${mod.lessons.length}`);
+      setHeaderBackOverride('/learn');
     }
-  }, [mod?.id, activeLesson?.id, startLesson, mod, activeLesson, updateTutorContext]);
+  }, [
+    mod?.id,
+    activeLesson?.id,
+    startLesson,
+    mod,
+    activeLesson,
+    updateTutorContext,
+    setHeaderTitleOverride,
+    setHeaderBackOverride,
+  ]);
 
   usePageTitle(
     activeLesson
@@ -270,9 +286,112 @@ export const LessonReaderPage: React.FC = () => {
   const relatedVisualisers = getVisualisersForLesson(mod.id, activeLesson.id).slice(0, 2);
 
   return (
-    <div className="space-y-6 anim-fade-lift">
-      {/* Top Breadcrumb + Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DCE4DF]">
+    <div className={`space-y-5 md:space-y-6 pb-24 md:pb-0 anim-fade-lift ${largeReadingText ? 'text-[17px]' : ''}`}>
+      {/* Mobile Compact Reading Toolbar */}
+      <div className="md:hidden flex items-center justify-between gap-2 pb-2.5 border-b border-[#DCE4DF]">
+        <div className="inline-flex items-center rounded-[9px] border border-[#DCE4DF] bg-white p-0.5 text-[11.5px]">
+          <button
+            type="button"
+            onClick={() => setLanguage('en')}
+            className={`px-2.5 py-1 rounded-[7px] font-bold cursor-pointer ${
+              progress.language === 'en' ? 'bg-[#086B57] text-white' : 'text-[#52615D]'
+            }`}
+          >
+            EN
+          </button>
+          <button
+            type="button"
+            onClick={() => setLanguage('hinglish')}
+            className={`px-2.5 py-1 rounded-[7px] font-bold cursor-pointer ${
+              progress.language === 'hinglish' ? 'bg-[#086B57] text-white' : 'text-[#52615D]'
+            }`}
+          >
+            Hinglish
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setLargeReadingText((v) => !v)}
+            aria-pressed={largeReadingText}
+            aria-label="Toggle reading text size"
+            className={`px-2.5 min-h-[34px] rounded-[9px] border text-[11.5px] font-bold cursor-pointer ${
+              largeReadingText
+                ? 'border-[#086B57] bg-[#E8F6F0] text-[#086B57]'
+                : 'border-[#DCE4DF] bg-white text-[#14213D]'
+            }`}
+          >
+            {largeReadingText ? 'A-' : 'A+'}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              toggleSavedBookmark({
+                id: lessonBookmarkId,
+                kind: 'lesson',
+                title: activeLesson.title,
+                subtitle: `Module ${mod.number} · ${mod.shortTitle}`,
+                route: `/learn/${mod.id}/${activeLesson.id}`,
+              })
+            }
+            aria-label={isLessonBookmarked ? 'Remove bookmark' : 'Bookmark lesson'}
+            className="w-9 h-[34px] rounded-[9px] border border-[#DCE4DF] bg-white inline-flex items-center justify-center text-[#14213D] cursor-pointer"
+          >
+            <Bookmark
+              className={`w-4 h-4 ${isLessonBookmarked ? 'fill-[#086B57] text-[#086B57]' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileLessonsOpen(true)}
+            aria-label="Open module outline"
+            className="inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-[9px] border border-[#DCE4DF] bg-white text-[11.5px] font-bold text-[#14213D] cursor-pointer"
+          >
+            <ListChecks className="w-3.5 h-3.5 text-[#086B57]" aria-hidden="true" />
+            <span>Outline</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile Lesson Outline BottomSheet */}
+      <BottomSheet
+        open={mobileLessonsOpen}
+        onClose={() => setMobileLessonsOpen(false)}
+        title={`Module ${mod.number}: ${mod.shortTitle}`}
+        subtitle={`${modCompletedCount} of ${mod.lessons.length} completed`}
+      >
+        <ul className="space-y-1.5">
+          {mod.lessons.map((l) => {
+            const active = l.id === activeLesson.id;
+            const done = progress.completedLessonKeys.includes(
+              lessonCompositeKey(mod.id, l.id),
+            );
+            return (
+              <li key={l.id}>
+                <Link
+                  to={`/learn/${mod.id}/${l.id}`}
+                  onClick={() => setMobileLessonsOpen(false)}
+                  className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-[12px] text-[13.5px] font-semibold ${
+                    active
+                      ? 'bg-[#E8F6F0] text-[#075447] font-bold border border-[#BCD2C7]'
+                      : 'text-[#14213D] bg-[#F9FAF7] border border-[#E5ECE8]'
+                  }`}
+                >
+                  <span className="truncate">
+                    {l.order}. {l.title}
+                  </span>
+                  {done ? <Check className="w-4 h-4 text-[#086B57] shrink-0" /> : null}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </BottomSheet>
+
+      {/* Desktop Top Breadcrumb + Controls (preserved intact) */}
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DCE4DF]">
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <Link
             to="/learn"
@@ -366,44 +485,6 @@ export const LessonReaderPage: React.FC = () => {
           </button>
         </div>
       </div>
-
-      {/* Mobile collapsible module outline */}
-      {mobileLessonsOpen ? (
-        <nav
-          aria-label="Module lessons outline"
-          className="lg:hidden rounded-[16px] border border-[#BCD2C7] bg-white p-4 space-y-2"
-        >
-          <p className="text-xs font-mono font-bold text-[#086B57]">
-            Module {mod.number} Lessons ({modCompletedCount}/{mod.lessons.length} done)
-          </p>
-          <ul className="space-y-1">
-            {mod.lessons.map((l) => {
-              const active = l.id === activeLesson.id;
-              const done = progress.completedLessonKeys.includes(
-                lessonCompositeKey(mod.id, l.id),
-              );
-              return (
-                <li key={l.id}>
-                  <Link
-                    to={`/learn/${mod.id}/${l.id}`}
-                    onClick={() => setMobileLessonsOpen(false)}
-                    className={`flex items-center justify-between px-3 py-2 rounded-[9px] text-xs font-semibold ${
-                      active
-                        ? 'bg-[#E8F6F0] text-[#075447] font-bold'
-                        : 'text-[#14213D] hover:bg-[#F9FAF7]'
-                    }`}
-                  >
-                    <span>
-                      {l.order}. {l.title}
-                    </span>
-                    {done ? <Check className="w-3.5 h-3.5 text-[#086B57]" /> : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      ) : null}
 
       {/* Responsive 3-Zone Desktop Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -808,6 +889,56 @@ export const LessonReaderPage: React.FC = () => {
         onSelectRelated={(rel) => handleInspectTerm(rel)}
         onClose={() => setInspectedTerm(null)}
       />
+
+      {/* Sticky Mobile Lesson Action Bar (global bottom nav is hidden on lesson routes — zero double bars!) */}
+      <div
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[#DCE4DF] bg-white/97 backdrop-blur-md px-4 pt-2.5 safe-bottom-pad shadow-[0_-4px_16px_rgba(20,33,61,0.06)] no-print"
+        data-testid="lesson-sticky-bar"
+      >
+        <div className="flex items-center gap-2.5">
+          {prevTarget ? (
+            <Link
+              to={`/learn/${prevTarget.moduleId}/${prevTarget.lessonId}`}
+              className="min-h-[44px] px-4 rounded-[12px] border border-[#DCE4DF] bg-white inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#14213D] shrink-0 active:bg-[#F3F6F2]"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Previous</span>
+            </Link>
+          ) : (
+            <Link
+              to="/learn"
+              className="min-h-[44px] px-4 rounded-[12px] border border-[#DCE4DF] bg-white inline-flex items-center justify-center gap-1.5 text-xs font-bold text-[#52615D] shrink-0 active:bg-[#F3F6F2]"
+            >
+              <span>Modules</span>
+            </Link>
+          )}
+
+          {nextTarget ? (
+            <Link
+              to={`/learn/${nextTarget.moduleId}/${nextTarget.lessonId}`}
+              onClick={() => {
+                if (!isCompleted) toggleLessonComplete(mod.id, activeLesson.id);
+              }}
+              className="flex-1 min-h-[44px] px-4 rounded-[12px] bg-[#14213D] active:bg-[#086B57] inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white transition-colors"
+            >
+              <span>Continue</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (!isCompleted) toggleLessonComplete(mod.id, activeLesson.id);
+                document.getElementById('module-assessment')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+              className="flex-1 min-h-[44px] px-4 rounded-[12px] bg-[#086B57] text-white inline-flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              <span>Take Module Quiz</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

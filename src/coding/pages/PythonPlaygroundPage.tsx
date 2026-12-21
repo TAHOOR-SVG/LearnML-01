@@ -411,7 +411,7 @@ export const PythonPlaygroundPage: React.FC = () => {
   );
 
   return (
-    <div className={fullscreen ? 'fixed inset-0 z-40 bg-[#F9FAF7] overflow-y-auto p-3 sm:p-5' : 'space-y-6 pb-16'}>
+    <div className={fullscreen ? 'fixed inset-0 z-40 bg-[#F9FAF7] overflow-y-auto p-3 pb-24 sm:p-5 sm:pb-6' : 'space-y-4 sm:space-y-6 pb-24 lg:pb-16'}>
       {/* Return to lesson/studio bridge */}
       {!fullscreen && fromRoute && fromRoute.startsWith('/') && (
         <div>
@@ -427,15 +427,15 @@ export const PythonPlaygroundPage: React.FC = () => {
 
       {/* Calm beginner hero */}
       {!fullscreen && !activeExercise && (
-        <section className="rounded-[22px] border border-[#DCE4DF] bg-white p-5 sm:p-8 shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-5">
-          <div className="max-w-2xl space-y-2.5">
-            <div className="text-[11px] font-mono uppercase tracking-[0.14em] text-[#086B57]">
+        <section className="rounded-[20px] sm:rounded-[22px] border border-[#DCE4DF] bg-white p-4 sm:p-8 shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-3.5 sm:space-y-5">
+          <div className="max-w-2xl space-y-1.5 sm:space-y-2.5">
+            <div className="text-[10.5px] sm:text-[11px] font-mono uppercase tracking-[0.14em] text-[#086B57]">
               Python Playground
             </div>
-            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-[#14213D] leading-[1.15]">
+            <h1 className="text-2xl sm:text-4xl font-semibold tracking-tight text-[#14213D] leading-[1.15]">
               Write your first Python program.
             </h1>
-            <p className="text-sm sm:text-base text-[#52615D] leading-relaxed">
+            <p className="text-xs sm:text-base text-[#52615D] leading-relaxed">
               Write a few lines of code, run them and see what happens.
             </p>
           </div>
@@ -1012,6 +1012,46 @@ export const PythonPlaygroundPage: React.FC = () => {
           </button>
         </div>
       )}
+
+      {/* Sticky Mobile Coding Action Bar (lg:hidden, global bottom nav hidden on /build/python) */}
+      <div
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#F9FAF7]/95 backdrop-blur-md border-t border-[#DCE4DF] px-3 pt-2"
+        style={{ paddingBottom: 'max(0.6rem, env(safe-area-inset-bottom))' }}
+      >
+        <div className="flex items-center gap-2 max-w-lg mx-auto">
+          <button
+            type="button"
+            onClick={() => setMobileTab((t) => (t === 'code' ? 'output' : 'code'))}
+            className="min-h-[44px] px-3.5 rounded-[12px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <span>{mobileTab === 'code' ? 'Output' : 'Code'}</span>
+            {mobileTab === 'code' && result?.error ? (
+              <span className="w-2 h-2 rounded-full bg-[#DC2626]" aria-label="Has error" />
+            ) : mobileTab === 'code' && result ? (
+              <span className="w-2 h-2 rounded-full bg-[#086B57]" aria-label="Has output" />
+            ) : null}
+          </button>
+          {isRunning ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#DC2626] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Square className="w-4 h-4 fill-current" aria-hidden="true" />
+              <span>Stop Execution</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleRun()}
+              className="flex-1 min-h-[44px] rounded-[12px] bg-[#086B57] text-white text-sm font-bold inline-flex items-center justify-center gap-2 active:bg-[#065444] cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+              <span>Run Python</span>
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

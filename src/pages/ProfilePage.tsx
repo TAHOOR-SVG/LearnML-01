@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import {
   User,
@@ -18,14 +18,28 @@ import {
   Clock,
   School,
   Sparkles,
+  BarChart3,
+  Bookmark,
+  ChevronRight,
+  FileText,
+  FolderGit2,
+  History,
+  Info,
+  RefreshCw,
+  Settings,
+  Shield,
+  HelpCircle,
 } from 'lucide-react';
 import { useUnifiedProgress } from '../hooks/useUnifiedProgress';
 import { useAcademyProgress } from '../learning/hooks/useAcademyProgress';
-import { readQuizResults, readGuidedJourney } from '../services/storage';
+import { useAskLearnML } from '../services/AskLearnMLContext';
+import { readQuizResults } from '../services/storage';
 import { CODING_EXERCISES } from '../coding/exercises/catalog';
 import { GUIDED_PYTHON_PROJECTS } from '../coding/projects/catalog';
 import { getCodingProgressSnapshot } from '../coding/storage/codingStorage';
 import type { CodingProgressSnapshot } from '../coding/types/coding';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import { DeleteAccountModal } from '../components/DeleteAccountModal';
 
 const AVATAR_OPTIONS = [
   { id: 'spark', label: 'Spark Node', bg: '#E8F6F0', color: '#086B57' },
@@ -37,10 +51,11 @@ const AVATAR_OPTIONS = [
 ];
 
 export const ProfilePage: React.FC = () => {
-  const { user, emailVerified, resendVerificationEmail, updateDisplayName, logout, deleteAccount } = useAuth();
+  const { user, emailVerified, resendVerificationEmail, updateDisplayName, logout } = useAuth();
   const navigate = useNavigate();
   const { completedCount } = useUnifiedProgress();
   const { progress } = useAcademyProgress();
+  const { setIsOpen, setIsMinimized } = useAskLearnML();
   const quizResults = readQuizResults();
 
   const [codingStats, setCodingStats] = useState<CodingProgressSnapshot | null>(null);
@@ -49,6 +64,7 @@ export const ProfilePage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [profileNotice, setProfileNotice] = useState('');
   const [verifyNotice, setVerifyNotice] = useState('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   // Profile extended fields
   const [displayName, setDisplayName] = useState(user?.displayName || 'LearnML Student');
@@ -124,15 +140,8 @@ export const ProfilePage: React.FC = () => {
     navigate('/');
   };
 
-  const handleDelete = async () => {
-    if (
-      window.confirm(
-        'Are you sure you want to delete your account and all associated cloud and local data? This action is permanent.',
-      )
-    ) {
-      await deleteAccount();
-      navigate('/');
-    }
+  const handleDelete = () => {
+    setDeleteModalOpen(true);
   };
 
   const streakDays = Math.min(14, Math.max(1, completedCount + (quizResults.length > 0 ? 1 : 0)));
@@ -197,27 +206,259 @@ export const ProfilePage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-[880px] mx-auto py-6 sm:py-10 px-4 space-y-8">
-      {/* Navigation header */}
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => navigate('/progress')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#52615D] hover:text-[#086B57] cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Back to Dashboard</span>
-        </button>
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F6F0] text-[#086B57] text-[11px] font-mono font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Private Profile</span>
-          </span>
-        </div>
+    <div className="max-w-[880px] mx-auto py-3 sm:py-10 sm:px-4 space-y-5 sm:space-y-8">
+      <DeleteAccountModal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        onDeleted={() => navigate('/')}
+      />
+      {/* MOBILE NATIVE PROFILE HUB (md:hidden) */}
+      <div className="md:hidden space-y-5">
+        {/* Top Profile Card */}
+        <section className="rounded-[20px] border border-[#DCE4DF] bg-white p-4 space-y-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-16 h-16 rounded-full bg-[#E8F6F0] border-2 border-[#BCD2C7] flex items-center justify-center text-[#086B57] font-extrabold text-xl shrink-0 overflow-hidden">
+              {user.photoURL ? (
+                <img src={user.photoURL} alt={displayName} className="w-full h-full object-cover" />
+              ) : (
+                <User className="w-8 h-8" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-lg font-extrabold text-[#14213D] truncate">{displayName}</h1>
+              <p className="text-xs text-[#52615D] truncate">{user.email || 'Student account'}</p>
+              <div className="flex items-center gap-2 mt-1.5">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                    emailVerified ? 'bg-[#E8F6F0] text-[#086B57]' : 'bg-[#FFF0E3] text-[#B45309]'
+                  }`}
+                >
+                  {emailVerified ? 'Verified' : 'Unverified'}
+                </span>
+                {!emailVerified && user.email ? (
+                  <button
+                    type="button"
+                    onClick={handleSendVerification}
+                    className="text-[11px] font-semibold text-[#086B57] underline cursor-pointer"
+                  >
+                    Verify
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditing((e) => !e)}
+              className="px-3 min-h-[38px] rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-bold text-[#086B57] shrink-0 cursor-pointer"
+            >
+              {editing ? 'Close' : 'Edit'}
+            </button>
+          </div>
+
+          {verifyNotice ? <p className="text-xs font-medium text-[#086B57]">{verifyNotice}</p> : null}
+          {profileNotice ? <p className="text-xs font-medium text-[#086B57]">{profileNotice}</p> : null}
+
+          <div className="grid grid-cols-4 gap-2 pt-2 border-t border-[#EEF2EF] text-center">
+            <div>
+              <p className="text-base font-extrabold text-[#14213D] tabular-nums">{progress.completedLessonKeys.length}</p>
+              <p className="text-[10px] font-medium text-[#52615D]">Lessons</p>
+            </div>
+            <div>
+              <p className="text-base font-extrabold text-[#086B57] tabular-nums">{codingStats ? codingStats.validatedChallenges : 0}</p>
+              <p className="text-[10px] font-medium text-[#52615D]">Coding</p>
+            </div>
+            <div>
+              <p className="text-base font-extrabold text-[#14213D] tabular-nums">{streakDays}d</p>
+              <p className="text-[10px] font-medium text-[#52615D]">Streak</p>
+            </div>
+            <div>
+              <p className="text-base font-extrabold text-[#14213D] tabular-nums">~{estimatedHours}h</p>
+              <p className="text-[10px] font-medium text-[#52615D]">Study</p>
+            </div>
+          </div>
+        </section>
+
+        {/* Grouped Menu: My Learning */}
+        {!editing && (
+          <>
+            <section className="space-y-1.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D] px-1">
+                My Learning
+              </p>
+              <div className="rounded-[18px] border border-[#DCE4DF] bg-white divide-y divide-[#EEF2EF] overflow-hidden">
+                {[
+                  { to: '/progress', label: 'My Progress', sub: 'Dashboard & mastery report', icon: BarChart3 },
+                  { to: '/certificates', label: 'Certificates', sub: 'Final exam & verified credentials', icon: Award },
+                  { to: '/studio/projects', label: 'Saved Projects', sub: 'ML Studio models & runs', icon: FolderGit2 },
+                  { to: '/learn/notes', label: 'My Notes', sub: 'Lesson notes & reflections', icon: FileText },
+                  { to: '/learn/bookmarks', label: 'Bookmarks', sub: 'Saved lessons & labs', icon: Bookmark },
+                  { to: '/learn/revision', label: 'Revision Queue', sub: 'Review weak topics', icon: RefreshCw },
+                  { to: '/history', label: 'Activity History', sub: 'Past experiment results', icon: History },
+                  { to: '/quiz', label: 'Knowledge Quiz', sub: 'Check your understanding', icon: Award },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className="flex items-center gap-3 px-4 py-3 active:bg-[#F3F6F2] transition-colors"
+                    >
+                      <div className="w-8 h-8 rounded-[9px] bg-[#E8F6F0] flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[14px] font-semibold text-[#14213D]">{item.label}</p>
+                        <p className="text-[11.5px] text-[#52615D]">{item.sub}</p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Grouped Menu: Account */}
+            <section className="space-y-1.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D] px-1">
+                Account
+              </p>
+              <div className="rounded-[18px] border border-[#DCE4DF] bg-white divide-y divide-[#EEF2EF] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-[#F3F6F2] transition-colors cursor-pointer"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#F3F6F2] flex items-center justify-center shrink-0">
+                    <Edit2 className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">Edit Profile</p>
+                    <p className="text-[11.5px] text-[#52615D]">Name, goal &amp; avatar</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </button>
+                <Link
+                  to="/settings"
+                  className="flex items-center gap-3 px-4 py-3 active:bg-[#F3F6F2] transition-colors"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#F3F6F2] flex items-center justify-center shrink-0">
+                    <Settings className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">Settings</p>
+                    <p className="text-[11.5px] text-[#52615D]">Language, sync &amp; preferences</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+
+            {/* Grouped Menu: Support */}
+            <section className="space-y-1.5">
+              <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D] px-1">
+                Support
+              </p>
+              <div className="rounded-[18px] border border-[#DCE4DF] bg-white divide-y divide-[#EEF2EF] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMinimized(false);
+                    setIsOpen(true);
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-[#F3F6F2] transition-colors cursor-pointer"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#E8F6F0] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4 text-[#086B57]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">Ask LearnML</p>
+                    <p className="text-[11.5px] text-[#52615D]">Personalised AI tutor</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </button>
+                <PWAInstallButton variant="row" />
+                <Link
+                  to="/about"
+                  className="flex items-center gap-3 px-4 py-3 active:bg-[#F3F6F2] transition-colors"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#F3F6F2] flex items-center justify-center shrink-0">
+                    <Info className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">About LearnML</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/privacy"
+                  className="flex items-center gap-3 px-4 py-3 active:bg-[#F3F6F2] transition-colors"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#F3F6F2] flex items-center justify-center shrink-0">
+                    <Shield className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">Privacy Policy</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/terms"
+                  className="flex items-center gap-3 px-4 py-3 active:bg-[#F3F6F2] transition-colors"
+                >
+                  <div className="w-8 h-8 rounded-[9px] bg-[#F3F6F2] flex items-center justify-center shrink-0">
+                    <HelpCircle className="w-4 h-4 text-[#14213D]" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[14px] font-semibold text-[#14213D]">Terms of Use</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </Link>
+              </div>
+            </section>
+
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full min-h-[48px] rounded-[14px] border border-[#DCE4DF] bg-white text-sm font-bold text-[#14213D] inline-flex items-center justify-center gap-2 active:bg-[#F3F6F2] cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="w-full min-h-[40px] text-xs font-semibold text-red-700 hover:underline cursor-pointer"
+              >
+                Delete Account
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Main Profile Header Card */}
-      <div className="bg-white rounded-[24px] border border-[#DCE4DF] p-6 sm:p-8 shadow-[0_10px_30px_rgba(20,33,61,0.06)] flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
+      {/* DESKTOP HEADER + MAIN PROFILE CARD (preserved intact) */}
+      <div className="hidden md:block space-y-8">
+        {/* Navigation header */}
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => navigate('/progress')}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#52615D] hover:text-[#086B57] cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>Back to Dashboard</span>
+          </button>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#E8F6F0] text-[#086B57] text-[11px] font-mono font-bold uppercase tracking-wider">
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Private Profile</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Main Profile Header Card */}
+        <div className="bg-white rounded-[24px] border border-[#DCE4DF] p-6 sm:p-8 shadow-[0_10px_30px_rgba(20,33,61,0.06)] flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
         <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
           {/* Avatar */}
           <div className="relative group">
@@ -289,6 +530,13 @@ export const ProfilePage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <Link
+            to="/certificates"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-[#BCD2C7] bg-[#E8F6F0] text-xs font-bold text-[#075447] hover:bg-[#D7EEE3] transition-colors"
+          >
+            <Award className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Certificates</span>
+          </Link>
           <button
             type="button"
             onClick={() => setEditing((e) => !e)}
@@ -306,9 +554,10 @@ export const ProfilePage: React.FC = () => {
             <span>Sign Out</span>
           </button>
         </div>
+        </div>
       </div>
 
-      {/* Profile Editing Form Drawer */}
+      {/* Profile Editing Form Drawer (shared mobile + desktop) */}
       {editing && (
         <form
           onSubmit={handleSaveProfile}
@@ -457,8 +706,8 @@ export const ProfilePage: React.FC = () => {
         </form>
       )}
 
-      {/* Meaningful Learning Information Grid */}
-      <section className="space-y-3">
+      {/* Meaningful Learning Information Grid (desktop) */}
+      <section className="hidden md:block space-y-3">
         <h2 className="text-base font-extrabold text-[#14213D]">Learning Accomplishments</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           <div className="bg-white rounded-[18px] border border-[#DCE4DF] p-4 space-y-1.5 shadow-xs">
@@ -505,8 +754,8 @@ export const ProfilePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Danger Zone */}
-      <div className="bg-white rounded-[20px] border border-red-200 p-5 sm:p-6 space-y-3">
+      {/* Danger Zone (desktop) */}
+      <div className="hidden md:block bg-white rounded-[20px] border border-red-200 p-5 sm:p-6 space-y-3">
         <h2 className="text-sm font-extrabold text-red-800 tracking-tight">Danger Zone</h2>
         <p className="text-xs text-[#52615D] leading-relaxed">
           Permanently delete your LearnML account, cloud records, and local progress data. This operation cannot be reversed.

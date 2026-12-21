@@ -527,6 +527,13 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (data.usage) setUsage(data.usage);
 
         if (!res.ok) {
+          if (
+            res.status === 401 &&
+            (data?.code === 'token_revoked' || data?.revoked === true) &&
+            typeof window !== 'undefined'
+          ) {
+            window.dispatchEvent(new Event('learnml:token-revoked'));
+          }
           const isUnavailable = res.status === 503 || data.unavailable === true;
           if (isUnavailable) setAiAvailable(false);
 

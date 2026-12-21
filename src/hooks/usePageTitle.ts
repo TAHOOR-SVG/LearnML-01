@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export function usePageTitle(title: string, description?: string) {
   useEffect(() => {
-    document.title = `${title} — LearnML`;
+    document.title = `${title} — Learnbit`;
     if (description) {
       const meta = document.querySelector('meta[name="description"]');
       if (meta) {

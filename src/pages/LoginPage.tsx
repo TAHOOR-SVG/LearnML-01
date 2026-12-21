@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import { sanitizeInternalRedirect } from '../utils/authRedirect';
+import { AUTH_REVOKED_NOTICE_KEY } from '../services/sessionCleanup';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
+import { LearnMLLogo } from '../assets/LearnMLLogo';
 import { usePageTitle } from '../hooks/usePageTitle';
 
 function GoogleIcon() {
@@ -32,7 +34,14 @@ function GoogleIcon() {
 export const LoginPage: React.FC = () => {
   usePageTitle('Sign In', 'Sign in to your LearnML student account to continue learning.');
 
-  const { login, loginWithGoogle, firebaseUser, loading } = useAuth();
+  const {
+    login,
+    loginWithGoogle,
+    firebaseUser,
+    loading,
+    persistenceMode,
+    setPersistenceMode,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const rawFrom = (location.state as { from?: string } | null)?.from;
@@ -42,8 +51,21 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [revokedNotice, setRevokedNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+
+  useEffect(() => {
+    try {
+      const notice = sessionStorage.getItem(AUTH_REVOKED_NOTICE_KEY);
+      if (notice) {
+        setRevokedNotice(notice);
+        sessionStorage.removeItem(AUTH_REVOKED_NOTICE_KEY);
+      }
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
 
   if (!loading && firebaseUser) {
     return <Navigate to={destination} replace />;
@@ -77,7 +99,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-[1060px] mx-auto py-6 sm:py-12">
+    <div className="max-w-[1060px] mx-auto py-2 sm:py-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
         {/* Left Editorial Artwork */}
         <div className="hidden lg:block lg:col-span-6">
@@ -97,18 +119,30 @@ export const LoginPage: React.FC = () => {
 
         {/* Right Sign-In Form */}
         <div className="lg:col-span-6">
-          <div className="bg-white border border-[#DCE4DF] rounded-[20px] p-6 sm:p-8 shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-6">
+          <div className="bg-white md:border md:border-[#DCE4DF] rounded-[20px] p-5 sm:p-8 border border-[#E5ECE8] md:shadow-[0_8px_28px_rgba(20,33,61,0.04)] space-y-5 sm:space-y-6">
             <div className="space-y-1.5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold lg:hidden">
-                LearnML Student Space
-              </p>
-              <h1 className="font-serif text-[34px] sm:text-[38px] leading-[1.1] text-[#14213D]">
+              <div className="flex items-center gap-2 lg:hidden mb-2">
+                <div className="w-8 h-8 rounded-[10px] bg-[#E8F6F0] border border-[#BCD2C7] flex items-center justify-center">
+                  <LearnMLLogo className="w-5 h-5" />
+                </div>
+                <span className="text-sm font-extrabold tracking-tight text-[#14213D]">LearnML</span>
+              </div>
+              <h1 className="font-serif text-[32px] sm:text-[38px] leading-[1.1] text-[#14213D]">
                 Welcome back.
               </h1>
               <p className="text-sm text-[#52615D]">
                 Continue learning from where you left off.
               </p>
             </div>
+
+            {revokedNotice ? (
+              <div
+                role="status"
+                className="rounded-[10px] border border-[#F59E0B]/40 bg-[#FFF7ED] px-3.5 py-2.5 text-xs font-medium text-[#9A3412]"
+              >
+                {revokedNotice}
+              </div>
+            ) : null}
 
             {rawFrom && destination !== '/' ? (
               <div className="rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] px-3.5 py-2.5 text-xs text-[#086B57] font-medium">
@@ -198,6 +232,18 @@ export const LoginPage: React.FC = () => {
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-start gap-2.5 text-xs text-[#52615D] cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={persistenceMode === 'session'}
+                  onChange={(e) => void setPersistenceMode(e.target.checked ? 'session' : 'local')}
+                  className="mt-0.5 rounded border-[#BCD2C7] text-[#086B57] focus:ring-[#086B57]"
+                />
+                <span>
+                  This is a shared device (sign out when tab closes)
+                </span>
+              </label>
 
               <button
                 type="submit"

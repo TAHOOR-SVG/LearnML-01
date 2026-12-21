@@ -1,17 +1,20 @@
-# Assessment, Practice & Mock Interview System
+# Assessment, Practice, Mock Interview & Final Exam System
 
-## Practice & Quiz Modes (`/quiz`)
-- **Quick Practice & Module Tests**: Curated local question bank with topic filtering, refreshed-safe active quiz state in `localStorage`, instant explanations, and deterministic scoring.
-- **AI Custom Practice Generator**: Supports `5`, `10`, or `15` questions across `beginner`, `intermediate`, or `advanced` difficulty and mixed/MCQ/True-False/numerical/scenario/predict-output/identify-mistake types.
-- **Validation Pipeline (`src/tutor/validators.ts`)**: Every AI-generated question must pass structural validation, prompt uniqueness, option uniqueness, `correctIndex` bounds, explanation presence, and numeric answer checks before being shown. Validated items display the **AI-generated practice** label.
-- **Progressive Hints**: 4-stage ladder (`Concept` → `Next Step` → `Partial Example` → `Guided Solution`) discouraging immediate answer reveals.
+## 1. Practice & Quiz Modes (`/quiz`)
+- **Quick Practice & Module Tests**: Curated local question bank with topic filtering, refresh-safe active state in `localStorage`, instant explanations, and deterministic scoring.
+- **AI Custom Practice Generator**: Supports `5`, `10`, or `15` questions across `beginner`, `intermediate`, or `advanced` difficulty and mixed/MCQ/True-False/numerical/scenario/predict-output/identify-mistake types, validated via `src/tutor/validators.ts`.
+- **Progressive Hints**: 4-stage ladder (`Concept` → `Next Step` → `Partial Example` → `Guided Solution`).
 
-## ML Mock Interview Studio (`/practice/interview`)
-- Text-based (no microphone required) practice across 6 tracks: Beginner ML, Intermediate ML, Advanced ML, College Viva Preparation, Data Science Internship, and Python & ML Foundations.
-- One question at a time (`5` or `10` questions), rubric feedback (`accuracyScore`, `clarityScore`, strengths, missing points, improved sample answer), final summary, and linked LearnML curriculum lessons.
-- Explicitly labelled **Educational practice guidance** (never an official hiring or exam score).
-- Requires sign-in (`1/day` quota) and saves summaries to Firestore when authenticated.
+## 2. ML Mock Interview Studio (`/practice/interview`)
+- Text-based practice across 6 tracks (`Beginner ML`, `Intermediate ML`, `Advanced ML`, `College Viva Preparation`, `Data Science Internship`, `Python & ML Foundations`), labelled **Educational practice guidance**.
+- Requires sign-in (`1/day` quota) and stores completed summaries to Firestore.
 
-## Personalised Revision (`src/tutor/revisionEngine.ts`)
-- Generates `Recommended for You` cards on `/learn/revision` using deterministic rules: missed quiz scores (high priority), partially completed modules (medium priority), spaced review of completed foundations (low priority), and starter foundations for new learners.
-- Includes transparent human-readable reasons plus `Open Lesson`, `Ask Tutor`, and `Later`/restore skipped controls.
+## 3. Formal Certification Final Examination (`/certificates/final-exam/:courseId`)
+- **Access Model**: Open to any signed-in student regardless of lesson/lab completion (`0%–100%`).
+- **Format**: `50` server-selected multiple-choice questions (`2` marks each, `100` total marks, `60` minutes, no negative marking).
+- **Pass Rule**: Strict integer check `marksEarned * 100 >= totalMarks * 80` (`>= 80%`, i.e., `>= 40/50` correct). Passing never auto-completes skipped lessons.
+- **Cooldown & Attempt Limits**: Failed attempts enforce a **30-minute** cooldown and a rolling maximum of **3 attempts per 24 hours**.
+- **Assessment Integrity**: Answer keys (`correctOptionIndex`, `explanation`) never leave the server during active attempts, AI tutor endpoints return `403 exam_active`, duplicate submissions are idempotent, and passed candidates confirm their exact certificate display name before issuance.
+
+## 4. Personalised Revision (`/learn/revision`)
+- Deterministic rule engine (`src/tutor/revisionEngine.ts`) prioritizing missed quiz topics, in-progress modules, spaced foundation review, and beginner starters.

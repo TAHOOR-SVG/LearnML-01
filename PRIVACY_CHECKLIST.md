@@ -1,0 +1,9 @@
+# LearnML Student Privacy & Data Governance Checklist
+
+- [x] **No Public Leaderboard or User Directory**: Certificates and progress are strictly private to the signed-in owner UID; public verification accepts exact Verification ID lookups only (`GET /api/verify/:verificationId`) with `X-Robots-Tag: noindex, nofollow, noarchive`.
+- [x] **Score Privacy Control**: Earned certificates hide assessment scores publicly by default unless the learner opts in (`showScorePublicly`), toggleable anytime from `/certificates/mine`.
+- [x] **Client-Side ML & Privacy-Preserving AI Context**: ML Studio training, Pyodide Python execution, Digit Recognition, Spam Detection, and visualisers execute locally in the browser; `sanitizeContext()` in `src/server/apiApp.ts` strips dataset rows, emails, tokens, and secrets before forwarding page metadata to Gemini.
+- [x] **Strict Owner Firestore Rules (`firestore.rules`)**: Every user document and subcollection requires `request.auth != null && request.auth.uid == userId`; server-authoritative collections block all direct client writes/deletes and disallow unauthenticated queries.
+- [x] **Zero Third-Party Analytics / Ads / Trackers**: No ad SDKs, third-party trackers, reCAPTCHA scripts, or telemetry beacons; only core Firebase Auth & Firestore services.
+- [x] **Transparent Account Export & Self-Service Deletion**: One-click full JSON archive export (`SettingsPage.tsx`) and reauthenticated account deletion (`DeleteAccountModal.tsx`) that removes Firestore owner subcollections, backend exam/progress records (`/api/auth/delete-user-data`), Firebase Auth account, and all local browser keys (`clearAllLocalStudentData()`).
+- [x] **Clean Legal Documentation (`/privacy`, `/terms`, `/about`)**: Updated Privacy Policy and Terms reflecting current persistence, session controls, certification policy, and `Mulla Tahoor Irfan` attribution without draft warnings or external tracking links.

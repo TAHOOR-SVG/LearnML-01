@@ -191,6 +191,76 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "moduleId"]
+    },
+    "CertificationProgram": {
+      "title": "CertificationProgram",
+      "description": "Public versioned certification programme metadata",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 200 },
+        "passingScorePercent": { "type": "number" },
+        "durationMinutes": { "type": "number" }
+      },
+      "required": ["courseId", "version", "title"]
+    },
+    "ExamAttemptSummary": {
+      "title": "ExamAttemptSummary",
+      "description": "Server-authoritative formal exam attempt summary (read-only for owner)",
+      "type": "object",
+      "properties": {
+        "attemptId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 32 },
+        "scorePercent": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attemptId", "courseId", "status"]
+    },
+    "CertificateReference": {
+      "title": "CertificateReference",
+      "description": "Owner-readable pointer to an issued LearnML certificate",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string", "maxLength": 64 },
+        "verificationId": { "type": "string", "maxLength": 64 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "maxLength": 24 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateId", "verificationId", "status"]
+    },
+    "IssuedCertificate": {
+      "title": "IssuedCertificate",
+      "description": "Canonical server-only issued certificate record (never directly client-readable)",
+      "type": "object",
+      "properties": {
+        "certificateId": { "type": "string", "maxLength": 64 },
+        "verificationId": { "type": "string", "maxLength": 64 },
+        "recipientName": { "type": "string", "maxLength": 80 },
+        "courseTitle": { "type": "string", "maxLength": 200 },
+        "scorePercent": { "type": "number" },
+        "status": { "type": "string", "maxLength": 24 },
+        "showScorePublicly": { "type": "boolean" },
+        "integritySeal": { "type": "string", "maxLength": 128 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateId", "verificationId", "recipientName", "status"]
+    },
+    "CertificateAuditLog": {
+      "title": "CertificateAuditLog",
+      "description": "Immutable server-only certification lifecycle audit log",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "action", "timestamp"]
     }
   },
   "firestore": {
@@ -249,6 +319,38 @@
     "/users/{userId}/revisionInsights/{documentId}": {
       "schema": { "$ref": "#/entities/RevisionInsight" },
       "description": "Subcollection storing personalised revision statuses"
+    },
+    "/users/{userId}/examAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttemptSummary" },
+      "description": "Server-authoritative formal examination attempt summaries (owner read-only)"
+    },
+    "/users/{userId}/certificateReferences/{certificateId}": {
+      "schema": { "$ref": "#/entities/CertificateReference" },
+      "description": "Owner read-only pointers to issued certificates"
+    },
+    "/certificationPrograms/{programId}": {
+      "schema": { "$ref": "#/entities/CertificationProgram" },
+      "description": "Public versioned certification programme metadata"
+    },
+    "/issuedCertificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/IssuedCertificate" },
+      "description": "Canonical server-only certificate registry served through allowlisted /api/verify"
+    },
+    "/verificationIndex/{verificationId}": {
+      "schema": { "$ref": "#/entities/CertificateReference" },
+      "description": "Server-only public verification ID lookup index"
+    },
+    "/examAttemptsServer/{attemptId}": {
+      "schema": { "$ref": "#/entities/ExamAttemptSummary" },
+      "description": "Server-only full formal examination attempt payload with answer state"
+    },
+    "/certificateCorrectionRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/CertificateAuditLog" },
+      "description": "Server-only student name correction request queue"
+    },
+    "/certificateAuditLogs/{eventId}": {
+      "schema": { "$ref": "#/entities/CertificateAuditLog" },
+      "description": "Immutable server-only audit trail for certification lifecycle actions"
     }
   }
 }

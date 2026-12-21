@@ -6,12 +6,16 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronRight,
   Clock,
+  Compass,
   FileText,
   Layers,
+  MoreHorizontal,
   RotateCcw,
   Search,
 } from 'lucide-react';
+import { BottomSheet } from '../../components/mobile/BottomSheet';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import {
   CURRICULUM_MODULES_META,
@@ -117,6 +121,8 @@ export const LearnAcademyPage: React.FC = () => {
   const [expandedModuleId, setExpandedModuleId] = useState<string | null>(null);
   const [showFullCurriculum, setShowFullCurriculum] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [mobileResourcesOpen, setMobileResourcesOpen] = useState(false);
+  const [mobileStageOrder, setMobileStageOrder] = useState<number>(0);
 
   const roadmap = useMemo(
     () => generateDeterministicRoadmap(onboarding, CURRICULUM_MODULES_META),
@@ -328,8 +334,246 @@ export const LearnAcademyPage: React.FC = () => {
     );
   };
 
+  const overallPct =
+    totalLessons > 0
+      ? Math.round((progress.completedLessonKeys.length / totalLessons) * 100)
+      : 0;
+
   return (
-    <div className="space-y-8 anim-fade-lift">
+    <div className="anim-fade-lift">
+      {/* MOBILE MY LEARNING APP VIEW */}
+      <div className="md:hidden space-y-4 pb-2">
+        {/* Compact progress + Resources button */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex items-center justify-between text-[11.5px] font-mono font-bold text-[#086B57] tabular-nums">
+              <span>{overallPct}% complete</span>
+              <span className="text-[#52615D]">
+                {progress.completedLessonKeys.length}/{totalLessons} lessons
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#E6ECE8] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#086B57] transition-all"
+                style={{ width: `${Math.max(progress.completedLessonKeys.length > 0 ? 4 : 0, overallPct)}%` }}
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileResourcesOpen(true)}
+            aria-label="Open learning resources"
+            className="w-10 h-10 rounded-[11px] border border-[#DCE4DF] bg-white inline-flex items-center justify-center text-[#14213D] shrink-0 active:bg-[#F3F6F2] cursor-pointer"
+          >
+            <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Prominent Continue Lesson Card */}
+        <section className="rounded-[18px] border border-[#BCD2C7] bg-[#E8F6F0] p-4 space-y-3">
+          <div className="space-y-0.5">
+            <p className="text-[10.5px] font-mono font-bold uppercase tracking-[0.12em] text-[#086B57]">
+              {continueTarget.isResume ? 'Continue Learning' : 'Recommended Start'}
+            </p>
+            <h2 className="text-[17px] font-extrabold text-[#14213D] leading-snug">
+              {continueTarget.lessonTitle}
+            </h2>
+            <p className="text-[12px] text-[#334155] truncate">{continueTarget.moduleTitle}</p>
+          </div>
+          <Link
+            to={`/learn/${continueTarget.moduleId}/${continueTarget.lessonId}`}
+            className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#14213D] active:bg-[#086B57] text-white text-sm font-bold transition-colors"
+          >
+            <span>{continueTarget.isResume ? 'Resume Lesson' : 'Start Lesson'}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </Link>
+        </section>
+
+        {/* Compact Search */}
+        <div className="relative">
+          <Search
+            className="w-4 h-4 text-[#64736E] absolute left-3.5 top-1/2 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search lessons or terms…"
+            className="w-full min-h-[44px] rounded-[12px] border border-[#DCE4DF] bg-white pl-10 pr-4 text-sm text-[#14213D] placeholder:text-[#6E7D78] focus:outline-none focus:border-[#086B57]"
+          />
+        </div>
+
+        {searchQuery.trim() ? (
+          <div className="rounded-[16px] border border-[#DCE4DF] bg-white divide-y divide-[#EEF2EF] overflow-hidden">
+            {searchHits.length > 0 ? (
+              searchHits.slice(0, 12).map((hit) => (
+                <Link
+                  key={hit.id}
+                  to={hit.route}
+                  className="flex items-center justify-between gap-3 px-4 py-3 active:bg-[#F3F6F2]"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-mono font-bold uppercase text-[#086B57]">
+                      {hit.badge}
+                    </p>
+                    <p className="text-[13.5px] font-bold text-[#14213D] truncate">{hit.title}</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+                </Link>
+              ))
+            ) : (
+              <p className="p-4 text-xs text-[#52615D] text-center">
+                No lessons match &ldquo;{searchQuery}&rdquo;.
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Stage Chips (one active stage at a time so phone never shows 136 lessons) */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {JOURNEY_PHASES.map((phase, idx) => (
+                <button
+                  key={phase.title}
+                  type="button"
+                  onClick={() => {
+                    setMobileStageOrder(idx);
+                    setExpandedModuleId(null);
+                  }}
+                  className={`px-3.5 min-h-[36px] rounded-full text-[12px] font-bold whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                    mobileStageOrder === idx
+                      ? 'bg-[#086B57] text-white border-[#086B57]'
+                      : 'bg-white text-[#52615D] border-[#DCE4DF]'
+                  }`}
+                >
+                  Stage {idx + 1}
+                </button>
+              ))}
+            </div>
+
+            {/* Accordion Modules for active stage */}
+            <div className="space-y-2.5">
+              <div className="px-0.5">
+                <h2 className="text-[14px] font-extrabold text-[#14213D]">
+                  {JOURNEY_PHASES[mobileStageOrder].title}
+                </h2>
+                <p className="text-[12px] text-[#52615D]">
+                  {JOURNEY_PHASES[mobileStageOrder].subtitle}
+                </p>
+              </div>
+
+              <div className="rounded-[16px] border border-[#DCE4DF] bg-white divide-y divide-[#EEF2EF] overflow-hidden">
+                {CURRICULUM_MODULES_META.filter((m) =>
+                  JOURNEY_PHASES[mobileStageOrder].orders.includes(m.order),
+                ).map((mod) => {
+                  const status = getModuleStatus(mod);
+                  const isOpen = expandedModuleId === mod.id;
+                  return (
+                    <div key={mod.id}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedModuleId((cur) => (cur === mod.id ? null : mod.id))}
+                        aria-expanded={isOpen}
+                        className="w-full px-4 py-3.5 flex items-center gap-3 text-left active:bg-[#F3F6F2] cursor-pointer"
+                      >
+                        <div className={`w-9 h-9 rounded-[10px] border flex items-center justify-center font-mono text-xs font-bold shrink-0 ${ACCENT_SURFACE[mod.accent]}`}>
+                          {mod.number}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[14px] font-bold text-[#14213D] leading-snug truncate">
+                            {mod.title}
+                          </p>
+                          <p className="text-[11.5px] font-mono text-[#52615D] tabular-nums">
+                            {status.doneCount}/{mod.lessonSummaries.length} lessons · ~{mod.estimatedMinutes}m
+                          </p>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 text-[#6E7D78] shrink-0 transition-transform ${
+                            isOpen ? 'rotate-180 text-[#086B57]' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      {isOpen && (
+                        <ul className="bg-[#F9FAF7] px-3 pb-3 pt-1 space-y-1 border-t border-[#EEF2EF]">
+                          {mod.lessonSummaries.map((les) => {
+                            const done = completedSet.has(lessonCompositeKey(mod.id, les.id));
+                            return (
+                              <li key={les.id}>
+                                <Link
+                                  to={`/learn/${mod.id}/${les.id}`}
+                                  className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[10px] bg-white border border-[#E5ECE8] active:border-[#086B57]"
+                                >
+                                  <span className="flex items-center gap-2.5 min-w-0">
+                                    <span
+                                      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 font-mono text-[10px] font-bold ${
+                                        done
+                                          ? 'bg-[#C4EF91] border-[#94C66A] text-[#143A25]'
+                                          : 'bg-[#F9FAF7] border-[#DCE4DF] text-[#52615D]'
+                                      }`}
+                                    >
+                                      {done ? <Check className="w-3 h-3" /> : les.order}
+                                    </span>
+                                    <span className="text-[13px] font-semibold text-[#14213D] truncate">
+                                      {les.title}
+                                    </span>
+                                  </span>
+                                  <ChevronRight className="w-3.5 h-3.5 text-[#8A9893] shrink-0" aria-hidden="true" />
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Mobile Resources BottomSheet */}
+      <BottomSheet
+        open={mobileResourcesOpen}
+        onClose={() => setMobileResourcesOpen(false)}
+        title="Learning Resources"
+        subtitle="Tools and saved study items"
+      >
+        <div className="space-y-2">
+          {[
+            { to: '/learn/glossary', label: `ML Glossary (${GLOSSARY_ENTRIES.length})`, sub: 'Plain-language definitions', icon: BookOpen },
+            { to: '/learn/revision', label: `Revision Queue (${dueRevisionCount} due)`, sub: 'Quick memory refreshers', icon: Clock },
+            { to: '/learn/bookmarks', label: `Bookmarks (${bookmarks.length})`, sub: 'Saved lessons & formulas', icon: Bookmark },
+            { to: '/learn/notes', label: `Saved Notes (${notes.length})`, sub: 'Your personal study notes', icon: FileText },
+            { to: '/onboarding', label: 'Personalise Learning Path', sub: 'Update goals & level', icon: Compass },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileResourcesOpen(false)}
+                className="flex items-center gap-3.5 p-3.5 rounded-[14px] border border-[#E5ECE8] bg-[#F9FAF7] active:bg-[#E8F6F0]"
+              >
+                <div className="w-9 h-9 rounded-[10px] bg-white border border-[#DCE4DF] flex items-center justify-center text-[#086B57] shrink-0">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-[#14213D]">{item.label}</p>
+                  <p className="text-xs text-[#52615D]">{item.sub}</p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[#8A9893] shrink-0" aria-hidden="true" />
+              </Link>
+            );
+          })}
+        </div>
+      </BottomSheet>
+
+      {/* DESKTOP ACADEMY (preserved intact) */}
+      <div className="hidden md:block space-y-8">
       <PageHeader
         kicker="Learn Academy · 4 Guided Stages"
         titleBefore="Your learning"
@@ -640,6 +884,8 @@ export const LearnAcademyPage: React.FC = () => {
           onSaveAttempt={recordAssessment}
         />
       )}
+
+      </div>
 
       <ConfirmationDialog
         open={confirmResetOpen}

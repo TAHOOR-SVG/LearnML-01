@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
-import { LearnMLLogo } from '../assets/LearnMLLogo';
+import { LearnbitLogo } from '../brand/LearnbitLogo';
+import { BRAND_CONFIG } from '../brand/BrandConfig';
 
 export const ScrollRestoration: React.FC = () => {
   const { pathname } = useLocation();
@@ -18,6 +18,7 @@ function isFocusedWorkspace(pathname: string): boolean {
     pathname.startsWith('/studio/workspace') ||
     pathname.startsWith('/build/python') ||
     pathname.startsWith('/build/notebook') ||
+    pathname.startsWith('/certificates/final-exam') ||
     (pathname.startsWith('/visualise/') && pathname !== '/visualise')
   );
 }
@@ -31,53 +32,50 @@ export const Footer: React.FC = () => {
   }
 
   return (
-    <footer className="border-t border-[#DCE4DF] bg-white mt-8 md:mt-14 pb-20 md:pb-0 no-print">
+    <footer className="hidden md:block border-t border-[#E4E0F0] bg-white mt-14 no-print">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-10">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-6">
           {/* Left: Brand */}
-          <div className="md:col-span-5 space-y-2.5">
-            <Link to="/" className="inline-flex items-center gap-2.5">
-              <LearnMLLogo className="w-6 h-6 shrink-0" />
-              <span className="text-base font-extrabold tracking-tight text-[#14213D]">
-                LearnML
-              </span>
+          <div className="md:col-span-5 space-y-3">
+            <Link to="/" aria-label="Learnbit Home" className="inline-flex items-center">
+              <LearnbitLogo variant="horizontal" size="sm" />
             </Link>
-            <p className="text-xs font-mono uppercase tracking-wider text-[#086B57] font-semibold">
-              See It. Understand It. Build It.
+            <p className="text-xs font-mono uppercase tracking-wider text-[#6842FA] font-semibold">
+              {BRAND_CONFIG.tagline}
             </p>
-            <p className="text-sm text-[#52615D] leading-relaxed max-w-sm">
-              An independent, self-paced platform for exploring Machine Learning through interactive lessons, visual experiments, and real Python projects.
+            <p className="text-sm text-[#5C5A76] leading-relaxed max-w-sm">
+              An independent, self-paced platform for mastering Machine Learning bit by bit through interactive lessons, visual experiments, and real Python projects.
             </p>
           </div>
 
           {/* Middle: Quick Links */}
           <div className="md:col-span-3 space-y-3">
-            <h3 className="text-xs font-mono uppercase tracking-wider font-semibold text-[#52615D]">
+            <h3 className="text-xs font-mono uppercase tracking-wider font-semibold text-[#5C5A76]">
               Quick Links
             </h3>
-            <ul className="space-y-2 text-sm font-medium text-[#334155]">
+            <ul className="space-y-2 text-sm font-medium text-[#363450]">
               <li>
-                <Link to="/" className="hover:text-[#086B57] transition-colors">
+                <Link to="/" className="hover:text-[#6842FA] transition-colors">
                   Home
                 </Link>
               </li>
               <li>
-                <Link to="/learn" className="hover:text-[#086B57] transition-colors">
+                <Link to="/learn" className="hover:text-[#6842FA] transition-colors">
                   Learn
                 </Link>
               </li>
               <li>
-                <Link to="/explore" className="hover:text-[#086B57] transition-colors">
+                <Link to="/explore" className="hover:text-[#6842FA] transition-colors">
                   Explore
                 </Link>
               </li>
               <li>
-                <Link to="/studio" className="hover:text-[#086B57] transition-colors">
+                <Link to="/studio" className="hover:text-[#6842FA] transition-colors">
                   Build
                 </Link>
               </li>
               <li>
-                <Link to="/progress" className="hover:text-[#086B57] transition-colors">
+                <Link to="/progress" className="hover:text-[#6842FA] transition-colors">
                   My Progress
                 </Link>
               </li>
@@ -86,43 +84,37 @@ export const Footer: React.FC = () => {
 
           {/* Right: Information */}
           <div className="md:col-span-4 space-y-3">
-            <h3 className="text-xs font-mono uppercase tracking-wider font-semibold text-[#52615D]">
+            <h3 className="text-xs font-mono uppercase tracking-wider font-semibold text-[#5C5A76]">
               Information
             </h3>
-            <ul className="space-y-2 text-sm font-medium text-[#334155]">
+            <ul className="space-y-2 text-sm font-medium text-[#363450]">
               <li>
-                <Link to="/about" className="hover:text-[#086B57] transition-colors">
+                <Link to="/about" className="hover:text-[#6842FA] transition-colors">
                   About
                 </Link>
               </li>
               <li>
-                <Link to="/privacy" className="hover:text-[#086B57] transition-colors">
+                <Link to="/privacy" className="hover:text-[#6842FA] transition-colors">
                   Privacy Policy
                 </Link>
               </li>
               <li>
-                <Link to="/terms" className="hover:text-[#086B57] transition-colors">
+                <Link to="/terms" className="hover:text-[#6842FA] transition-colors">
                   Terms and Conditions
                 </Link>
               </li>
               <li>
-                <a
-                  href="https://github.com/TAHOOR-SVG/LearnML-01"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 hover:text-[#086B57] transition-colors"
-                >
-                  <span>GitHub</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
+                <Link to="/verify" className="hover:text-[#6842FA] transition-colors">
+                  Verify Certificate
+                </Link>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-[#DCE4DF] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#52615D]">
-          <p>© {year} LearnML. Created by Tahoor Mulla.</p>
-          <p className="font-mono text-[11px] text-[#64748B]">Independent educational project</p>
+        <div className="mt-8 pt-5 border-t border-[#E4E0F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5C5A76]">
+          <p>© {year} Learnbit. Created by Mulla Tahoor Irfan.</p>
+          <p className="font-mono text-[11px] text-[#5C5A76]">Independent educational project</p>
         </div>
       </div>
     </footer>

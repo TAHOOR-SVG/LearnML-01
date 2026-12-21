@@ -1,6 +1,9 @@
 import express, { type Request, type Response, type Router } from 'express';
 import cors from 'cors';
-import { verifyRequestPrincipal } from './authVerify';
+import {
+  markUidTokensRevokedLocally,
+  verifyRequestPrincipal,
+} from './authVerify';
 import { defaultQuotaStore, type QuotaStore } from './quotaStore';
 import {
   generateChatReply,
@@ -13,6 +16,12 @@ import {
   type HistoryTurn,
   type ServerTutorContext,
 } from './geminiTutor';
+import { defaultCertStore, type CertificationStore } from './certStore';
+import {
+  createCertificatesRouter,
+  createExamRouter,
+  createVerifyRouter,
+} from './certRouter';
 
 function sanitizeFlatRecord(
   input: unknown,
@@ -96,21 +105,42 @@ function sanitizeHistory(raw: unknown): HistoryTurn[] {
     .map((m) => ({ role: m.role, text: m.text.slice(0, 1200) }));
 }
 
-function buildAllowedOrigins(): Set<string> {
+export function buildAllowedOrigins(): Set<string> {
   const allowed = new Set<string>([
+    'https://ml-learn.netlify.app',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
     'http://localhost:5173',
+    'http://127.0.0.1:5173',
   ]);
-  const appUrl = process.env.APP_URL || process.env.URL || process.env.DEPLOY_PRIME_URL;
-  if (appUrl) {
-    try {
-      allowed.add(new URL(appUrl).origin);
-    } catch {
-      // Ignore malformed env URL
+  for (const envUrl of [
+    process.env.PUBLIC_SITE_URL,
+    process.env.APP_URL,
+    process.env.URL,
+    process.env.DEPLOY_PRIME_URL,
+    process.env.DEPLOY_URL,
+  ]) {
+    if (envUrl) {
+      try {
+        allowed.add(new URL(envUrl).origin);
+      } catch {
+        // Ignore malformed URL
+      }
     }
   }
   return allowed;
+}
+
+const NETLIFY_DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--ml-learn\.netlify\.app$/i;
+
+export function isOriginAllowed(
+  origin: string | undefined,
+  allowedOrigins: Set<string> = buildAllowedOrigins(),
+): boolean {
+  if (!origin) return true;
+  if (allowedOrigins.has(origin)) return true;
+  if (NETLIFY_DEPLOY_PREVIEW_RE.test(origin)) return true;
+  return false;
 }
 
 function sendError(res: Response, err: unknown) {
@@ -128,7 +158,57 @@ function sendError(res: Response, err: unknown) {
   });
 }
 
-export function createTutorRouter(quotaStore: QuotaStore = defaultQuotaStore): Router {
+export function createAuthRouter(certStore: CertificationStore = defaultCertStore): Router {
+  const router = express.Router();
+
+  router.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store, private');
+    next();
+  });
+
+  router.post('/revoke-sessions', async (req: Request, res: Response) => {
+    const principal = await verifyRequestPrincipal(req);
+    if (!principal.isAuthenticated || !principal.uid) {
+      return res.status(401).json({
+        error: principal.revoked
+          ? 'Your session was signed out from all devices. Please sign in again.'
+          : 'Please sign in to manage sessions.',
+        code: principal.revoked ? 'token_revoked' : 'auth_required',
+        revoked: Boolean(principal.revoked),
+      });
+    }
+
+    markUidTokensRevokedLocally(principal.uid);
+    return res.json({
+      ok: true,
+      mode: 'local_and_process',
+      revokedAt: new Date().toISOString(),
+    });
+  });
+
+  router.post('/delete-user-data', async (req: Request, res: Response) => {
+    const principal = await verifyRequestPrincipal(req);
+    if (!principal.isAuthenticated || !principal.uid) {
+      return res.status(401).json({
+        error: 'Please sign in to remove account records.',
+        code: principal.revoked ? 'token_revoked' : 'auth_required',
+        revoked: Boolean(principal.revoked),
+      });
+    }
+
+    markUidTokensRevokedLocally(principal.uid);
+    await certStore.deleteUserData(principal.uid);
+    return res.json({ ok: true });
+  });
+
+  return router;
+}
+
+export function createTutorRouter(
+  quotaStore: QuotaStore = defaultQuotaStore,
+  certStore: CertificationStore = defaultCertStore,
+): Router {
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -150,13 +230,25 @@ export function createTutorRouter(quotaStore: QuotaStore = defaultQuotaStore): R
     });
   });
 
-  async function requireAuth(req: Request, res: Response) {
+  async function requireAuth(req: Request, res: Response, blockDuringExam = true) {
     const principal = await verifyRequestPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
       res.status(401).json({
-        error: 'Please sign in to use Ask LearnML.',
-        code: 'auth_required',
+        error: principal.revoked
+          ? 'Your session was signed out from all devices. Please sign in again.'
+          : 'Please sign in to use Ask LearnML.',
+        code: principal.revoked ? 'token_revoked' : 'auth_required',
+        revoked: Boolean(principal.revoked),
         requiresAuth: true,
+      });
+      return null;
+    }
+    if (blockDuringExam && (await certStore.isExamActiveForUserAsync(principal.uid))) {
+      res.status(403).json({
+        error:
+          'Ask LearnML is paused while your formal final examination is in progress. Submit your exam to resume tutoring.',
+        code: 'exam_active',
+        examActive: true,
       });
       return null;
     }
@@ -165,7 +257,7 @@ export function createTutorRouter(quotaStore: QuotaStore = defaultQuotaStore): R
 
   router.get('/usage', async (req: Request, res: Response) => {
     try {
-      const principal = await requireAuth(req, res);
+      const principal = await requireAuth(req, res, false);
       if (!principal) return;
       const usage = await quotaStore.getUsage(principal.clientKey);
       const cfg = getTutorConfig();
@@ -506,7 +598,6 @@ export function createTutorRouter(quotaStore: QuotaStore = defaultQuotaStore): R
         });
       }
 
-      // Reserve daily interview session quota only on the first question of a new interview
       let rollback: (() => void) | undefined;
       let usage = await quotaStore.getUsage(principal.clientKey);
       if (action === 'next_question' && questionNumber === 1) {
@@ -566,19 +657,28 @@ export function createTutorRouter(quotaStore: QuotaStore = defaultQuotaStore): R
   return router;
 }
 
-export function createTutorApp(quotaStore: QuotaStore = defaultQuotaStore) {
+export function createTutorApp(
+  quotaStore: QuotaStore = defaultQuotaStore,
+  certStore: CertificationStore = defaultCertStore,
+) {
   const app = express();
   const allowedOrigins = buildAllowedOrigins();
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && !isOriginAllowed(origin, allowedOrigins)) {
+      return res.status(403).json({
+        error: 'Origin not allowed.',
+        code: 'cors_rejected',
+      });
+    }
+    return next();
+  });
 
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        if (
-          allowedOrigins.has(origin) ||
-          origin.endsWith('.run.app') ||
-          origin.endsWith('.netlify.app')
-        ) {
+        if (isOriginAllowed(origin, allowedOrigins)) {
           return callback(null, true);
         }
         return callback(null, false);
@@ -591,12 +691,29 @@ export function createTutorApp(quotaStore: QuotaStore = defaultQuotaStore) {
 
   app.use(express.json({ limit: '100kb' }));
 
-  const router = createTutorRouter(quotaStore);
-  // Mount under both standard path and Netlify redirect stripped path
-  app.use('/api/tutor', router);
-  app.use('/.netlify/functions/tutor/tutor', router);
-  app.use('/.netlify/functions/tutor', router);
-  app.use('/tutor', router);
+  const tutorRouter = createTutorRouter(quotaStore, certStore);
+  const examRouter = createExamRouter(certStore);
+  const certificatesRouter = createCertificatesRouter(certStore);
+  const verifyRouter = createVerifyRouter(certStore);
+  const authRouter = createAuthRouter(certStore);
+
+  // Mount under both standard /api/* paths and Netlify Functions redirected paths
+  app.use('/api/tutor', tutorRouter);
+  app.use('/.netlify/functions/tutor/tutor', tutorRouter);
+  app.use('/.netlify/functions/tutor', tutorRouter);
+  app.use('/tutor', tutorRouter);
+
+  app.use('/api/exam', examRouter);
+  app.use('/.netlify/functions/tutor/exam', examRouter);
+
+  app.use('/api/certificates', certificatesRouter);
+  app.use('/.netlify/functions/tutor/certificates', certificatesRouter);
+
+  app.use('/api/verify', verifyRouter);
+  app.use('/.netlify/functions/tutor/verify', verifyRouter);
+
+  app.use('/api/auth', authRouter);
+  app.use('/.netlify/functions/tutor/auth', authRouter);
 
   return app;
 }

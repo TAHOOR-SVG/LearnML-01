@@ -4,6 +4,7 @@ import {
   HashRouter,
   Route,
   Routes,
+  useLocation,
 } from 'react-router-dom';
 import { AskLearnMLProvider } from './services/AskLearnMLContext';
 import { AskLearnMLDrawer } from './components/AskLearnMLDrawer';
@@ -12,6 +13,10 @@ import { ScrollRestoration } from './components/Footer';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider, useAuth } from './services/AuthContext';
 import { MigrationModal } from './components/MigrationModal';
+import { MobileUIProvider } from './components/mobile/MobileUIContext';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAUpdateToast } from './components/PWAUpdateToast';
+import { BittyMascot } from './brand/BittyMascot';
 
 const HomePage = lazy(() =>
   import('./pages/HomePage').then((m) => ({ default: m.HomePage })),
@@ -258,20 +263,50 @@ const ProfilePage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 );
+const CertificatesPage = lazy(() =>
+  import('./pages/certificates/CertificatesPage').then((m) => ({
+    default: m.CertificatesPage,
+  })),
+);
+const FinalExamPage = lazy(() =>
+  import('./pages/certificates/FinalExamPage').then((m) => ({
+    default: m.FinalExamPage,
+  })),
+);
+const ExamResultPage = lazy(() =>
+  import('./pages/certificates/ExamResultPage').then((m) => ({
+    default: m.ExamResultPage,
+  })),
+);
+const MyCertificatesPage = lazy(() =>
+  import('./pages/certificates/MyCertificatesPage').then((m) => ({
+    default: m.MyCertificatesPage,
+  })),
+);
+const VerifyCertificatePage = lazy(() =>
+  import('./pages/certificates/VerifyCertificatePage').then((m) => ({
+    default: m.VerifyCertificatePage,
+  })),
+);
 
 const BrowserRouter = location.protocol === 'file:' ? HashRouter : WebRouter;
 
 function RouteFallback() {
   return (
-    <div className="max-w-[1200px] mx-auto py-12 text-center text-sm font-mono text-[#52615D]">
-      Loading learning lab…
+    <div className="max-w-[1200px] mx-auto py-16 flex flex-col items-center justify-center gap-3 text-center">
+      <BittyMascot expression="happy" animation="blink" size={56} />
+      <p className="text-sm font-mono font-medium text-[#5C5A76]">
+        Loading Learnbit…
+      </p>
     </div>
   );
 }
 
 function AuthenticatedTutor() {
   const { firebaseUser } = useAuth();
+  const { pathname } = useLocation();
   if (!firebaseUser) return null;
+  if (pathname.startsWith('/certificates/final-exam')) return null;
   return <AskLearnMLDrawer />;
 }
 
@@ -280,8 +315,10 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <AskLearnMLProvider>
-          <ScrollRestoration />
-          <MainLayout>
+          <MobileUIProvider>
+            <ScrollRestoration />
+            <OfflineIndicator />
+            <MainLayout>
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 {/* Public Routes */}
@@ -294,8 +331,14 @@ export default function App() {
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
                 <Route path="/terms" element={<TermsPage />} />
+                <Route path="/verify" element={<VerifyCertificatePage />} />
+                <Route path="/verify/:verificationId" element={<VerifyCertificatePage />} />
 
                 {/* Protected Student Routes */}
+                <Route path="/certificates" element={<ProtectedRoute><CertificatesPage /></ProtectedRoute>} />
+                <Route path="/certificates/my-certificates" element={<ProtectedRoute><MyCertificatesPage /></ProtectedRoute>} />
+                <Route path="/certificates/final-exam/:courseId" element={<ProtectedRoute><FinalExamPage /></ProtectedRoute>} />
+                <Route path="/certificates/results/:attemptId" element={<ProtectedRoute><ExamResultPage /></ProtectedRoute>} />
                 <Route path="/explore" element={<ProtectedRoute><ExploreHubPage /></ProtectedRoute>} />
                 <Route path="/progress" element={<ProtectedRoute><MyProgressPage /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
@@ -350,9 +393,11 @@ export default function App() {
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
-          </MainLayout>
-          <AuthenticatedTutor />
-          <MigrationModal />
+            </MainLayout>
+            <AuthenticatedTutor />
+            <MigrationModal />
+            <PWAUpdateToast />
+          </MobileUIProvider>
         </AskLearnMLProvider>
       </AuthProvider>
     </BrowserRouter>

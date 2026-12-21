@@ -12,3 +12,6 @@ training/*.npz
 offline.js
 .learnml-quota.json
 .learnml-quota.json.*.tmp
+.learnml-cert-store.json
+.learnml-cert-store.json.*.tmp
+
