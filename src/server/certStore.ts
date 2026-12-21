@@ -1100,7 +1100,7 @@ export class CertificationStore {
         return {
           state: 'invalid',
           verified: false,
-          message: 'No LearnML certificate matched that verification ID format.',
+          message: 'No Learnbit certificate matched that verification ID format.',
         };
       }
 
@@ -1139,7 +1139,7 @@ export class CertificationStore {
           ...baseFields,
           state: 'revoked',
           verified: false,
-          revocationSummary: cert.revocationReason || 'This certificate has been revoked by LearnML.',
+          revocationSummary: cert.revocationReason || 'This certificate has been revoked by Learnbit.',
           message: 'This certificate was revoked and is no longer valid.',
         };
       }
@@ -1158,7 +1158,7 @@ export class CertificationStore {
         ...baseFields,
         state: 'valid',
         verified: true,
-        message: 'This certificate is authentic and valid in the LearnML verification registry.',
+        message: 'This certificate is authentic and valid in the Learnbit verification registry.',
       };
     });
   }

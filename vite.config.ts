@@ -21,6 +21,8 @@ export default defineConfig(() => {
           'apple-touch-icon.png',
           'og-image.png',
           'google010f1391b082e7a5.html',
+          'sitemap.xml',
+          'robots.txt',
         ],
         manifest: {
           id: '/',
@@ -67,6 +69,8 @@ export default defineConfig(() => {
             /^\/\.netlify\//,
             /^\/__\/auth\//,
             /^\/google010f1391b082e7a5\.html$/,
+            /^\/sitemap\.xml$/,
+            /^\/robots\.txt$/,
           ],
           runtimeCaching: [
             {
@@ -122,6 +126,16 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          const publicDir = path.resolve(__dirname, 'public');
+          if (fs.existsSync(publicDir)) {
+            for (const file of ['sitemap.xml', 'robots.txt', 'google010f1391b082e7a5.html']) {
+              const srcFile = path.resolve(publicDir, file);
+              const destFile = path.resolve(distDir, file);
+              if (fs.existsSync(srcFile)) {
+                fs.copyFileSync(srcFile, destFile);
+              }
+            }
           }
         },
       },

@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build"
+  command = "npm run build && node scripts/verify-production-build.mjs"
   publish = "dist"
   functions = "netlify/functions"
 
@@ -9,6 +9,26 @@
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/tutor/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/sitemap.xml"
+  to = "/sitemap.xml"
+  status = 200
+
+[[redirects]]
+  from = "/robots.txt"
+  to = "/robots.txt"
+  status = 200
+
+[[redirects]]
+  from = "/google010f1391b082e7a5.html"
+  to = "/google010f1391b082e7a5.html"
+  status = 200
+
+[[redirects]]
+  from = "/assets/*"
+  to = "/assets/:splat"
   status = 200
 
 [[redirects]]
