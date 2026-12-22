@@ -35,12 +35,13 @@ function formatCountdown(ms: number): string {
 }
 
 export const CertificatesPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { progress } = useAcademyProgress();
   const navigate = useNavigate();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [certsLoaded, setCertsLoaded] = useState(false);
   const [eligibility, setEligibility] = useState<EligibilityCheckResponse | null>(null);
   const [history, setHistory] = useState<ExamHistoryEntry[]>([]);
   const [certs, setCerts] = useState<StudentCertificateRecord[]>([]);
@@ -50,17 +51,24 @@ export const CertificatesPage: React.FC = () => {
   const activeUid = user?.uid ?? null;
 
   const loadAll = useCallback(async () => {
+    if (authLoading) {
+      setLoading(true);
+      setError('');
+      return;
+    }
     const reqId = ++requestIdRef.current;
     if (!activeUid) {
       setEligibility(null);
       setHistory([]);
       setCerts([]);
+      setCertsLoaded(false);
       setError('Please sign in to view your certification status.');
       setLoading(false);
       return;
     }
     setLoading(true);
     setError('');
+    setCertsLoaded(false);
     try {
       const [el, hist, myCerts] = await Promise.all([
         fetchEligibility(DEFAULT_COURSE_ID),
@@ -74,18 +82,20 @@ export const CertificatesPage: React.FC = () => {
       setEligibility(el);
       setHistory(hist.history);
       setCerts(myCerts.certificates);
+      setCertsLoaded(true);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
       setEligibility(null);
       setHistory([]);
       setCerts([]);
+      setCertsLoaded(false);
       setError(err instanceof Error ? err.message : 'Could not load certification status.');
     } finally {
       if (reqId === requestIdRef.current) {
         setLoading(false);
       }
     }
-  }, [activeUid]);
+  }, [activeUid, authLoading]);
 
   useEffect(() => {
     setEligibility(null);
@@ -146,10 +156,10 @@ export const CertificatesPage: React.FC = () => {
 
         <Link
           to="/certificates/my-certificates"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] hover:border-[#086B5B] shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#14213D] hover:border-[#6842FA] shrink-0"
         >
-          <Award className="w-4 h-4 text-[#086B5B]" aria-hidden="true" />
-          <span>My Certificates ({certs.length})</span>
+          <Award className="w-4 h-4 text-[#6842FA]" aria-hidden="true" />
+          <span>{certsLoaded ? `My Certificates (${certs.length})` : 'My Certificates'}</span>
         </Link>
       </div>
 
@@ -164,13 +174,20 @@ export const CertificatesPage: React.FC = () => {
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-2">
             <p className="font-semibold">{error}</p>
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              className="text-xs font-bold underline cursor-pointer"
-            >
-              Try again
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void loadAll()}
+                className="text-xs font-bold underline cursor-pointer"
+              >
+                Try again
+              </button>
+              {!activeUid && (
+                <Link to="/login" className="text-xs font-bold text-[#6842FA] underline">
+                  Go to sign in
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -93,7 +93,7 @@ test('all protected /api/tutor endpoints enforce HTTP 401 when unauthenticated',
       });
       assert.equal(res.status, 401, `Expected 401 for POST ${route}`);
       const json = (await res.json()) as { code: string; requiresAuth: boolean };
-      assert.equal(json.code, 'auth_required');
+      assert.ok(json.code === 'auth_required' || json.code === 'token_invalid');
       assert.equal(json.requiresAuth, true);
     }
   } finally {

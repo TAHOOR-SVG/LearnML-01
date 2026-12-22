@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import type { Request } from 'express';
-import { getProjectAuth } from './firebaseAdmin';
+import type { Request, Response } from 'express';
+import { getFirebaseConfigApiKey, getProjectAuth } from './firebaseAdmin';
+
+export type AuthFailureCode =
+  | 'auth_required'
+  | 'token_expired'
+  | 'token_invalid'
+  | 'token_revoked'
+  | 'server_config_error'
+  | 'auth_provider_unreachable';
 
 export interface VerifiedPrincipal {
   isAuthenticated: boolean;
@@ -11,7 +17,9 @@ export interface VerifiedPrincipal {
   clientKey: string;
   tier: 'unauthenticated' | 'authenticated';
   revoked?: boolean;
-  code?: 'token_revoked' | 'auth_required';
+  code?: AuthFailureCode;
+  status?: number;
+  message?: string;
 }
 
 interface CachedToken {
@@ -26,42 +34,137 @@ const revokedUidsBeforeMs = new Map<string, number>();
 const CACHE_TTL_MS = 30_000;
 const MAX_CACHE_SIZE = 500;
 
-let cachedWebApiKey: string | null | undefined;
-
-function getFirebaseWebApiKey(): string | null {
-  if (cachedWebApiKey !== undefined) return cachedWebApiKey;
-  const fromEnv =
-    process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '';
-  if (fromEnv && !fromEnv.includes('ExampleKey')) {
-    cachedWebApiKey = fromEnv;
-    return cachedWebApiKey;
-  }
-  try {
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-      if (typeof parsed.apiKey === 'string' && parsed.apiKey.length > 10) {
-        cachedWebApiKey = parsed.apiKey;
-        return cachedWebApiKey;
-      }
-    }
-  } catch {
-    // Ignore config read errors
-  }
-  cachedWebApiKey = null;
-  return null;
-}
-
-function unauthenticatedPrincipal(revoked = false): VerifiedPrincipal {
+function failedPrincipal(
+  code: AuthFailureCode,
+  options?: { revoked?: boolean; status?: number; message?: string },
+): VerifiedPrincipal {
+  const status =
+    options?.status ??
+    (code === 'server_config_error' || code === 'auth_provider_unreachable' ? 503 : 401);
   return {
     isAuthenticated: false,
     uid: null,
     emailVerified: false,
     clientKey: 'unauthenticated',
     tier: 'unauthenticated',
-    revoked,
-    code: revoked ? 'token_revoked' : 'auth_required',
+    revoked: Boolean(options?.revoked || code === 'token_revoked'),
+    code,
+    status,
+    message: options?.message,
   };
+}
+
+/**
+ * Classifies a `firebase-admin` `verifyIdToken` error without ever leaking token material.
+ */
+export function classifyVerifyIdTokenError(err: unknown): {
+  code: AuthFailureCode;
+  status: number;
+  retryable: boolean;
+  safeReason: string;
+} {
+  const errObj = err as { code?: string; message?: string };
+  const rawCode = String(errObj?.code || '').toLowerCase();
+  const rawMsg = String(errObj?.message || '').toLowerCase();
+
+  if (rawCode.includes('id-token-expired') || rawMsg.includes('token has expired')) {
+    return {
+      code: 'token_expired',
+      status: 401,
+      retryable: true,
+      safeReason: 'id_token_expired',
+    };
+  }
+  if (
+    rawCode.startsWith('app/') ||
+    rawMsg.includes('projectid') ||
+    rawMsg.includes('project id') ||
+    rawMsg.includes('not configured')
+  ) {
+    return {
+      code: 'server_config_error',
+      status: 503,
+      retryable: true,
+      safeReason: rawCode || 'server_config_error',
+    };
+  }
+  if (
+    rawCode.includes('id-token-revoked') ||
+    rawCode.includes('user-disabled') ||
+    rawMsg.includes('revoked') ||
+    rawMsg.includes('disabled')
+  ) {
+    return {
+      code: 'token_revoked',
+      status: 401,
+      retryable: false,
+      safeReason: 'id_token_revoked_or_disabled',
+    };
+  }
+  if (
+    rawCode.includes('internal-error') ||
+    rawCode.includes('network') ||
+    rawCode.includes('unavailable') ||
+    rawMsg.includes('enotfound') ||
+    rawMsg.includes('econnreset') ||
+    rawMsg.includes('etimedout') ||
+    rawMsg.includes('eai_again') ||
+    rawMsg.includes('fetch failed') ||
+    rawMsg.includes('failed to fetch') ||
+    rawMsg.includes('error fetching public keys') ||
+    rawMsg.includes('socket hang up')
+  ) {
+    return {
+      code: 'auth_provider_unreachable',
+      status: 503,
+      retryable: true,
+      safeReason: rawCode || 'network_or_jwks_error',
+    };
+  }
+  return {
+    code: 'token_invalid',
+    status: 401,
+    retryable: true,
+    safeReason: rawCode || 'invalid_token',
+  };
+}
+
+/**
+ * Shared HTTP responder for failed authentication checks so routes never collapse
+ * `503 server_config_error` / `auth_provider_unreachable` into a misleading `401 Please sign in`.
+ */
+export function sendAuthFailureResponse(
+  res: Response,
+  principal: VerifiedPrincipal,
+  fallbackMessage = 'Please sign in.',
+) {
+  const code = principal.code || (principal.revoked ? 'token_revoked' : 'auth_required');
+  const status =
+    principal.status ??
+    (code === 'server_config_error' || code === 'auth_provider_unreachable' ? 503 : 401);
+
+  let error = fallbackMessage;
+  if (principal.message) {
+    error = principal.message;
+  } else if (code === 'token_revoked') {
+    error = 'Your session was signed out from all devices. Please sign in again.';
+  } else if (code === 'token_expired') {
+    error = 'Your session token expired. Refreshing your session and retrying usually fixes this.';
+  } else if (code === 'token_invalid') {
+    error = 'Your sign-in session could not be verified. Please sign in again.';
+  } else if (code === 'server_config_error') {
+    error = 'Authentication verification is temporarily misconfigured on the server. Please try again shortly.';
+  } else if (code === 'auth_provider_unreachable') {
+    error = 'Unable to verify your session right now because the authentication service is unreachable. Please retry in a moment.';
+  }
+
+  return res.status(status).json({
+    error,
+    code,
+    revoked: Boolean(principal.revoked || code === 'token_revoked'),
+    requiresAuth: status === 401,
+    retryable: status === 503 || code === 'token_expired',
+  });
 }
 
 function pruneTokenCache(now: number) {
@@ -125,13 +228,14 @@ async function lookupCallerAccountState(
   idToken: string,
   apiKey: string,
 ): Promise<{
-  status: 'ok' | 'invalid' | 'disabled' | 'network_error';
+  status: 'ok' | 'expired' | 'invalid' | 'disabled' | 'network_error';
   emailVerified?: boolean;
   validSince?: string | number;
+  uid?: string;
 }> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3500);
+    const timeout = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
       {
@@ -148,8 +252,11 @@ async function lookupCallerAccountState(
         error?: { message?: string };
       } | null;
       const errMsg = errBody?.error?.message || '';
-      if (errMsg.includes('USER_DISABLED')) {
+      if (errMsg.includes('USER_DISABLED') || errMsg.includes('TOKEN_REVOKED')) {
         return { status: 'disabled' };
+      }
+      if (errMsg.includes('TOKEN_EXPIRED')) {
+        return { status: 'expired' };
       }
       if (res.status === 400) {
         return { status: 'invalid' };
@@ -170,6 +277,7 @@ async function lookupCallerAccountState(
     if (user.disabled) return { status: 'disabled' };
     return {
       status: 'ok',
+      uid: user.localId,
       emailVerified: Boolean(user.emailVerified),
       validSince: user.validSince,
     };
@@ -184,23 +292,28 @@ async function lookupCallerAccountState(
  *    `getProjectAuth().verifyIdToken(idToken)` (public Google JWKS, zero IAM needed).
  * 2. Enforces local process revocation (`revokedUidsBeforeMs`) and caller-token
  *    `accounts:lookup` `validSince` / account-disabled status when reachable.
- * Never trusts any client-supplied userId in request bodies.
+ * 3. Falls back safely to Firebase Auth `accounts:lookup` (which validates the token
+ *    directly against Google Identity Toolkit) ONLY if Admin SDK init/JWKS fetch fails
+ *    due to bundling/network issues — never trusting unverified JWT claims.
+ * 4. Distinguishes missing credentials (401), expired tokens (401), invalid tokens (401),
+ *    revoked tokens (401), server config errors (503), and unreachable auth provider (503).
  */
 export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrincipal> {
   const authHeader = req.headers.authorization;
   if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
-    return unauthenticatedPrincipal(false);
+    return failedPrincipal('auth_required');
   }
 
   const idToken = authHeader.slice(7).trim();
   if (!idToken || idToken.length > 4096) {
-    return unauthenticatedPrincipal(false);
+    return failedPrincipal('token_invalid');
   }
 
   const now = Date.now();
   const { expMs, authTimeSec } = parseJwtClaims(idToken);
-  if (expMs !== null && expMs <= now) {
-    return unauthenticatedPrincipal(false);
+  // Allow tiny 30s clock skew check to be handled by server verification; only fast-reject clearly expired (>60s ago)
+  if (expMs !== null && expMs <= now - 60_000) {
+    return failedPrincipal('token_expired');
   }
 
   const cacheKey = crypto.createHash('sha256').update(idToken).digest('hex');
@@ -209,7 +322,7 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
     const localRevoke = revokedUidsBeforeMs.get(cached.uid);
     if (isAuthTimeRevoked(cached.authTimeSec, undefined, localRevoke)) {
       tokenCache.delete(cacheKey);
-      return unauthenticatedPrincipal(true);
+      return failedPrincipal('token_revoked', { revoked: true });
     }
     return {
       isAuthenticated: true,
@@ -220,32 +333,36 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
     };
   }
 
+  const apiKey = getFirebaseConfigApiKey();
   const projectAuth = getProjectAuth();
+
   if (projectAuth) {
     try {
       const decoded = await projectAuth.verifyIdToken(idToken);
       if (!decoded?.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(decoded.uid)) {
-        return unauthenticatedPrincipal(false);
+        return failedPrincipal('token_invalid');
       }
       const tokenAuthTime = decoded.auth_time ?? authTimeSec;
       const localRevoke = revokedUidsBeforeMs.get(decoded.uid);
       if (isAuthTimeRevoked(tokenAuthTime, undefined, localRevoke)) {
-        return unauthenticatedPrincipal(true);
+        return failedPrincipal('token_revoked', { revoked: true });
       }
 
       let emailVerified = Boolean(decoded.email_verified);
-      const apiKey = getFirebaseWebApiKey();
       if (apiKey) {
         const lookup = await lookupCallerAccountState(idToken, apiKey);
         if (lookup.status === 'disabled') {
-          return unauthenticatedPrincipal(true);
+          return failedPrincipal('token_revoked', { revoked: true });
+        }
+        if (lookup.status === 'expired') {
+          return failedPrincipal('token_expired');
         }
         if (lookup.status === 'invalid') {
-          return unauthenticatedPrincipal(false);
+          return failedPrincipal('token_invalid');
         }
         if (lookup.status === 'ok') {
           if (isAuthTimeRevoked(tokenAuthTime, lookup.validSince, localRevoke)) {
-            return unauthenticatedPrincipal(true);
+            return failedPrincipal('token_revoked', { revoked: true });
           }
           if (typeof lookup.emailVerified === 'boolean') {
             emailVerified = lookup.emailVerified;
@@ -269,53 +386,66 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
         clientKey: `user_${decoded.uid}`,
         tier: 'authenticated',
       };
-    } catch {
-      return unauthenticatedPrincipal(false);
+    } catch (err) {
+      const classified = classifyVerifyIdTokenError(err);
+      console.warn('[authVerify] verifyIdToken failed:', classified.code, classified.safeReason);
+
+      // If JWKS/network failed (not a clearly expired/revoked token), try Google Identity Toolkit REST lookup
+      if (classified.code === 'auth_provider_unreachable' && apiKey) {
+        const fallback = await verifyViaIdentityToolkit(idToken, apiKey, cacheKey, now, expMs, authTimeSec);
+        if (fallback.isAuthenticated || fallback.code !== 'auth_provider_unreachable') {
+          return fallback;
+        }
+      }
+      return failedPrincipal(classified.code, {
+        revoked: classified.code === 'token_revoked',
+        status: classified.status,
+      });
     }
   }
 
-  // Fallback path if projectId config is missing: verify directly via Firebase Auth REST lookup
-  const apiKey = getFirebaseWebApiKey();
+  // Fallback path if Firebase Admin SDK could not initialize (e.g. bundled runtime constraint):
+  // verify authoritatively via Google Identity Toolkit `accounts:lookup` using the project Web API key.
   if (!apiKey) {
-    return unauthenticatedPrincipal(false);
+    console.error('[authVerify] Missing both Firebase projectId and Web API key in server runtime.');
+    return failedPrincipal('server_config_error', { status: 503 });
   }
 
+  return verifyViaIdentityToolkit(idToken, apiKey, cacheKey, now, expMs, authTimeSec);
+}
+
+async function verifyViaIdentityToolkit(
+  idToken: string,
+  apiKey: string,
+  cacheKey: string,
+  now: number,
+  expMs: number | null,
+  authTimeSec: number | null,
+): Promise<VerifiedPrincipal> {
   const lookup = await lookupCallerAccountState(idToken, apiKey);
   if (lookup.status === 'disabled') {
-    return unauthenticatedPrincipal(true);
+    return failedPrincipal('token_revoked', { revoked: true });
   }
-  if (lookup.status !== 'ok') {
-    return unauthenticatedPrincipal(false);
+  if (lookup.status === 'expired') {
+    return failedPrincipal('token_expired');
   }
-
-  const parts = idToken.split('.');
-  let subUid: string | null = null;
-  try {
-    const parsed = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
-      sub?: unknown;
-      user_id?: unknown;
-    };
-    const candidate = typeof parsed.user_id === 'string' ? parsed.user_id : parsed.sub;
-    if (typeof candidate === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(candidate)) {
-      subUid = candidate;
-    }
-  } catch {
-    subUid = null;
+  if (lookup.status === 'network_error') {
+    console.warn('[authVerify] accounts:lookup unreachable');
+    return failedPrincipal('auth_provider_unreachable', { status: 503 });
+  }
+  if (lookup.status !== 'ok' || !lookup.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(lookup.uid)) {
+    return failedPrincipal('token_invalid');
   }
 
-  if (!subUid) {
-    return unauthenticatedPrincipal(false);
-  }
-
-  const localRevoke = revokedUidsBeforeMs.get(subUid);
+  const localRevoke = revokedUidsBeforeMs.get(lookup.uid);
   if (isAuthTimeRevoked(authTimeSec, lookup.validSince, localRevoke)) {
-    return unauthenticatedPrincipal(true);
+    return failedPrincipal('token_revoked', { revoked: true });
   }
 
   const ttlEnd = expMs ? Math.min(expMs, now + CACHE_TTL_MS) : now + CACHE_TTL_MS;
   pruneTokenCache(now);
   tokenCache.set(cacheKey, {
-    uid: subUid,
+    uid: lookup.uid,
     emailVerified: Boolean(lookup.emailVerified),
     expiresAt: ttlEnd,
     authTimeSec,
@@ -323,9 +453,9 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
 
   return {
     isAuthenticated: true,
-    uid: subUid,
+    uid: lookup.uid,
     emailVerified: Boolean(lookup.emailVerified),
-    clientKey: `user_${subUid}`,
+    clientKey: `user_${lookup.uid}`,
     tier: 'authenticated',
   };
 }

@@ -288,6 +288,43 @@ const VerifyCertificatePage = lazy(() =>
     default: m.VerifyCertificatePage,
   })),
 );
+const MachineLearningGuidePage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.MachineLearningGuidePage,
+  })),
+);
+const MachineLearningSyllabusPage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.MachineLearningSyllabusPage,
+  })),
+);
+const MachineLearningExperimentsPage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.MachineLearningExperimentsPage,
+  })),
+);
+const MachineLearningCertificationPage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.MachineLearningCertificationPage,
+  })),
+);
+const PythonForMlPage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.PythonForMlPage,
+  })),
+);
+const AiAndMlGuidePage = lazy(() =>
+  import('./pages/seo/PublicSeoPages').then((m) => ({
+    default: m.AiAndMlGuidePage,
+  })),
+);
+const OwnerReviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('./pages/dev/OwnerReviewPage').then((m) => ({
+        default: m.OwnerReviewPage,
+      })),
+    )
+  : null;
 
 const BrowserRouter = location.protocol === 'file:' ? HashRouter : WebRouter;
 
@@ -333,6 +370,15 @@ export default function App() {
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/verify" element={<VerifyCertificatePage />} />
                 <Route path="/verify/:verificationId" element={<VerifyCertificatePage />} />
+                <Route path="/machine-learning" element={<MachineLearningGuidePage />} />
+                <Route path="/machine-learning-syllabus" element={<MachineLearningSyllabusPage />} />
+                <Route path="/machine-learning-experiments" element={<MachineLearningExperimentsPage />} />
+                <Route path="/machine-learning-certification" element={<MachineLearningCertificationPage />} />
+                <Route path="/python-for-machine-learning" element={<PythonForMlPage />} />
+                <Route path="/ai-and-machine-learning" element={<AiAndMlGuidePage />} />
+                {import.meta.env.DEV && OwnerReviewPage && (
+                  <Route path="/owner-review" element={<OwnerReviewPage />} />
+                )}
 
                 {/* Protected Student Routes */}
                 <Route path="/certificates" element={<ProtectedRoute><CertificatesPage /></ProtectedRoute>} />

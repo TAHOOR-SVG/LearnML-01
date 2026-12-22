@@ -112,7 +112,31 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-8 pt-5 border-t border-[#E4E0F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5C5A76]">
+        <div className="mt-8 pt-4 border-t border-[#E4E0F0] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-[#5C5A76]">
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[#141329] font-semibold">
+            Guides:
+          </span>
+          <Link to="/machine-learning" className="hover:text-[#6842FA] transition-colors">
+            Machine Learning
+          </Link>
+          <Link to="/machine-learning-syllabus" className="hover:text-[#6842FA] transition-colors">
+            Syllabus
+          </Link>
+          <Link to="/machine-learning-experiments" className="hover:text-[#6842FA] transition-colors">
+            Experiments
+          </Link>
+          <Link to="/machine-learning-certification" className="hover:text-[#6842FA] transition-colors">
+            Certification
+          </Link>
+          <Link to="/python-for-machine-learning" className="hover:text-[#6842FA] transition-colors">
+            Python for ML
+          </Link>
+          <Link to="/ai-and-machine-learning" className="hover:text-[#6842FA] transition-colors">
+            AI vs ML
+          </Link>
+        </div>
+
+        <div className="mt-4 pt-4 border-t border-[#E4E0F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5C5A76]">
           <p>© {year} Learnbit. Created by Mulla Tahoor Irfan.</p>
           <p className="font-mono text-[11px] text-[#5C5A76]">Independent educational project</p>
         </div>

@@ -19,6 +19,7 @@ import {
   MAX_ATTEMPTS_PER_24H,
   UNPROCTORED_EXAM_NOTICE,
   buildVerificationUrl,
+  canonicalizeCourseId,
   getProgramById,
   getPublicProgramSummary,
   normalizeLessonKey,
@@ -114,6 +115,7 @@ interface PersistedShape {
   auditLogs: CertificateAuditEvent[];
 }
 
+export const SAMPLE_VERIFICATION_ID = 'VRF-SAMPLE-PREVIEW-01';
 const DEFAULT_STORE_FILE = path.resolve(process.cwd(), '.learnml-cert-store.json');
 const SERVERLESS_TMP_STORE_FILE = path.join('/tmp', 'learnml-cert-store.json');
 
@@ -134,27 +136,33 @@ export class CertificationStore {
   private verifyRateBuckets = new Map<string, number[]>();
   private routeRateBuckets = new Map<string, number[]>();
   private filePath: string | null;
-  private persistenceMode: 'file' | 'memory' = 'memory';
+  private persistenceMode: 'file' | 'ephemeral_tmp' | 'memory' = 'memory';
   private lock: Promise<void> = Promise.resolve();
   private signingSecret: string;
+  private hasPersistentSigningSecret: boolean;
 
   constructor(options?: { filePath?: string | null; signingSecret?: string }) {
     this.filePath =
       options && 'filePath' in options ? options.filePath ?? null : resolveDefaultFilePath();
-    this.signingSecret =
-      options?.signingSecret ||
-      process.env.CERT_SIGNING_SECRET ||
-      crypto.randomBytes(32).toString('hex');
+    const configuredSecret = (options?.signingSecret || process.env.CERT_SIGNING_SECRET || '').trim();
+    this.hasPersistentSigningSecret = configuredSecret.length >= 16;
+    this.signingSecret = this.hasPersistentSigningSecret
+      ? configuredSecret
+      : crypto.randomBytes(32).toString('hex');
 
     this.loadFromDisk();
   }
 
-  getPersistenceMode(): 'file' | 'memory' {
+  getPersistenceMode(): 'file' | 'ephemeral_tmp' | 'memory' {
     return this.persistenceMode;
   }
 
+  hasConfiguredSigningSecret(): boolean {
+    return this.hasPersistentSigningSecret;
+  }
+
   private progressKey(uid: string, courseId: string): string {
-    return `${uid}::${courseId}`;
+    return `${uid}::${canonicalizeCourseId(courseId)}`;
   }
 
   private loadFromDisk() {
@@ -187,14 +195,17 @@ export class CertificationStore {
           this.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
         }
       }
-      this.persistenceMode = 'file';
+      this.persistenceMode =
+        this.filePath === SERVERLESS_TMP_STORE_FILE ? 'ephemeral_tmp' : 'file';
     } catch {
       this.persistenceMode = 'memory';
     }
   }
 
   private persistToDisk() {
-    if (!this.filePath || this.persistenceMode !== 'file') return;
+    if (!this.filePath || (this.persistenceMode !== 'file' && this.persistenceMode !== 'ephemeral_tmp')) {
+      return;
+    }
     try {
       const shape: PersistedShape = {
         version: 1,
@@ -260,6 +271,89 @@ export class CertificationStore {
       payload.issuedAt,
     ].join('|');
     return crypto.createHmac('sha256', this.signingSecret).update(canonical).digest('hex');
+  }
+
+  signCredentialToken(cert: StoredCertificate): string | null {
+    if (!this.hasPersistentSigningSecret || cert.isSample || cert.status !== 'valid') {
+      return null;
+    }
+    const payload = {
+      v: 1,
+      cid: cert.certificateId,
+      vid: cert.verificationId,
+      n: cert.recipientName,
+      c: cert.courseTitle,
+      i: cert.issuerName,
+      a: cert.issuedAt,
+      s: cert.showScorePublicly ? cert.scorePercent : null,
+      ss: cert.showScorePublicly,
+      p: cert.passingScorePercent,
+      d: cert.disclaimer,
+      u: cert.unproctoredNotice,
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    const sigB64 = crypto
+      .createHmac('sha256', this.signingSecret)
+      .update(`learnbit-cert-v1.${payloadB64}`)
+      .digest('base64url');
+    return `${payloadB64}.${sigB64}`;
+  }
+
+  verifyCredentialToken(token: string): {
+    certificateId: string;
+    verificationId: string;
+    recipientName: string;
+    courseTitle: string;
+    issuerName: string;
+    issuedAt: string;
+    scorePercent: number | null;
+    showScorePublicly: boolean;
+    passingScorePercent: number;
+    disclaimer: string;
+    unproctoredNotice: string;
+  } | null {
+    if (!this.hasPersistentSigningSecret) return null;
+    const raw = String(token || '').trim();
+    const parts = raw.split('.');
+    if (parts.length !== 2) return null;
+    const [payloadB64, sigB64] = parts;
+    if (!payloadB64 || !sigB64 || payloadB64.length > 2048 || sigB64.length > 128) return null;
+    try {
+      const expected = crypto
+        .createHmac('sha256', this.signingSecret)
+        .update(`learnbit-cert-v1.${payloadB64}`)
+        .digest();
+      const provided = Buffer.from(sigB64, 'base64url');
+      if (expected.length !== provided.length) return null;
+      if (!crypto.timingSafeEqual(expected, provided)) return null;
+      const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as Record<string, unknown>;
+      if (
+        parsed.v !== 1 ||
+        typeof parsed.cid !== 'string' ||
+        typeof parsed.vid !== 'string' ||
+        typeof parsed.n !== 'string' ||
+        typeof parsed.c !== 'string' ||
+        typeof parsed.i !== 'string' ||
+        typeof parsed.a !== 'string'
+      ) {
+        return null;
+      }
+      return {
+        certificateId: parsed.cid,
+        verificationId: parsed.vid,
+        recipientName: parsed.n,
+        courseTitle: parsed.c,
+        issuerName: parsed.i,
+        issuedAt: parsed.a,
+        scorePercent: typeof parsed.s === 'number' ? parsed.s : null,
+        showScorePublicly: Boolean(parsed.ss),
+        passingScorePercent: typeof parsed.p === 'number' ? parsed.p : 80,
+        disclaimer: typeof parsed.d === 'string' ? parsed.d : CERT_DISCLAIMER,
+        unproctoredNotice: typeof parsed.u === 'string' ? parsed.u : UNPROCTORED_EXAM_NOTICE,
+      };
+    } catch {
+      return null;
+    }
   }
 
   private getOrCreateProgress(uid: string, courseId: string): UserCourseProgress {
@@ -352,9 +446,10 @@ export class CertificationStore {
     return this.serialized(() => {
       const program = getProgramById(courseId);
       if (!program) throw new Error('Unknown certification programme.');
+      const canonicalId = program.courseId;
 
       const allowed = new Set(program.requiredLessonKeys);
-      const rec = this.getOrCreateProgress(uid, courseId);
+      const rec = this.getOrCreateProgress(uid, canonicalId);
       const current = new Set(rec.completedLessonKeys);
       let added = 0;
 
@@ -370,12 +465,12 @@ export class CertificationStore {
       rec.completedLessonKeys = Array.from(current).sort();
       if (source === 'legacy_checkpoint') {
         rec.legacyCheckpointSyncedAt = new Date().toISOString();
-        this.logAudit('legacy_checkpoint_synced', uid, courseId, {
+        this.logAudit('legacy_checkpoint_synced', uid, canonicalId, {
           addedCount: added,
           totalCompleted: rec.completedLessonKeys.length,
         });
       } else if (added > 0) {
-        this.logAudit('lesson_completed', uid, courseId, {
+        this.logAudit('lesson_completed', uid, canonicalId, {
           addedCount: added,
           totalCompleted: rec.completedLessonKeys.length,
         });
@@ -393,9 +488,10 @@ export class CertificationStore {
     return this.serialized(() => {
       const program = getProgramById(courseId);
       if (!program) throw new Error('Unknown certification programme.');
+      const canonicalId = program.courseId;
 
       const allowed = new Set(program.mandatoryActivities.map((a) => a.id));
-      const rec = this.getOrCreateProgress(uid, courseId);
+      const rec = this.getOrCreateProgress(uid, canonicalId);
       const current = new Set(rec.completedActivityIds);
       let added = 0;
 
@@ -410,7 +506,7 @@ export class CertificationStore {
 
       rec.completedActivityIds = Array.from(current).sort();
       if (added > 0) {
-        this.logAudit('activity_completed', uid, courseId, {
+        this.logAudit('activity_completed', uid, canonicalId, {
           addedCount: added,
           totalActivities: rec.completedActivityIds.length,
         });
@@ -427,15 +523,16 @@ export class CertificationStore {
     return this.serialized(() => {
       const program = getProgramById(courseId);
       if (!program) throw new Error('Unknown certification programme.');
+      const canonicalId = program.courseId;
 
       const check = validateCertificateDisplayName(rawName);
       if (!check.valid) {
         throw new Error(check.error || 'Invalid certificate name.');
       }
-      const rec = this.getOrCreateProgress(uid, courseId);
+      const rec = this.getOrCreateProgress(uid, canonicalId);
       rec.confirmedCertificateName = check.normalized;
       rec.nameUpdatedAt = new Date().toISOString();
-      this.logAudit('name_confirmed', uid, courseId, {
+      this.logAudit('name_confirmed', uid, canonicalId, {
         nameLength: check.normalized.length,
       });
       this.persistToDisk();
@@ -454,10 +551,11 @@ export class CertificationStore {
   ): EligibilityCheckResponse {
     const program = getProgramById(courseId);
     if (!program) throw new Error('Unknown certification programme.');
+    const canonicalId = program.courseId;
 
     this.expireOverdueAttemptsForUser(uid, nowMs);
 
-    const rec = this.getOrCreateProgress(uid, courseId);
+    const rec = this.getOrCreateProgress(uid, canonicalId);
     const completedSet = new Set(rec.completedLessonKeys);
     const missingLessonIds = program.requiredLessonKeys.filter((k) => !completedSet.has(k));
     const requiredLessonsCount = program.requiredLessonKeys.length;
@@ -470,7 +568,7 @@ export class CertificationStore {
     const requiredActivityIds = program.mandatoryActivities.map((a) => a.id);
 
     const userAttempts = Array.from(this.attempts.values())
-      .filter((a) => a.uid === uid && a.courseId === courseId)
+      .filter((a) => a.uid === uid && canonicalizeCourseId(a.courseId) === canonicalId)
       .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 
     const activeAttempt = userAttempts.find((a) => a.status === 'in_progress') || null;
@@ -483,10 +581,13 @@ export class CertificationStore {
       return best === null || a.scorePercent > best ? a.scorePercent : best;
     }, null);
 
-    const latestCert =
-      Array.from(this.certificates.values())
-        .filter((c) => c.uid === uid && c.courseId === courseId && c.status === 'valid' && !c.isSample)
-        .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt))[0] || null;
+    const accountCourseCerts = Array.from(this.certificates.values())
+      .filter((c) => c.uid === uid && canonicalizeCourseId(c.courseId) === canonicalId && !c.isSample)
+      .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
+    const validCert = accountCourseCerts.find((c) => c.status === 'valid') || null;
+    const revokedCert = !validCert
+      ? accountCourseCerts.find((c) => c.status === 'revoked') || null
+      : null;
 
     const cooldownEndsAt =
       userAttempts
@@ -513,10 +614,16 @@ export class CertificationStore {
     let statusMessage =
       'You can start the Final Assessment right away—even without finishing every lesson first.';
 
-    if (latestCert) {
+    if (validCert) {
       reasonCode = 'already_certified';
       eligible = false;
-      statusMessage = 'Congratulations—you have already earned this verified certificate.';
+      statusMessage =
+        'One certificate per account is allowed for this course. You have already earned your verified Learnbit certificate.';
+    } else if (revokedCert) {
+      reasonCode = 'revoked_certificate';
+      eligible = false;
+      statusMessage =
+        'A previous certificate for this account and course was revoked. Duplicate re-attempts or re-issuance are blocked.';
     } else if (activeAttempt) {
       reasonCode = 'exam_in_progress';
       eligible = true;
@@ -558,7 +665,8 @@ export class CertificationStore {
       nextAttemptAvailableAt,
       bestScorePercent,
       bestPassedAttemptId: bestPassed?.attemptId ?? null,
-      issuedCertificateId: latestCert?.certificateId ?? null,
+      issuedCertificateId: (validCert || revokedCert)?.certificateId ?? null,
+      issuedCertificateStatus: (validCert || revokedCert)?.status ?? null,
       attemptCount: userAttempts.length,
       storagePersistenceMode: this.persistenceMode,
     };
@@ -579,6 +687,7 @@ export class CertificationStore {
     courseId: string,
     honourPledgeAccepted: boolean,
     nowMs = Date.now(),
+    confirmedName?: string,
   ): Promise<{ attempt: StoredExamAttempt; resumed: boolean }> {
     return this.serialized(() => {
       if (!honourPledgeAccepted) {
@@ -593,6 +702,25 @@ export class CertificationStore {
         throw new Error(eligibility.statusMessage);
       }
       const program = getProgramById(courseId)!;
+      const progRec = this.getOrCreateProgress(uid, program.courseId);
+
+      let snapshotName: string | null = progRec.confirmedCertificateName;
+      let snapshotAt: string | null = progRec.nameUpdatedAt;
+      if (typeof confirmedName === 'string' && confirmedName.trim().length > 0) {
+        const check = validateCertificateDisplayName(confirmedName);
+        if (!check.valid) {
+          throw new Error(check.error || 'Please enter a valid full name for your certificate.');
+        }
+        snapshotName = check.normalized;
+        snapshotAt = new Date(nowMs).toISOString();
+        progRec.confirmedCertificateName = snapshotName;
+        progRec.nameUpdatedAt = snapshotAt;
+        this.logAudit('name_confirmed', uid, program.courseId, {
+          nameLength: snapshotName.length,
+          source: 'pre_exam_confirmation',
+        });
+      }
+
       const attemptId = generateAttemptId();
       const seed = `${attemptId}:${uid}:${crypto.randomBytes(16).toString('hex')}`;
       const assignments = buildExamAssignments(seed);
@@ -625,6 +753,8 @@ export class CertificationStore {
         cooldownEndsAt: null,
         certificateId: null,
         verificationId: null,
+        confirmedCertificateName: snapshotName,
+        nameConfirmedAt: snapshotAt,
       };
 
       this.attempts.set(attemptId, attempt);
@@ -632,6 +762,7 @@ export class CertificationStore {
         courseId: program.courseId,
         totalQuestions: assignments.length,
         expiresAt,
+        hasConfirmedName: Boolean(snapshotName),
       });
       this.persistToDisk();
       return { attempt, resumed: false };
@@ -640,9 +771,13 @@ export class CertificationStore {
 
   async getActiveAttempt(uid: string, courseId: string, nowMs = Date.now()) {
     return this.serialized(() => {
+      const canonicalId = canonicalizeCourseId(courseId);
       this.expireOverdueAttemptsForUser(uid, nowMs);
       const active = Array.from(this.attempts.values()).find(
-        (a) => a.uid === uid && a.courseId === courseId && a.status === 'in_progress',
+        (a) =>
+          a.uid === uid &&
+          canonicalizeCourseId(a.courseId) === canonicalId &&
+          a.status === 'in_progress',
       );
       return active ?? null;
     });
@@ -739,9 +874,10 @@ export class CertificationStore {
 
   async getExamHistory(uid: string, courseId?: string): Promise<ExamHistoryEntry[]> {
     return this.serialized(() => {
+      const canonicalId = courseId ? canonicalizeCourseId(courseId) : undefined;
       this.expireOverdueAttemptsForUser(uid);
       return Array.from(this.attempts.values())
-        .filter((a) => a.uid === uid && (!courseId || a.courseId === courseId))
+        .filter((a) => a.uid === uid && (!canonicalId || canonicalizeCourseId(a.courseId) === canonicalId))
         .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
         .map((a) => ({
           attemptId: a.attemptId,
@@ -772,6 +908,7 @@ export class CertificationStore {
 
       const program = getProgramById(attempt.courseId);
       if (!program) throw new Error('Certification programme not found.');
+      const canonicalId = program.courseId;
 
       const strictPass =
         Boolean(attempt.passed) &&
@@ -782,18 +919,43 @@ export class CertificationStore {
         throw new Error('A passing score of at least 80% is required to earn a certificate.');
       }
 
+      // Strict One Account = One Certificate policy across ALL attempts & course aliases
+      const accountCourseCerts = Array.from(this.certificates.values())
+        .filter((c) => c.uid === uid && canonicalizeCourseId(c.courseId) === canonicalId && !c.isSample)
+        .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
+      const existingValid = accountCourseCerts.find((c) => c.status === 'valid') || null;
+      if (existingValid) {
+        attempt.certificateId = existingValid.certificateId;
+        attempt.verificationId = existingValid.verificationId;
+        return { certificate: existingValid, alreadyIssued: true };
+      }
+      const existingRevoked = accountCourseCerts.find((c) => c.status === 'revoked') || null;
+      if (existingRevoked) {
+        throw new Error(
+          'A certificate for this account and course was revoked. Duplicate certificate issuance is not permitted.',
+        );
+      }
+
       if (attempt.certificateId) {
         const existing = this.certificates.get(attempt.certificateId);
         if (existing) return { certificate: existing, alreadyIssued: true };
       }
 
-      const progRec = this.getOrCreateProgress(uid, attempt.courseId);
-      const nameSource = options.confirmedName ?? progRec.confirmedCertificateName;
+      const progRec = this.getOrCreateProgress(uid, canonicalId);
+      // Immutable pre-exam snapshot strictly takes precedence over post-exam edits
+      const nameSource =
+        attempt.confirmedCertificateName ??
+        options.confirmedName ??
+        progRec.confirmedCertificateName;
       const nameCheck = validateCertificateDisplayName(nameSource);
       if (!nameCheck.valid) {
         throw new Error(nameCheck.error || 'Confirm your full certificate name first.');
       }
 
+      if (!attempt.confirmedCertificateName) {
+        attempt.confirmedCertificateName = nameCheck.normalized;
+        attempt.nameConfirmedAt = new Date().toISOString();
+      }
       progRec.confirmedCertificateName = nameCheck.normalized;
       progRec.nameUpdatedAt = new Date().toISOString();
 
@@ -870,6 +1032,8 @@ export class CertificationStore {
     const correctionPending = this.correctionRequests.some(
       (r) => r.certificateId === cert.certificateId && r.status === 'pending',
     );
+    const baseVerificationUrl = buildVerificationUrl(cert.verificationId, baseUrl);
+    const sigToken = this.signCredentialToken(cert);
     return {
       certificateId: cert.certificateId,
       verificationId: cert.verificationId,
@@ -886,7 +1050,10 @@ export class CertificationStore {
       issuedAt: cert.issuedAt,
       status: cert.status,
       showScorePublicly: cert.showScorePublicly,
-      verificationUrl: buildVerificationUrl(cert.verificationId, baseUrl),
+      verificationUrl: baseVerificationUrl,
+      signedVerificationUrl: sigToken
+        ? `${baseVerificationUrl}?sig=${encodeURIComponent(sigToken)}`
+        : null,
       templateVersion: cert.templateVersion,
       examConfigVersion: cert.examConfigVersion,
       disclaimer: cert.disclaimer,
@@ -1093,7 +1260,10 @@ export class CertificationStore {
    * Public exact-ID verification lookup with strict allowlist.
    * NEVER exposes UID, email, attempt answers, or directory listings.
    */
-  async verifyPublicById(rawVerificationId: string): Promise<PublicVerificationResponse> {
+  async verifyPublicById(
+    rawVerificationId: string,
+    sigToken?: string,
+  ): Promise<PublicVerificationResponse> {
     return this.serialized(() => {
       const cleaned = String(rawVerificationId || '').trim().toUpperCase();
       if (!/^[A-Z0-9-]{6,40}$/.test(cleaned)) {
@@ -1104,13 +1274,59 @@ export class CertificationStore {
         };
       }
 
+      if (cleaned === SAMPLE_VERIFICATION_ID) {
+        return {
+          state: 'sample',
+          verified: false,
+          verificationId: SAMPLE_VERIFICATION_ID,
+          recipientName: 'Aarav Sharma',
+          courseTitle: 'Machine Learning Foundations and Applications',
+          issuerName: CERT_ISSUER_NAME,
+          passingScorePercent: 80,
+          showScorePublicly: false,
+          scorePercent: null,
+          disclaimer: CERT_DISCLAIMER,
+          unproctoredNotice: UNPROCTORED_EXAM_NOTICE,
+          message:
+            'This is a sample certificate preview used for design and QR testing. It is NOT a valid issued credential.',
+        };
+      }
+
       const certId =
         this.certByVerificationId.get(cleaned) ||
         (this.certificates.has(cleaned) ? cleaned : undefined);
 
       const cert = certId ? this.certificates.get(certId) : undefined;
 
+      // If not found in store (e.g. cold serverless container), check optional HMAC-SHA256 token
       if (!certId || !cert || cert.isSample) {
+        if (sigToken && typeof sigToken === 'string') {
+          const decoded = this.verifyCredentialToken(sigToken);
+          if (
+            decoded &&
+            (decoded.verificationId.toUpperCase() === cleaned ||
+              decoded.certificateId.toUpperCase() === cleaned)
+          ) {
+            return {
+              state: 'valid',
+              verified: true,
+              verificationId: decoded.verificationId,
+              certificateId: decoded.certificateId,
+              recipientName: decoded.recipientName,
+              courseTitle: decoded.courseTitle,
+              issuerName: decoded.issuerName,
+              issuedAt: decoded.issuedAt,
+              status: 'valid',
+              showScorePublicly: decoded.showScorePublicly,
+              scorePercent: decoded.showScorePublicly ? decoded.scorePercent : null,
+              passingScorePercent: decoded.passingScorePercent,
+              disclaimer: decoded.disclaimer,
+              unproctoredNotice: decoded.unproctoredNotice,
+              message:
+                'This certificate credential signature is cryptographically verified by Learnbit.',
+            };
+          }
+        }
         return {
           state: 'invalid',
           verified: false,

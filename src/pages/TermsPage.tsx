@@ -33,7 +33,7 @@ export const TermsPage: React.FC = () => {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#141329]">1. Purpose &amp; Independent Certificates</h2>
           <p>
-            Learnbit is an independent, self-paced educational platform designed to help individual learners build genuine understanding in Machine Learning through interactive lessons, visualisations, ML Studio experiments, and Python practice. Learnbit is not an accredited university and does not grant academic degrees. Learners may study the curriculum first or take the Final Assessment directly and earn an independent Learnbit Certificate of Completion by scoring 80% or above.
+            Learnbit is an independent, self-paced educational platform designed to help individual learners build genuine understanding in Machine Learning through interactive lessons, visualisations, ML Studio experiments, and Python practice. Learnbit is not an accredited university and does not grant academic degrees. Learners may study the curriculum first or take the Final Assessment directly and earn a Learnbit Certificate of Achievement by scoring 80% or above. Issued by Learnbit to recognise demonstrated proficiency through its final assessment.
           </p>
         </section>
 

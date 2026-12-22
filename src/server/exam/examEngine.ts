@@ -52,6 +52,9 @@ export interface StoredExamAttempt {
   cooldownEndsAt: string | null;
   certificateId: string | null;
   verificationId: string | null;
+  /** Immutable snapshot of the name confirmed before the assessment timer started. */
+  confirmedCertificateName?: string | null;
+  nameConfirmedAt?: string | null;
 }
 
 /** Deterministic PRNG (Mulberry32) seeded from SHA-256 hash of seed string. */
@@ -220,6 +223,7 @@ export function toActiveExamPayload(
     questions,
     answers: { ...attempt.answers },
     flaggedIds: [...attempt.flaggedIds],
+    confirmedCertificateName: attempt.confirmedCertificateName ?? null,
   };
 }
 

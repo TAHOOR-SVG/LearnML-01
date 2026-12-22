@@ -134,7 +134,7 @@
 }
 
 .anim-sheet-up {
-  animation: learnbitSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .anim-backdrop-fade {
@@ -232,7 +232,7 @@
 }
 
 .anim-fade-lift {
-  animation: learnbitFadeLift 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: learnbitFadeLift 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .anim-draw-stroke {

@@ -2,8 +2,10 @@ import express, { type Request, type Response, type Router } from 'express';
 import cors from 'cors';
 import {
   markUidTokensRevokedLocally,
+  sendAuthFailureResponse,
   verifyRequestPrincipal,
 } from './authVerify';
+import { getFirebaseAdminDiagnostic } from './firebaseAdmin';
 import { defaultQuotaStore, type QuotaStore } from './quotaStore';
 import {
   generateChatReply,
@@ -171,13 +173,7 @@ export function createAuthRouter(certStore: CertificationStore = defaultCertStor
   router.post('/revoke-sessions', async (req: Request, res: Response) => {
     const principal = await verifyRequestPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
-      return res.status(401).json({
-        error: principal.revoked
-          ? 'Your session was signed out from all devices. Please sign in again.'
-          : 'Please sign in to manage sessions.',
-        code: principal.revoked ? 'token_revoked' : 'auth_required',
-        revoked: Boolean(principal.revoked),
-      });
+      return sendAuthFailureResponse(res, principal, 'Please sign in to manage sessions.');
     }
 
     markUidTokensRevokedLocally(principal.uid);
@@ -191,11 +187,7 @@ export function createAuthRouter(certStore: CertificationStore = defaultCertStor
   router.post('/delete-user-data', async (req: Request, res: Response) => {
     const principal = await verifyRequestPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
-      return res.status(401).json({
-        error: 'Please sign in to remove account records.',
-        code: principal.revoked ? 'token_revoked' : 'auth_required',
-        revoked: Boolean(principal.revoked),
-      });
+      return sendAuthFailureResponse(res, principal, 'Please sign in to remove account records.');
     }
 
     markUidTokensRevokedLocally(principal.uid);
@@ -220,6 +212,7 @@ export function createTutorRouter(
 
   router.get('/health', (_req: Request, res: Response) => {
     const cfg = getTutorConfig();
+    const authDiag = getFirebaseAdminDiagnostic();
     res.json({
       status: cfg.available ? 'ready' : 'unavailable',
       aiEnabled: cfg.aiEnabled,
@@ -227,6 +220,7 @@ export function createTutorRouter(
       model: cfg.model,
       maxInputLength: cfg.maxInputLength,
       maxOutputTokens: cfg.maxOutputTokens,
+      authConfigured: authDiag.hasProjectId || authDiag.hasApiKey,
       timestamp: new Date().toISOString(),
     });
   });
@@ -234,14 +228,7 @@ export function createTutorRouter(
   async function requireAuth(req: Request, res: Response, blockDuringExam = true) {
     const principal = await verifyRequestPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
-      res.status(401).json({
-        error: principal.revoked
-          ? 'Your session was signed out from all devices. Please sign in again.'
-          : 'Please sign in to use Ask Bitty.',
-        code: principal.revoked ? 'token_revoked' : 'auth_required',
-        revoked: Boolean(principal.revoked),
-        requiresAuth: true,
-      });
+      sendAuthFailureResponse(res, principal, 'Please sign in to use Ask Bitty.');
       return null;
     }
     if (blockDuringExam && (await certStore.isExamActiveForUserAsync(principal.uid))) {

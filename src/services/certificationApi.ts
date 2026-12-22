@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { fetchWithAuthRetry, waitForAuthUser } from './authFetch';
 import type {
   ActiveExamPayload,
   EligibilityCheckResponse,
@@ -52,8 +53,12 @@ function looksLikeHtml(text: string): boolean {
   );
 }
 
-async function getAuthHeaders(): Promise<Record<string, string>> {
-  const user = auth?.currentUser;
+async function safeAuthFetch(
+  input: string,
+  init: RequestInit,
+  options?: { includeJsonContentType?: boolean; accept?: string },
+): Promise<Response> {
+  const user = await waitForAuthUser(auth);
   if (!user) {
     throw new CertificationApiError(
       'Please sign in to access certification features.',
@@ -61,17 +66,13 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
       { status: 401 },
     );
   }
-  const token = await user.getIdToken();
-  return {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-    Authorization: `Bearer ${token}`,
-  };
-}
-
-async function safeFetch(input: string, init: RequestInit): Promise<Response> {
   try {
-    return await fetch(input, init);
+    const { response } = await fetchWithAuthRetry(input, init, {
+      user,
+      includeJsonContentType: options?.includeJsonContentType ?? true,
+      accept: options?.accept ?? 'application/json',
+    });
+    return response;
   } catch {
     throw new CertificationApiError(
       'Unable to reach the certification service. Check your connection and try again.',
@@ -175,10 +176,8 @@ function isEligibilityResponse(value: unknown): value is EligibilityCheckRespons
 }
 
 export async function fetchEligibility(courseId = DEFAULT_COURSE_ID): Promise<EligibilityCheckResponse> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/exam/eligibility?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeAuthFetch(`/api/exam/eligibility?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
-    headers,
   });
   return parseJsonOrThrow<EligibilityCheckResponse>(res, isEligibilityResponse);
 }
@@ -189,10 +188,8 @@ export async function recordCompletionEvents(payload: {
   activityIds?: string[];
   source?: 'event' | 'legacy_checkpoint';
 }): Promise<{ eligibility: EligibilityCheckResponse }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/exam/record-completion', {
+  const res = await safeAuthFetch('/api/exam/record-completion', {
     method: 'POST',
-    headers,
     body: JSON.stringify({
       courseId: payload.courseId || DEFAULT_COURSE_ID,
       lessonKeys: payload.lessonKeys || [],
@@ -211,10 +208,8 @@ export async function confirmCertificateName(
   fullName: string,
   courseId = DEFAULT_COURSE_ID,
 ): Promise<NameConfirmationResponse> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/exam/confirm-name', {
+  const res = await safeAuthFetch('/api/exam/confirm-name', {
     method: 'POST',
-    headers,
     body: JSON.stringify({ courseId, fullName }),
   });
   return parseJsonOrThrow<NameConfirmationResponse>(res);
@@ -223,12 +218,15 @@ export async function confirmCertificateName(
 export async function startFinalExam(
   honourPledgeAccepted: boolean,
   courseId = DEFAULT_COURSE_ID,
+  confirmedName?: string,
 ): Promise<{ resumed: boolean; exam: ActiveExamPayload }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/exam/start', {
+  const res = await safeAuthFetch('/api/exam/start', {
     method: 'POST',
-    headers,
-    body: JSON.stringify({ courseId, honourPledgeAccepted }),
+    body: JSON.stringify({
+      courseId,
+      honourPledgeAccepted,
+      ...(confirmedName ? { confirmedName } : {}),
+    }),
   });
   return parseJsonOrThrow<{ resumed: boolean; exam: ActiveExamPayload }>(
     res,
@@ -240,10 +238,8 @@ export async function startFinalExam(
 export async function resumeFinalExam(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<{ exam: ActiveExamPayload } | null> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/exam/resume?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeAuthFetch(`/api/exam/resume?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
-    headers,
   });
   if (res.status === 404) return null;
   return parseJsonOrThrow<{ exam: ActiveExamPayload }>(
@@ -266,10 +262,8 @@ export async function saveExamAnswer(payload: {
   expiresAt?: string;
   result?: ExamResultSummary;
 }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/exam/save-answer', {
+  const res = await safeAuthFetch('/api/exam/save-answer', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
   if (res.status === 409) {
@@ -299,10 +293,8 @@ export async function saveExamAnswer(payload: {
 export async function submitFinalExam(
   attemptId: string,
 ): Promise<{ alreadySubmitted: boolean; result: ExamResultSummary }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/exam/submit', {
+  const res = await safeAuthFetch('/api/exam/submit', {
     method: 'POST',
-    headers,
     body: JSON.stringify({ attemptId }),
   });
   return parseJsonOrThrow(
@@ -313,10 +305,8 @@ export async function submitFinalExam(
 }
 
 export async function fetchExamResult(attemptId: string): Promise<{ result: ExamResultSummary }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/exam/result?attemptId=${encodeURIComponent(attemptId)}`, {
+  const res = await safeAuthFetch(`/api/exam/result?attemptId=${encodeURIComponent(attemptId)}`, {
     method: 'GET',
-    headers,
   });
   return parseJsonOrThrow(
     res,
@@ -328,19 +318,15 @@ export async function fetchExamResult(attemptId: string): Promise<{ result: Exam
 export async function fetchExamHistory(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<{ history: ExamHistoryEntry[] }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/exam/history?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeAuthFetch(`/api/exam/history?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
-    headers,
   });
   return parseJsonOrThrow(res, isHistoryResponse);
 }
 
 export async function fetchMyCertificates(): Promise<{ certificates: StudentCertificateRecord[] }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/certificates/mine', {
+  const res = await safeAuthFetch('/api/certificates/mine', {
     method: 'GET',
-    headers,
   });
   return parseJsonOrThrow(res, isCertificatesResponse);
 }
@@ -350,10 +336,8 @@ export async function issueCertificate(payload: {
   confirmedName: string;
   showScorePublicly: boolean;
 }): Promise<{ alreadyIssued: boolean; certificate: StudentCertificateRecord }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch('/api/certificates/issue', {
+  const res = await safeAuthFetch('/api/certificates/issue', {
     method: 'POST',
-    headers,
     body: JSON.stringify(payload),
   });
   return parseJsonOrThrow(
@@ -367,10 +351,8 @@ export async function updateCertificateScoreVisibility(
   certificateId: string,
   showScorePublicly: boolean,
 ): Promise<{ certificate: StudentCertificateRecord }> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/certificates/${encodeURIComponent(certificateId)}/visibility`, {
+  const res = await safeAuthFetch(`/api/certificates/${encodeURIComponent(certificateId)}/visibility`, {
     method: 'POST',
-    headers,
     body: JSON.stringify({ showScorePublicly }),
   });
   return parseJsonOrThrow(
@@ -385,12 +367,10 @@ export async function requestCertificateCorrection(
   requestedName: string,
   reason: string,
 ): Promise<void> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(
+  const res = await safeAuthFetch(
     `/api/certificates/${encodeURIComponent(certificateId)}/correction-request`,
     {
       method: 'POST',
-      headers,
       body: JSON.stringify({ requestedName, reason }),
     },
   );
@@ -401,11 +381,11 @@ export async function downloadCertificatePdfFile(
   certificateId: string,
   fallbackFilename: string,
 ): Promise<void> {
-  const headers = await getAuthHeaders();
-  const res = await safeFetch(`/api/certificates/${encodeURIComponent(certificateId)}/pdf`, {
-    method: 'GET',
-    headers: { Authorization: headers.Authorization },
-  });
+  const res = await safeAuthFetch(
+    `/api/certificates/${encodeURIComponent(certificateId)}/pdf`,
+    { method: 'GET' },
+    { includeJsonContentType: false, accept: 'application/pdf' },
+  );
   if (!res.ok) {
     throw new CertificationApiError('Could not download certificate PDF.', 'http_error', {
       status: res.status,
@@ -434,7 +414,7 @@ export async function downloadCertificatePdfFile(
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-const VALID_VERIFICATION_STATES = new Set(['valid', 'revoked', 'superseded', 'invalid', 'unavailable']);
+const VALID_VERIFICATION_STATES = new Set(['valid', 'revoked', 'superseded', 'invalid', 'unavailable', 'sample']);
 
 /**
  * Pure parser for public verification responses so tests can verify HTML/null/404/503 handling.
@@ -468,7 +448,11 @@ export async function parsePublicVerificationResponse(res: Response): Promise<Pu
       message: 'Verification registry returned an unexpected response. Please try again shortly.',
     };
   }
-  return data as unknown as PublicVerificationResponse;
+  const parsed = data as unknown as PublicVerificationResponse;
+  if (parsed.state === 'sample') {
+    return { ...parsed, verified: false };
+  }
+  return parsed;
 }
 
 /**
@@ -476,6 +460,7 @@ export async function parsePublicVerificationResponse(res: Response): Promise<Pu
  */
 export async function verifyCertificatePublic(
   verificationId: string,
+  sigToken?: string | null,
 ): Promise<PublicVerificationResponse> {
   const cleaned = verificationId.trim();
   if (!cleaned) {
@@ -485,9 +470,10 @@ export async function verifyCertificatePublic(
       message: 'Please enter a valid Verification ID.',
     };
   }
+  const qs = sigToken && sigToken.trim() ? `?sig=${encodeURIComponent(sigToken.trim())}` : '';
   let res: Response;
   try {
-    res = await fetch(`/api/verify/${encodeURIComponent(cleaned)}`, {
+    res = await fetch(`/api/verify/${encodeURIComponent(cleaned)}${qs}`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
     });

@@ -410,7 +410,7 @@ export const AboutPage: React.FC = () => {
                 <strong>UCI SMS Spam Collection</strong> — Public benchmark corpus used for illustrating text classification and spam detection.
               </p>
               <p>
-                <strong>MovieLens</strong> — Referenced for demonstrating collaborative filtering and movie recommendation patterns.
+                <strong>MovieLens</strong> — Referenced for demonstrating content-based cosine similarity over genre vectors in the interactive movie recommender.
               </p>
               <p>
                 <strong>Synthetic Educational Datasets</strong> — Small labeled datasets designed specifically for interactive ML Studio experiments and visualisers.

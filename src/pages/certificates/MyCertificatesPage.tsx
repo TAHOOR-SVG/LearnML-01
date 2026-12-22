@@ -82,9 +82,9 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
   ctx.font = 'bold 52px sans-serif';
   ctx.fillText('Learnbit', W / 2, 210);
 
-  ctx.fillStyle = '#086B5B';
+  ctx.fillStyle = '#6842FA';
   ctx.font = 'bold 21px monospace';
-  ctx.fillText('CERTIFICATE OF COMPLETION', W / 2, 265);
+  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', W / 2, 265);
 
   ctx.strokeStyle = '#DCE7E2';
   ctx.lineWidth = 2;
@@ -225,7 +225,7 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
 }
 
 export const MyCertificatesPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const activeUid = user?.uid ?? null;
   const requestIdRef = useRef(0);
 
@@ -240,6 +240,11 @@ export const MyCertificatesPage: React.FC = () => {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
+    if (authLoading) {
+      setLoading(true);
+      setError('');
+      return;
+    }
     const reqId = ++requestIdRef.current;
     if (!activeUid) {
       setCerts([]);
@@ -265,7 +270,7 @@ export const MyCertificatesPage: React.FC = () => {
         setLoading(false);
       }
     }
-  }, [activeUid]);
+  }, [activeUid, authLoading]);
 
   useEffect(() => {
     setCerts([]);

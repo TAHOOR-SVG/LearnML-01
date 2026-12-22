@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { useAuth } from './AuthContext';
+import { buildAuthHeadersForUser, fetchWithAuthRetry, waitForAuthUser } from './authFetch';
 import { buildPrivacySafePayload } from '../tutor/contextSanitizer';
 import { retrieveCurriculumRefs } from '../tutor/curriculumIndex';
 import {
@@ -182,16 +183,11 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [preferences]);
 
   const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (firebaseUser) {
-      try {
-        const token = await firebaseUser.getIdToken();
-        if (token) headers.Authorization = `Bearer ${token}`;
-      } catch {
-        // Proceed unauthenticated if token fetch fails
-      }
+    const activeUser = firebaseUser ?? (await waitForAuthUser());
+    if (!activeUser) {
+      return { 'Content-Type': 'application/json' };
     }
-    return headers;
+    return buildAuthHeadersForUser(activeUser, { includeJsonContentType: true });
   }, [firebaseUser]);
 
   const refreshStatusAndUsage = useCallback(async () => {
@@ -203,22 +199,26 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         if (typeof h.model === 'string') setAiModel(h.model);
       }
 
-      if (!firebaseUser) {
+      const activeUser = firebaseUser ?? (await waitForAuthUser());
+      if (!activeUser) {
         setUsage(null);
         return;
       }
 
-      const headers = await getAuthHeaders();
-      const usageRes = await fetch('/api/tutor/usage', { headers });
+      const { response: usageRes } = await fetchWithAuthRetry(
+        '/api/tutor/usage',
+        { method: 'GET' },
+        { user: activeUser, includeJsonContentType: false, accept: 'application/json' },
+      );
       if (usageRes.ok) {
         const u = await usageRes.json();
         if (u.usage) setUsage(u.usage);
         if (typeof u.available === 'boolean') setAiAvailable(u.available);
       }
     } catch {
-      setAiAvailable(false);
+      // Leave aiAvailable unknown on transient network errors rather than assuming missing API key
     }
-  }, [firebaseUser, getAuthHeaders]);
+  }, [firebaseUser]);
 
   useEffect(() => {
     refreshStatusAndUsage();
@@ -478,7 +478,7 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       abortRef.current = controller;
 
       try {
-        const headers = await getAuthHeaders();
+        const activeUser = firebaseUser ?? (await waitForAuthUser());
         const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const endpoint = options?.endpoint || '/api/tutor/chat';
 
@@ -516,12 +516,15 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           };
         }
 
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        });
+        const { response: res } = await fetchWithAuthRetry(
+          endpoint,
+          {
+            method: 'POST',
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          },
+          { user: activeUser, includeJsonContentType: true, accept: 'application/json' },
+        );
 
         const data = await res.json().catch(() => ({}));
         if (data.usage) setUsage(data.usage);
@@ -534,19 +537,24 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           ) {
             window.dispatchEvent(new Event('learnml:token-revoked'));
           }
-          const isUnavailable = res.status === 503 || data.unavailable === true;
-          if (isUnavailable) setAiAvailable(false);
+          const isAuthInfrastructureError =
+            res.status === 503 &&
+            (data?.code === 'server_config_error' || data?.code === 'auth_provider_unreachable');
+          const isAiUnavailable =
+            !isAuthInfrastructureError &&
+            (data?.code === 'ai_unavailable' || (res.status === 503 && data?.unavailable === true));
+          if (isAiUnavailable) setAiAvailable(false);
 
           appendMessageToActive({
             id: `m_${Date.now()}`,
             role: 'model',
             text:
               data.error ||
-              (isUnavailable
+              (isAiUnavailable
                 ? 'Live AI tutoring is currently unavailable on this server.'
                 : 'Could not get a tutor response right now. Please try again.'),
             timestamp: new Date().toISOString(),
-            status: isUnavailable ? 'unavailable' : 'error',
+            status: isAiUnavailable ? 'unavailable' : 'error',
             resources: relatedRefs,
           });
           return;
@@ -586,7 +594,7 @@ export const AskLearnMLProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setIsLoading(false);
       }
     },
-    [aiAvailable, appendMessageToActive, getAuthHeaders, isLoading, messages, tutorContext],
+    [aiAvailable, appendMessageToActive, firebaseUser, isLoading, messages, tutorContext],
   );
 
   const retryLastMessage = useCallback(async () => {

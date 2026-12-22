@@ -4,7 +4,10 @@
   functions = "netlify/functions"
 
 [build.environment]
-  NODE_VERSION = "22"
+  NODE_VERSION = "24"
+
+[functions]
+  included_files = ["firebase-applet-config.json"]
 
 [[redirects]]
   from = "/api/*"

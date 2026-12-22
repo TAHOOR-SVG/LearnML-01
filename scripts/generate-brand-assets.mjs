@@ -263,6 +263,43 @@ function savePng(png, relPath) {
   console.log(`✓ Generated ${relPath} (${png.width}x${png.height}, ${kb} KB)`);
 }
 
+const REQUIRED_TARGETS = [
+  'public/assets/brand/learnbit-logo-full.png',
+  'public/assets/brand/learnbit-logo-horizontal.png',
+  'public/assets/brand/bitty-mascot.png',
+  'public/favicon.png',
+  'public/apple-touch-icon.png',
+  'public/pwa-192x192.png',
+  'public/pwa-512x512.png',
+  'public/pwa-maskable-512x512.png',
+  'public/og-image.png',
+];
+
+function isValidPngFile(relPath) {
+  const fullPath = path.join(ROOT, relPath);
+  if (!fs.existsSync(fullPath)) return false;
+  const buf = fs.readFileSync(fullPath);
+  if (buf.length < 24) return false;
+  const sig = buf.subarray(0, 8).toString('hex');
+  if (sig !== '89504e470d0a1a0a') return false;
+  return buf.readUInt32BE(16) > 0 && buf.readUInt32BE(20) > 0;
+}
+
+const forceRegen = process.argv.includes('--force');
+const missingTargets = REQUIRED_TARGETS.filter((t) => !isValidPngFile(t));
+
+if (!forceRegen && missingTargets.length === 0) {
+  console.log('✓ All 9 official Learnbit brand & PWA PNG assets verified (use --force to regenerate).');
+  process.exit(0);
+}
+
+if (!fs.existsSync(SRC_PATH)) {
+  console.error(
+    `❌ Missing source artwork (${SRC_PATH}) and invalid/missing target PNG(s): ${missingTargets.join(', ')}`,
+  );
+  process.exit(1);
+}
+
 // Main generation pipeline
 const raw = PNG.sync.read(fs.readFileSync(SRC_PATH));
 const clean = removeBackgroundFloodFill(raw);

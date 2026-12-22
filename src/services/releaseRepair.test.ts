@@ -15,14 +15,26 @@ import {
   toActiveExamPayload,
   type StoredExamAttempt,
 } from '../server/exam/examEngine';
-import { getServerQuestionById } from '../server/exam/questionBank';
-import { ML_FOUNDATIONS_COURSE_ID } from '../server/exam/programs';
-import { CertificationStore } from '../server/certStore';
+import { FORMAL_EXAM_QUESTION_BANK, getServerQuestionById } from '../server/exam/questionBank';
+import { ML_FOUNDATIONS_COURSE_ID, canonicalizeCourseId } from '../server/exam/programs';
+import { CertificationStore, SAMPLE_VERIFICATION_ID } from '../server/certStore';
 import { buildAllowedOrigins, isOriginAllowed } from '../server/apiApp';
 import { resolveGeminiApiKeys, runWithKeyFailover } from '../server/geminiTutor';
 import { loadAllCurriculumModules } from '../learning/curriculum';
 import { deterministicShuffleOptions } from '../learning/components/InteractiveExercises';
 import { generateCertificatePdfBuffer } from '../server/exam/certificatePdf';
+import {
+  classifyVerifyIdTokenError,
+  sendAuthFailureResponse,
+} from '../server/authVerify';
+import { shouldRetryUnauthorizedResponse } from './authFetch';
+import {
+  getNotesStorageKey,
+  readReaderPreferences,
+  resetReaderPreferences,
+  writeReaderPreferences,
+  formatNotesAsMarkdown,
+} from '../learning/services/curriculumStorage';
 
 function buildAttemptWithCorrectCount(targetCorrect: number): StoredExamAttempt {
   const assignments = buildExamAssignments(`qa-seed-${targetCorrect}`);
@@ -372,3 +384,236 @@ test('QA sample certificate PDF renders valid PDF bytes for isolated sample fixt
     'https://learnbitofficial.netlify.app/verify/VRF-QASAMPLE0001',
   );
 });
+
+test('formal exam question bank has 208 unique IDs and strictly balanced source correctOptionIndex (52 each)', () => {
+  assert.equal(FORMAL_EXAM_QUESTION_BANK.length, 208);
+  const ids = new Set<string>();
+  const dist: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+  for (const q of FORMAL_EXAM_QUESTION_BANK) {
+    assert.equal(ids.has(q.id), false, `Duplicate exam question id: ${q.id}`);
+    ids.add(q.id);
+    assert.equal(q.options.length, 4, `Expected 4 options for ${q.id}`);
+    assert.ok(q.correctOptionIndex >= 0 && q.correctOptionIndex <= 3);
+    dist[q.correctOptionIndex] = (dist[q.correctOptionIndex] || 0) + 1;
+  }
+  assert.deepEqual(dist, { 0: 52, 1: 52, 2: 52, 3: 52 });
+});
+
+test('one-account-one-certificate policy enforces canonical course aliases, blocks duplicates and revoked certs, and locks pre-exam name', async () => {
+  assert.equal(canonicalizeCourseId('ml-foundations'), ML_FOUNDATIONS_COURSE_ID);
+  assert.equal(canonicalizeCourseId('learnml-ml-foundations'), ML_FOUNDATIONS_COURSE_ID);
+
+  const store = new CertificationStore({
+    filePath: null,
+    signingSecret: 'unit-test-hmac-secret-key-9876543210',
+  });
+  const uid = 'policy-student-1';
+  const now = Date.now();
+
+  // Start exam via legacy alias WITH confirmed name
+  const { attempt } = await store.startExamAttempt(
+    uid,
+    true,
+    'ml-foundations',
+    true,
+    now,
+    'Aarav Kulkarni',
+  );
+  assert.equal(attempt.courseId, ML_FOUNDATIONS_COURSE_ID);
+  assert.equal(attempt.confirmedCertificateName, 'Aarav Kulkarni');
+
+  // Answer all 50 correctly and submit
+  for (const a of attempt.assignments) {
+    const q = getServerQuestionById(a.questionId)!;
+    const correctIdx = a.optionOrder.findIndex((origIdx) => origIdx === q.correctOptionIndex);
+    await store.saveAnswer(uid, attempt.attemptId, a.questionId, correctIdx, false, now + 1000);
+  }
+  await store.submitAttempt(uid, attempt.attemptId, now + 2000);
+
+  // Try overriding name post-exam — immutable pre-exam snapshot must win!
+  const first = await store.issueCertificateForAttempt(uid, true, attempt.attemptId, {
+    confirmedName: 'Tampered Different Name',
+    showScorePublicly: true,
+  });
+  assert.equal(first.alreadyIssued, false);
+  assert.equal(first.certificate.recipientName, 'Aarav Kulkarni');
+
+  // Repeat issuance returns original cert idempotently
+  const second = await store.issueCertificateForAttempt(uid, true, attempt.attemptId, {
+    confirmedName: 'Another Name',
+  });
+  assert.equal(second.alreadyIssued, true);
+  assert.equal(second.certificate.certificateId, first.certificate.certificateId);
+
+  // Eligibility via another alias must block new exam attempts (already_certified)
+  const eligValid = await store.checkEligibility(uid, true, 'learnbit-ml-foundations', now + 5000);
+  assert.equal(eligValid.eligible, false);
+  assert.equal(eligValid.reasonCode, 'already_certified');
+  assert.equal(eligValid.issuedCertificateId, first.certificate.certificateId);
+
+  // Signed HMAC-SHA256 credential token verifies even in a cold empty store!
+  const sigToken = store.signCredentialToken(first.certificate);
+  assert.ok(sigToken, 'Expected signed token when signingSecret is configured');
+  const coldStore = new CertificationStore({
+    filePath: null,
+    signingSecret: 'unit-test-hmac-secret-key-9876543210',
+  });
+  const coldVerified = await coldStore.verifyPublicById(first.certificate.verificationId, sigToken);
+  assert.equal(coldVerified.state, 'valid');
+  assert.equal(coldVerified.verified, true);
+  assert.equal(coldVerified.recipientName, 'Aarav Kulkarni');
+
+  // Tampered token MUST fail verification
+  const tampered = `${sigToken.slice(0, -3)}XYZ`;
+  const coldTampered = await coldStore.verifyPublicById(first.certificate.verificationId, tampered);
+  assert.equal(coldTampered.state, 'invalid');
+  assert.equal(coldTampered.verified, false);
+
+  // Store revocation MUST take precedence over a valid signed token
+  await store.revokeCertificate(first.certificate.certificateId, 'Policy test revocation');
+  const afterRevoke = await store.verifyPublicById(first.certificate.verificationId, sigToken);
+  assert.equal(afterRevoke.state, 'revoked');
+  assert.equal(afterRevoke.verified, false);
+
+  // Eligibility MUST block new attempts after revocation too
+  const eligRevoked = await store.checkEligibility(uid, true, ML_FOUNDATIONS_COURSE_ID, now + 9000);
+  assert.equal(eligRevoked.eligible, false);
+  assert.equal(eligRevoked.reasonCode, 'revoked_certificate');
+});
+
+test('Certificate PDF v3.0.0 auto-scales very long recipient names cleanly without error', async () => {
+  const { buffer } = await generateCertificatePdfBuffer({
+    certificateId: 'LBT-2026-LONGNAME01',
+    verificationId: 'VRF-LONGNAME0001',
+    recipientName: 'Venkatanarasimharajuvaripeta Subramanian Krishnamachari',
+    courseTitle: 'Machine Learning Foundations and Applications',
+    issuedAt: '2026-12-22T00:00:00.000Z',
+    scorePercent: 98,
+    showScoreOnPdf: true,
+    isSample: true,
+    verificationBaseUrl: 'https://learnbitofficial.netlify.app',
+  });
+  assert.ok(buffer.byteLength > 20000);
+  assert.equal(buffer.subarray(0, 5).toString('ascii'), '%PDF-');
+});
+
+test('classifyVerifyIdTokenError distinguishes expired, revoked, invalid, and 503 network/config errors', () => {
+  const expired = classifyVerifyIdTokenError({ code: 'auth/id-token-expired', message: 'expired' });
+  assert.equal(expired.code, 'token_expired');
+
+  const revoked = classifyVerifyIdTokenError({ code: 'auth/id-token-revoked', message: 'revoked' });
+  assert.equal(revoked.code, 'token_revoked');
+
+  const network = classifyVerifyIdTokenError({ code: 'ECONNRESET', message: 'fetch failed JWKS timeout' });
+  assert.equal(network.code, 'auth_provider_unreachable');
+
+  const config = classifyVerifyIdTokenError({ code: 'app/no-app', message: 'projectId not configured' });
+  assert.equal(config.code, 'server_config_error');
+
+  const invalid = classifyVerifyIdTokenError({ code: 'auth/argument-error', message: 'Decoding Firebase ID token failed' });
+  assert.equal(invalid.code, 'token_invalid');
+
+  // Verify sendAuthFailureResponse maps 503 vs 401 accurately
+  let capturedStatus = 0;
+  let capturedBody: Record<string, unknown> = {};
+  const mockRes = {
+    status(s: number) {
+      capturedStatus = s;
+      return this;
+    },
+    json(b: Record<string, unknown>) {
+      capturedBody = b;
+      return this;
+    },
+  } as unknown as import('express').Response;
+
+  sendAuthFailureResponse(
+    mockRes,
+    {
+      isAuthenticated: false,
+      uid: null,
+      emailVerified: false,
+      clientKey: 'anon',
+      tier: 'unauthenticated',
+      code: 'auth_provider_unreachable',
+      message: 'Upstream auth unreachable',
+    },
+  );
+  assert.equal(capturedStatus, 503);
+  assert.equal(capturedBody.code, 'auth_provider_unreachable');
+
+  sendAuthFailureResponse(
+    mockRes,
+    {
+      isAuthenticated: false,
+      uid: null,
+      emailVerified: false,
+      clientKey: 'anon',
+      tier: 'unauthenticated',
+      code: 'token_expired',
+      message: 'Session expired',
+    },
+  );
+  assert.equal(capturedStatus, 401);
+  assert.equal(capturedBody.code, 'token_expired');
+});
+
+test('shouldRetryUnauthorizedResponse retries on expired/generic 401 but never on token_revoked', async () => {
+  const expiredRes = new Response(JSON.stringify({ code: 'token_expired' }), { status: 401 });
+  assert.equal(await shouldRetryUnauthorizedResponse(expiredRes), true);
+
+  const generic401 = new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+  assert.equal(await shouldRetryUnauthorizedResponse(generic401), true);
+
+  const revokedRes = new Response(JSON.stringify({ code: 'token_revoked' }), { status: 401 });
+  assert.equal(await shouldRetryUnauthorizedResponse(revokedRes), false);
+
+  const okRes = new Response('{}', { status: 200 });
+  assert.equal(await shouldRetryUnauthorizedResponse(okRes), false);
+});
+
+test('VRF-SAMPLE-PREVIEW-01 returns dedicated sample state with verified=false and unknown IDs stay invalid', async () => {
+  const store = new CertificationStore({
+    filePath: null,
+    signingSecret: 'unit-test-hmac-secret-key-9876543210',
+  });
+
+  const sample = await store.verifyPublicById(SAMPLE_VERIFICATION_ID);
+  assert.equal(sample.state, 'sample');
+  assert.equal(sample.verified, false);
+  assert.equal(sample.verificationId, SAMPLE_VERIFICATION_ID);
+
+  // Even lowercase or with a sig param, sample MUST NEVER verify as valid
+  const sampleLower = await store.verifyPublicById('vrf-sample-preview-01', 'forged.token');
+  assert.equal(sampleLower.state, 'sample');
+  assert.equal(sampleLower.verified, false);
+
+  const unknown = await store.verifyPublicById('VRF-UNKNOWNTEST');
+  assert.equal(unknown.state, 'invalid');
+  assert.equal(unknown.verified, false);
+});
+
+test('Reader preferences and UID-isolated notes storage preserve legacy keys and export Learnbit branding', () => {
+  assert.equal(getNotesStorageKey('user-abc'), 'learnml_notes_v1__user-abc');
+  assert.equal(getNotesStorageKey(null), 'learnml_notes_v1');
+
+  const prefs = readReaderPreferences();
+  assert.equal(prefs.textSize, 'md');
+  writeReaderPreferences({ textSize: 'lg', lineSpacing: 'loose', focusMode: true });
+  resetReaderPreferences();
+
+  const md = formatNotesAsMarkdown([
+    {
+      id: 'n1',
+      moduleId: 'm01-intro-ai',
+      lessonId: 'what-is-ai',
+      lessonTitle: 'What is AI?',
+      moduleTitle: 'Introduction to AI',
+      content: 'Test note content.',
+      updatedAtIso: '2026-12-22T00:00:00.000Z',
+    },
+  ]);
+  assert.ok(md.startsWith('# Learnbit Personal Study Notes'));
+});
+
+

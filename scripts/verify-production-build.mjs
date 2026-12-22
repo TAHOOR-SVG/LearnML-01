@@ -15,9 +15,13 @@ const requiredFiles = [
   'assets/brand/bitty-mascot.png',
   'favicon.png',
   'apple-touch-icon.png',
-  'og-image.png'
+  'pwa-192x192.png',
+  'pwa-512x512.png',
+  'pwa-maskable-512x512.png',
+  'og-image.png',
 ];
 
+const PNG_SIG = '89504e470d0a1a0a';
 let hasError = false;
 
 for (const relPath of requiredFiles) {
@@ -25,14 +29,36 @@ for (const relPath of requiredFiles) {
   if (!fs.existsSync(filePath)) {
     console.error(`❌ ERROR: Required production file missing in dist/: ${relPath}`);
     hasError = true;
-  } else {
-    const stats = fs.statSync(filePath);
-    if (stats.size === 0) {
-      console.error(`❌ ERROR: Production file is empty (0 bytes): ${relPath}`);
+    continue;
+  }
+  const stats = fs.statSync(filePath);
+  if (stats.size === 0) {
+    console.error(`❌ ERROR: Production file is empty (0 bytes): ${relPath}`);
+    hasError = true;
+    continue;
+  }
+  if (relPath.endsWith('.png')) {
+    const buf = fs.readFileSync(filePath);
+    if (buf.length < 24 || buf.subarray(0, 8).toString('hex') !== PNG_SIG) {
+      console.error(`❌ ERROR: Invalid PNG signature: ${relPath}`);
       hasError = true;
-    } else {
-      console.log(`  ✓ Found: ${relPath} (${(stats.size / 1024).toFixed(1)} KB)`);
+      continue;
     }
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    if (w <= 0 || h <= 0) {
+      console.error(`❌ ERROR: Invalid PNG dimensions (${w}x${h}): ${relPath}`);
+      hasError = true;
+      continue;
+    }
+    if (relPath === 'og-image.png' && (w !== 1200 || h !== 630)) {
+      console.error(`❌ ERROR: og-image.png must be 1200x630, got ${w}x${h}`);
+      hasError = true;
+      continue;
+    }
+    console.log(`  ✓ Verified PNG: ${relPath} (${w}x${h}, ${(stats.size / 1024).toFixed(1)} KB)`);
+  } else {
+    console.log(`  ✓ Found: ${relPath} (${(stats.size / 1024).toFixed(1)} KB)`);
   }
 }
 
@@ -69,6 +95,33 @@ if (fs.existsSync(gverifyPath)) {
     hasError = true;
   } else {
     console.log('  ✓ Google Search Console verification file verified.');
+  }
+}
+
+// Validate service worker SPA denylist excludes SEO & API paths
+const swPath = path.join(DIST_DIR, 'sw.js');
+if (fs.existsSync(swPath)) {
+  const sw = fs.readFileSync(swPath, 'utf8');
+  const checks = [
+    ['sitemap', sw.includes('sitemap')],
+    ['robots', sw.includes('robots')],
+    ['google010f1391b082e7a5', sw.includes('google010f1391b082e7a5')],
+    ['/api/', sw.includes('api')],
+  ];
+  for (const [label, ok] of checks) {
+    if (!ok) {
+      console.error(`❌ ERROR: dist/sw.js does not exclude ${label} from SPA navigation fallback.`);
+      hasError = true;
+    }
+  }
+  console.log('  ✓ Service worker navigation denylist verified.');
+}
+
+// Safety: ensure no private/temporary/review files leaked into dist/
+for (const forbidden of ['.env', '.learnml-cert-store.json', 'owner-review', '.qa-artifacts']) {
+  if (fs.existsSync(path.join(DIST_DIR, forbidden))) {
+    console.error(`❌ ERROR: Forbidden file/folder leaked into dist/: ${forbidden}`);
+    hasError = true;
   }
 }
 

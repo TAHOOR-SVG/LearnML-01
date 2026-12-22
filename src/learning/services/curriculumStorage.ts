@@ -18,7 +18,57 @@ export const ACADEMY_STORAGE_KEYS = {
   bookmarks: 'learnml_bookmarks_v1',
   notes: 'learnml_notes_v1',
   revision: 'learnml_revision_v1',
+  readerPrefs: 'learnbit_reader_prefs_v1',
 } as const;
+
+export interface ReaderPreferences {
+  textSize: 'sm' | 'md' | 'lg';
+  lineSpacing: 'normal' | 'relaxed' | 'loose';
+  focusMode: boolean;
+}
+
+export const DEFAULT_READER_PREFERENCES: ReaderPreferences = {
+  textSize: 'md',
+  lineSpacing: 'relaxed',
+  focusMode: false,
+};
+
+export function readReaderPreferences(
+  backend: StorageBackend | null = getStorage(),
+): ReaderPreferences {
+  const raw = safeRead<Partial<ReaderPreferences>>(
+    ACADEMY_STORAGE_KEYS.readerPrefs,
+    {},
+    backend,
+  );
+  return {
+    textSize: raw.textSize === 'sm' || raw.textSize === 'lg' ? raw.textSize : 'md',
+    lineSpacing:
+      raw.lineSpacing === 'normal' || raw.lineSpacing === 'loose'
+        ? raw.lineSpacing
+        : 'relaxed',
+    focusMode: Boolean(raw.focusMode),
+  };
+}
+
+export function writeReaderPreferences(
+  prefs: ReaderPreferences,
+  backend: StorageBackend | null = getStorage(),
+): boolean {
+  return safeWrite(ACADEMY_STORAGE_KEYS.readerPrefs, prefs, backend);
+}
+
+export function resetReaderPreferences(
+  backend: StorageBackend | null = getStorage(),
+): ReaderPreferences {
+  safeWrite(ACADEMY_STORAGE_KEYS.readerPrefs, DEFAULT_READER_PREFERENCES, backend);
+  return DEFAULT_READER_PREFERENCES;
+}
+
+export function getNotesStorageKey(uid?: string | null): string {
+  const cleanUid = typeof uid === 'string' ? uid.trim().replace(/[^a-zA-Z0-9_-]/g, '') : '';
+  return cleanUid ? `${ACADEMY_STORAGE_KEYS.notes}__${cleanUid}` : ACADEMY_STORAGE_KEYS.notes;
+}
 
 export const REVISION_INTERVAL_DAYS: readonly (1 | 3 | 7 | 14 | 30)[] = [
   1, 3, 7, 14, 30,
@@ -382,37 +432,48 @@ export function removeBookmark(
 
 export function readStudyNotes(
   backend: StorageBackend | null = getStorage(),
+  uid?: string | null,
 ): StudyNote[] {
-  const raw = safeRead<StudyNote[]>(ACADEMY_STORAGE_KEYS.notes, [], backend);
+  const key = getNotesStorageKey(uid);
+  const raw = safeRead<StudyNote[]>(key, [], backend);
   return Array.isArray(raw) ? raw : [];
 }
 
 export function saveStudyNote(
   note: Omit<StudyNote, 'id' | 'updatedAtIso'> & { id?: string },
   backend: StorageBackend | null = getStorage(),
+  uid?: string | null,
 ): StudyNote[] {
-  const existing = readStudyNotes(backend);
+  const result = saveStudyNoteWithStatus(note, backend, uid);
+  return result.notes;
+}
+
+export function saveStudyNoteWithStatus(
+  note: Omit<StudyNote, 'id' | 'updatedAtIso'> & { id?: string },
+  backend: StorageBackend | null = getStorage(),
+  uid?: string | null,
+): { ok: boolean; notes: StudyNote[]; savedNote: StudyNote | null } {
+  const key = getNotesStorageKey(uid);
+  const existing = readStudyNotes(backend, uid);
   const now = new Date().toISOString();
   const cleanContent = note.content.trim();
-  if (!cleanContent) return existing;
+  if (!cleanContent) return { ok: false, notes: existing, savedNote: null };
 
   let next: StudyNote[];
+  let savedNote: StudyNote;
   if (note.id && existing.some((n) => n.id === note.id)) {
-    next = existing.map((n) =>
-      n.id === note.id
-        ? {
-            ...n,
-            moduleId: note.moduleId,
-            moduleTitle: note.moduleTitle,
-            lessonId: note.lessonId,
-            lessonTitle: note.lessonTitle,
-            content: cleanContent,
-            updatedAtIso: now,
-          }
-        : n,
-    );
+    savedNote = {
+      id: note.id,
+      moduleId: note.moduleId,
+      moduleTitle: note.moduleTitle,
+      lessonId: note.lessonId,
+      lessonTitle: note.lessonTitle,
+      content: cleanContent,
+      updatedAtIso: now,
+    };
+    next = existing.map((n) => (n.id === note.id ? savedNote : n));
   } else {
-    const newNote: StudyNote = {
+    savedNote = {
       id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       moduleId: note.moduleId,
       moduleTitle: note.moduleTitle,
@@ -421,26 +482,41 @@ export function saveStudyNote(
       content: cleanContent,
       updatedAtIso: now,
     };
-    next = [newNote, ...existing];
+    next = [savedNote, ...existing];
   }
-  safeWrite(ACADEMY_STORAGE_KEYS.notes, next, backend);
-  notifyAcademyChange();
-  return next;
+  const ok = safeWrite(key, next, backend);
+  if (ok) notifyAcademyChange();
+  return { ok, notes: ok ? next : existing, savedNote: ok ? savedNote : null };
 }
 
 export function deleteStudyNote(
   id: string,
   backend: StorageBackend | null = getStorage(),
+  uid?: string | null,
 ): StudyNote[] {
-  const next = readStudyNotes(backend).filter((n) => n.id !== id);
-  safeWrite(ACADEMY_STORAGE_KEYS.notes, next, backend);
+  const key = getNotesStorageKey(uid);
+  const next = readStudyNotes(backend, uid).filter((n) => n.id !== id);
+  safeWrite(key, next, backend);
   notifyAcademyChange();
   return next;
 }
 
+export function deleteStudyNoteWithStatus(
+  id: string,
+  backend: StorageBackend | null = getStorage(),
+  uid?: string | null,
+): { ok: boolean; notes: StudyNote[] } {
+  const key = getNotesStorageKey(uid);
+  const existing = readStudyNotes(backend, uid);
+  const next = existing.filter((n) => n.id !== id);
+  const ok = safeWrite(key, next, backend);
+  if (ok) notifyAcademyChange();
+  return { ok, notes: ok ? next : existing };
+}
+
 export function formatNotesAsMarkdown(notes: StudyNote[]): string {
   const lines: string[] = [
-    '# LearnML Personal Study Notes',
+    '# Learnbit Personal Study Notes',
     `Exported: ${new Date().toLocaleString()}`,
     `Stored locally on device (${notes.length} note${notes.length === 1 ? '' : 's'})`,
     '',
@@ -662,7 +738,7 @@ export function generateDeterministicRoadmap(
     {
       title: 'Handwritten Digit Recognition Lab',
       route: '/experiments/digit-recognition',
-      reason: 'Observe a 784->96->48->10 neural network classify 28x28 drawings.',
+      reason: 'Observe a 784 → 96 → 48 → 10 neural network classify 28×28 drawings.',
     },
     {
       title: 'Interactive KNN Playground',

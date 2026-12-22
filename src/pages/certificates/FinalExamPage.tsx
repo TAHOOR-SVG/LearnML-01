@@ -16,12 +16,16 @@ import { useMobileUI } from '../../components/mobile/MobileUIContext';
 import { BottomSheet } from '../../components/mobile/BottomSheet';
 import {
   DEFAULT_COURSE_ID,
+  confirmCertificateName,
+  fetchEligibility,
   resumeFinalExam,
   saveExamAnswer,
   startFinalExam,
   submitFinalExam,
 } from '../../services/certificationApi';
-import type { ActiveExamPayload } from '../../shared/certificationTypes';
+import { auth } from '../../services/firebase';
+import { CertificatePreviewCard } from './CertificatePreviewCard';
+import type { ActiveExamPayload, EligibilityCheckResponse } from '../../shared/certificationTypes';
 
 type SyncBadgeState = 'saved' | 'saving' | 'offline' | 'pending' | 'error';
 
@@ -38,6 +42,12 @@ export const FinalExamPage: React.FC = () => {
   const { setFullscreenOverlay } = useMobileUI();
 
   const [checking, setChecking] = useState(true);
+  const [eligibility, setEligibility] = useState<EligibilityCheckResponse | null>(null);
+  const [preExamStep, setPreExamStep] = useState<'name' | 'instructions'>('name');
+  const [fullNameInput, setFullNameInput] = useState('');
+  const [nameSpellingConfirmed, setNameSpellingConfirmed] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState('');
   const [pledgeChecked, setPledgeChecked] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
@@ -73,18 +83,27 @@ export const FinalExamPage: React.FC = () => {
     setRemainingMs(Math.max(0, Date.parse(payload.expiresAt) - serverNowMs));
   }, []);
 
-  // Try resuming existing active attempt on load
+  // Try resuming existing active attempt on load & fetch eligibility for name confirmation
   useEffect(() => {
     let cancelled = false;
     setChecking(true);
-    void resumeFinalExam(courseId)
-      .then((res) => {
-        if (!cancelled && res?.exam) {
-          applyExamPayload(res.exam);
+    void Promise.allSettled([resumeFinalExam(courseId), fetchEligibility(courseId)])
+      .then(([resumeRes, eligRes]) => {
+        if (cancelled) return;
+        if (eligRes.status === 'fulfilled') {
+          setEligibility(eligRes.value);
+          const seedName =
+            eligRes.value.confirmedCertificateName ||
+            auth?.currentUser?.displayName ||
+            '';
+          setFullNameInput(seedName);
+        } else {
+          const fallbackName = auth?.currentUser?.displayName || '';
+          setFullNameInput(fallbackName);
         }
-      })
-      .catch(() => {
-        // Show pre-exam start screen cleanly
+        if (resumeRes.status === 'fulfilled' && resumeRes.value?.exam) {
+          applyExamPayload(resumeRes.value.exam);
+        }
       })
       .finally(() => {
         if (!cancelled) setChecking(false);
@@ -178,12 +197,39 @@ export const FinalExamPage: React.FC = () => {
     return () => window.removeEventListener('beforeunload', handler);
   }, [exam]);
 
+  const handleConfirmName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingName) return;
+    const trimmed = fullNameInput.trim();
+    if (trimmed.length < 2) {
+      setNameError('Please enter your full name (at least 2 characters).');
+      return;
+    }
+    if (!nameSpellingConfirmed) {
+      setNameError('Please confirm that your name spelling is correct.');
+      return;
+    }
+    setSavingName(true);
+    setNameError('');
+    try {
+      const saved = await confirmCertificateName(trimmed, courseId);
+      setFullNameInput(saved.confirmedCertificateName);
+      setPreExamStep('instructions');
+    } catch (err) {
+      setNameError(
+        err instanceof Error ? err.message : 'Unable to save your certificate name. Please try again.',
+      );
+    } finally {
+      setSavingName(false);
+    }
+  };
+
   const handleStart = async () => {
     if (!pledgeChecked || starting) return;
     setStarting(true);
     setStartError('');
     try {
-      const res = await startFinalExam(true, courseId);
+      const res = await startFinalExam(true, courseId, fullNameInput.trim() || undefined);
       applyExamPayload(res.exam);
     } catch (err) {
       setStartError(err instanceof Error ? err.message : 'Unable to start the final examination.');
@@ -255,57 +301,189 @@ export const FinalExamPage: React.FC = () => {
     );
   }
 
-  // Pre-exam instructions & honour pledge confirmation
+  // Pre-exam blocked states (One Account = One Certificate policy)
+  if (!exam && eligibility && (eligibility.reasonCode === 'already_certified' || eligibility.reasonCode === 'revoked_certificate')) {
+    const isRevoked = eligibility.reasonCode === 'revoked_certificate';
+    return (
+      <div className="min-h-[100dvh] bg-[#FCFAF6] flex items-center justify-center p-4">
+        <div className="w-full max-w-lg rounded-[24px] border border-[#E5E2EE] bg-white p-6 sm:p-8 shadow-sm space-y-5">
+          <p className={`font-mono text-[11px] uppercase tracking-[0.16em] font-semibold ${isRevoked ? 'text-red-700' : 'text-[#6842FA]'}`}>
+            {isRevoked ? 'Certificate Status Notice' : 'Already Certified'}
+          </p>
+          <h1 className="font-serif text-[28px] sm:text-[34px] leading-[1.15] text-[#141329]">
+            {isRevoked ? 'Duplicate attempts are blocked.' : 'You have already earned this certificate.'}
+          </h1>
+          <p className="text-sm text-[#4B4962] leading-relaxed">
+            {eligibility.statusMessage}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              to="/certificates/mine"
+              className="inline-flex items-center px-5 py-2.5 rounded-[12px] bg-[#141329] text-white text-sm font-bold hover:bg-[#6842FA] transition-colors"
+            >
+              View My Certificates
+            </Link>
+            <Link
+              to="/certificates"
+              className="inline-flex items-center px-4 py-2.5 rounded-[12px] border border-[#E5E2EE] text-xs font-semibold text-[#4B4962] hover:text-[#141329]"
+            >
+              Back to Certification Centre
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Step 1: Pre-exam Certificate Name Confirmation (zero timer or attempt consumed)
+  if (!exam && preExamStep === 'name') {
+    const courseTitle = eligibility?.program.title || 'Machine Learning Foundations and Applications';
+    return (
+      <div className="min-h-[100dvh] bg-[#FCFAF6] flex items-center justify-center p-4 py-8">
+        <form
+          onSubmit={handleConfirmName}
+          className="w-full max-w-2xl rounded-[24px] border border-[#E5E2EE] bg-white p-6 sm:p-8 shadow-sm space-y-6"
+        >
+          <div className="space-y-2">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
+              Step 1 of 2 · Certificate Details
+            </p>
+            <h1 className="font-serif text-[28px] sm:text-[34px] leading-[1.12] text-[#141329]">
+              How should your name appear on your certificate?
+            </h1>
+            <p className="text-sm text-[#4B4962] leading-relaxed">
+              This name is locked onto your exam record before the timer begins. Confirming your name does not start the exam or consume an attempt.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="cert-full-name" className="block text-xs font-bold text-[#141329]">
+              Full Name on Certificate
+            </label>
+            <input
+              id="cert-full-name"
+              type="text"
+              value={fullNameInput}
+              onChange={(e) => {
+                setFullNameInput(e.target.value);
+                if (nameError) setNameError('');
+              }}
+              placeholder="Enter your full name exactly as you want it printed"
+              maxLength={90}
+              required
+              autoComplete="name"
+              className="w-full min-h-[48px] px-4 rounded-[12px] border border-[#D8D4E8] bg-[#FCFAF6] text-base font-medium text-[#141329] focus:outline-none focus:border-[#6842FA] focus:ring-2 focus:ring-[#6842FA]/15"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <p className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[#666380]">
+              Live Certificate Preview
+            </p>
+            <CertificatePreviewCard
+              recipientName={fullNameInput.trim() || 'Your Full Name'}
+              courseTitle={courseTitle}
+              scorePercent={96}
+              showScore
+              isSample
+              showQr={false}
+            />
+          </div>
+
+          <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-[#F5F2FF] border border-[#DDD5FE] cursor-pointer text-xs text-[#141329]">
+            <input
+              type="checkbox"
+              checked={nameSpellingConfirmed}
+              onChange={(e) => {
+                setNameSpellingConfirmed(e.target.checked);
+                if (nameError) setNameError('');
+              }}
+              className="mt-0.5 accent-[#6842FA] w-4 h-4 shrink-0"
+            />
+            <span className="font-medium leading-relaxed">
+              I confirm that my full name above is spelled correctly and understand it will be printed immutably on my Learnbit certificate if I pass.
+            </span>
+          </label>
+
+          {nameError && (
+            <div className="rounded-[12px] border border-red-200 bg-red-50 p-3 text-xs text-red-900 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{nameError}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <Link
+              to="/certificates"
+              className="px-4 py-2.5 rounded-[12px] border border-[#E5E2EE] text-xs font-semibold text-[#4B4962] hover:text-[#141329]"
+            >
+              Go Back
+            </Link>
+            <button
+              type="submit"
+              disabled={savingName || !nameSpellingConfirmed || fullNameInput.trim().length < 2}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-[12px] bg-[#6842FA] text-white text-sm font-bold hover:bg-[#5532E0] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>{savingName ? 'Saving…' : 'Confirm Name & Continue'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // Step 2: Pre-exam instructions & honour pledge confirmation
   if (!exam) {
     return (
-      <div className="min-h-[100dvh] bg-[#F9FAF7] flex items-center justify-center p-4">
-        <div className="w-full max-w-xl rounded-[24px] border border-[#DCE4DF] bg-white p-6 sm:p-8 shadow-sm space-y-6">
+      <div className="min-h-[100dvh] bg-[#FCFAF6] flex items-center justify-center p-4">
+        <div className="w-full max-w-xl rounded-[24px] border border-[#E5E2EE] bg-white p-6 sm:p-8 shadow-sm space-y-6">
           <div className="space-y-2">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#086B57] font-semibold">
-              Formal Final Examination
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#6842FA] font-semibold">
+              Step 2 of 2 · Formal Final Examination
             </p>
-            <h1 className="font-serif text-[30px] sm:text-[36px] leading-[1.1] text-[#14213D]">
+            <h1 className="font-serif text-[30px] sm:text-[36px] leading-[1.1] text-[#141329]">
               Ready when you are.
             </h1>
-            <p className="text-sm text-[#52615D] leading-relaxed">
-              This timed examination unlocks your independent Learnbit certificate. Read the rules carefully before starting.
+            <p className="text-sm text-[#4B4962] leading-relaxed">
+              Certificate name locked as <strong className="text-[#141329]">{fullNameInput.trim()}</strong>. Read the rules carefully before starting.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
-              <p className="font-mono text-[#52615D] uppercase text-[10px]">Questions</p>
-              <p className="text-lg font-extrabold text-[#14213D] mt-0.5 tabular-nums">50 × 2 marks</p>
+            <div className="rounded-[14px] bg-[#FCFAF6] border border-[#E5E2EE] p-3.5">
+              <p className="font-mono text-[#666380] uppercase text-[10px]">Questions</p>
+              <p className="text-lg font-extrabold text-[#141329] mt-0.5 tabular-nums">50 × 2 marks</p>
             </div>
-            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
-              <p className="font-mono text-[#52615D] uppercase text-[10px]">Duration</p>
-              <p className="text-lg font-extrabold text-[#14213D] mt-0.5 tabular-nums">60 minutes</p>
+            <div className="rounded-[14px] bg-[#FCFAF6] border border-[#E5E2EE] p-3.5">
+              <p className="font-mono text-[#666380] uppercase text-[10px]">Duration</p>
+              <p className="text-lg font-extrabold text-[#141329] mt-0.5 tabular-nums">60 minutes</p>
             </div>
-            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
-              <p className="font-mono text-[#52615D] uppercase text-[10px]">Passing Score</p>
-              <p className="text-lg font-extrabold text-[#086B57] mt-0.5 tabular-nums">80% (80/100)</p>
+            <div className="rounded-[14px] bg-[#FCFAF6] border border-[#E5E2EE] p-3.5">
+              <p className="font-mono text-[#666380] uppercase text-[10px]">Passing Score</p>
+              <p className="text-lg font-extrabold text-[#6842FA] mt-0.5 tabular-nums">80% (80/100)</p>
             </div>
-            <div className="rounded-[14px] bg-[#F9FAF7] border border-[#E5ECE8] p-3.5">
-              <p className="font-mono text-[#52615D] uppercase text-[10px]">Retest Rules</p>
-              <p className="text-sm sm:text-base font-extrabold text-[#14213D] mt-0.5">30m wait · 3 / 24h</p>
+            <div className="rounded-[14px] bg-[#FCFAF6] border border-[#E5E2EE] p-3.5">
+              <p className="font-mono text-[#666380] uppercase text-[10px]">Retest Rules</p>
+              <p className="text-sm sm:text-base font-extrabold text-[#141329] mt-0.5">30m wait · 3 / 24h</p>
             </div>
           </div>
 
-          <ul className="space-y-2 text-xs text-[#475569] leading-relaxed list-disc pl-5">
+          <ul className="space-y-2 text-xs text-[#4B4962] leading-relaxed list-disc pl-5">
             <li>No negative marking. Unanswered questions earn 0 marks.</li>
             <li>You may retry after a 30-minute cooldown, up to 3 attempts per rolling 24 hours.</li>
+            <li>One verified certificate is issued per account for this course.</li>
             <li>Ask Bitty AI Tutor is paused server-side during your active attempt.</li>
             <li>Your timer runs continuously on the server and cannot be paused after starting.</li>
             <li>Answers auto-save securely. Refreshing safely resumes your active session.</li>
-            <li>Passing never alters or skips your curriculum lesson history.</li>
           </ul>
 
-          <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-[#F4F9F6] border border-[#BCD2C7] cursor-pointer text-xs text-[#14213D]">
+          <label className="flex items-start gap-3 p-3.5 rounded-[14px] bg-[#F5F2FF] border border-[#DDD5FE] cursor-pointer text-xs text-[#141329]">
             <input
               type="checkbox"
               checked={pledgeChecked}
               onChange={(e) => setPledgeChecked(e.target.checked)}
-              className="mt-0.5 accent-[#086B57] w-4 h-4 shrink-0"
+              className="mt-0.5 accent-[#6842FA] w-4 h-4 shrink-0"
             />
             <span className="font-medium leading-relaxed">
               I confirm that I will complete this formal examination independently and honestly without external assistance.
@@ -320,20 +498,21 @@ export const FinalExamPage: React.FC = () => {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <Link
-              to="/certificates"
-              className="px-4 py-2.5 rounded-[12px] border border-[#DCE4DF] text-xs font-semibold text-[#52615D] hover:text-[#14213D]"
+            <button
+              type="button"
+              onClick={() => setPreExamStep('name')}
+              className="px-4 py-2.5 rounded-[12px] border border-[#E5E2EE] text-xs font-semibold text-[#4B4962] hover:text-[#141329] cursor-pointer"
             >
-              Back to Certification Centre
-            </Link>
+              Edit Name
+            </button>
             <button
               type="button"
               disabled={!pledgeChecked || starting}
               onClick={handleStart}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-[12px] bg-[#086B57] text-white text-sm font-bold hover:bg-[#065444] transition-colors disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-[12px] bg-[#6842FA] text-white text-sm font-bold hover:bg-[#5532E0] transition-colors disabled:opacity-50 cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
-              <span>{starting ? 'Starting…' : 'Start Exam Now'}</span>
+              <span>{starting ? 'Starting…' : 'Start Assessment'}</span>
             </button>
           </div>
         </div>

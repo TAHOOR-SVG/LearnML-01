@@ -39,6 +39,7 @@ export type EligibilityReasonCode =
   | 'cooldown_active'
   | 'rate_limited_24h'
   | 'already_certified'
+  | 'revoked_certificate'
   | 'eligible';
 
 export interface ExamTopicQuota {
@@ -113,8 +114,9 @@ export interface EligibilityCheckResponse {
   bestScorePercent: number | null;
   bestPassedAttemptId: string | null;
   issuedCertificateId: string | null;
+  issuedCertificateStatus?: CertificateStatus | null;
   attemptCount: number;
-  storagePersistenceMode: 'file' | 'memory';
+  storagePersistenceMode: 'firestore' | 'file' | 'ephemeral_tmp' | 'memory';
 }
 
 /**
@@ -150,6 +152,7 @@ export interface ActiveExamPayload {
   questions: ClientExamQuestion[];
   answers: Record<string, number>;
   flaggedIds: string[];
+  confirmedCertificateName?: string | null;
 }
 
 export interface TopicScoreBreakdown {
@@ -221,6 +224,7 @@ export interface StudentCertificateRecord {
   status: CertificateStatus;
   showScorePublicly: boolean;
   verificationUrl: string;
+  signedVerificationUrl?: string | null;
   templateVersion: string;
   examConfigVersion: string;
   disclaimer: string;
@@ -237,7 +241,7 @@ export interface StudentCertificateRecord {
  * NEVER includes private UID, email address, internal attempt IDs, or exam answers.
  */
 export interface PublicVerificationResponse {
-  state: 'valid' | 'revoked' | 'superseded' | 'invalid' | 'unavailable';
+  state: 'valid' | 'revoked' | 'superseded' | 'invalid' | 'unavailable' | 'sample';
   verified: boolean;
   verificationId?: string;
   certificateId?: string;

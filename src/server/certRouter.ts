@@ -1,5 +1,9 @@
 import express, { type Request, type Response, type Router } from 'express';
-import { verifyRequestPrincipal } from './authVerify';
+import {
+  sendAuthFailureResponse,
+  verifyRequestPrincipal,
+  type VerifiedPrincipal,
+} from './authVerify';
 import { defaultCertStore, type CertificationStore } from './certStore';
 import {
   ML_FOUNDATIONS_COURSE_ID,
@@ -34,16 +38,10 @@ function courseIdFrom(raw: unknown): string {
 
 function rejectUnauthenticated(
   res: Response,
-  principal: { revoked?: boolean },
+  principal: VerifiedPrincipal,
   fallbackMsg = 'Please sign in.',
 ) {
-  return res.status(401).json({
-    error: principal.revoked
-      ? 'Your session was signed out from all devices. Please sign in again.'
-      : fallbackMsg,
-    code: principal.revoked ? 'token_revoked' : 'unauthenticated',
-    revoked: Boolean(principal.revoked),
-  });
+  return sendAuthFailureResponse(res, principal, fallbackMsg);
 }
 
 export function createExamRouter(store: CertificationStore = defaultCertStore): Router {
@@ -86,7 +84,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const courseId = courseIdFrom(req.body?.courseId);
       if (!getProgramById(courseId)) {
@@ -140,7 +138,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const courseId = courseIdFrom(req.body?.courseId);
       const saved = await store.confirmCertificateName(principal.uid, courseId, req.body?.fullName);
@@ -172,11 +170,15 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       }
       const courseId = courseIdFrom(req.body?.courseId);
       const honourPledgeAccepted = Boolean(req.body?.honourPledgeAccepted);
+      const confirmedName =
+        typeof req.body?.confirmedName === 'string' ? req.body.confirmedName : undefined;
       const { attempt, resumed } = await store.startExamAttempt(
         principal.uid,
         principal.emailVerified,
         courseId,
         honourPledgeAccepted,
+        Date.now(),
+        confirmedName,
       );
       res.status(resumed ? 200 : 201).json({
         resumed,
@@ -198,7 +200,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const courseId = courseIdFrom(req.query.courseId);
       const active = await store.getActiveAttempt(principal.uid, courseId);
@@ -222,7 +224,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const attemptId = typeof req.body?.attemptId === 'string' ? req.body.attemptId.trim() : '';
       const questionId = typeof req.body?.questionId === 'string' ? req.body.questionId.trim() : '';
@@ -277,7 +279,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const attemptId = typeof req.body?.attemptId === 'string' ? req.body.attemptId.trim() : '';
       if (!attemptId) {
@@ -303,7 +305,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const attemptId = typeof req.query.attemptId === 'string' ? req.query.attemptId.trim() : '';
       if (!attemptId) {
@@ -329,7 +331,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const courseId =
         typeof req.query.courseId === 'string' && req.query.courseId.trim()
@@ -364,7 +366,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const baseUrl = resolvePublicSiteUrl();
       const certs = await store.listUserCertificates(principal.uid);
@@ -445,6 +447,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       if (!cert) {
         return res.status(404).json({ error: 'Certificate not found.', code: 'not_found' });
       }
+      const sigToken = store.signCredentialToken(cert);
       const { buffer, filename } = await generateCertificatePdfBuffer({
         certificateId: cert.certificateId,
         verificationId: cert.verificationId,
@@ -460,6 +463,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         templateVersion: cert.templateVersion,
         isSample: false,
         verificationBaseUrl: resolvePublicSiteUrl(),
+        signedToken: sigToken || undefined,
       });
 
       res.setHeader('Content-Type', 'application/pdf');
@@ -482,7 +486,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const certId = String(req.params.certificateId || '').trim().toUpperCase();
       const showScorePublicly = Boolean(req.body?.showScorePublicly);
@@ -506,7 +510,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
     try {
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
-        return res.status(401).json({ error: 'Sign in required.', code: 'unauthenticated' });
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
       const certId = String(req.params.certificateId || '').trim().toUpperCase();
       const request = await store.requestNameCorrection(
@@ -552,7 +556,8 @@ export function createVerifyRouter(store: CertificationStore = defaultCertStore)
         });
       }
       const id = String(req.params.verificationId || '').trim();
-      const result = await store.verifyPublicById(id);
+      const sig = typeof req.query.sig === 'string' ? req.query.sig.trim() : undefined;
+      const result = await store.verifyPublicById(id, sig);
       const httpStatus = result.state === 'invalid' ? 404 : 200;
       res.status(httpStatus).json(result);
     } catch {

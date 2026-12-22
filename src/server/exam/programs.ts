@@ -7,13 +7,27 @@ import type {
 
 export const ML_FOUNDATIONS_COURSE_ID = 'ml-foundations-and-applications';
 export const EXAM_CONFIG_VERSION = 'v1.0.0';
-export const CERTIFICATE_TEMPLATE_VERSION = 'v2.0.0';
+export const CERTIFICATE_TEMPLATE_VERSION = 'v3.0.0';
+
+const COURSE_ID_ALIASES: Record<string, string> = {
+  'ml-foundations-and-applications': ML_FOUNDATIONS_COURSE_ID,
+  'ml-foundations': ML_FOUNDATIONS_COURSE_ID,
+  'machine-learning-foundations': ML_FOUNDATIONS_COURSE_ID,
+  'machine-learning-foundations-and-applications': ML_FOUNDATIONS_COURSE_ID,
+  'learnml-ml-foundations': ML_FOUNDATIONS_COURSE_ID,
+  'learnbit-ml-foundations': ML_FOUNDATIONS_COURSE_ID,
+};
+
+export function canonicalizeCourseId(raw: string): string {
+  const cleaned = String(raw || '').trim().toLowerCase();
+  return COURSE_ID_ALIASES[cleaned] || cleaned;
+}
 
 export const CERT_ISSUER_NAME = 'Learnbit';
 export const CERT_ISSUER_SIGNATORY = 'Mulla Tahoor Irfan';
 export const CERT_ISSUER_TITLE = 'Creator & Developer, Learnbit';
 export const CERT_DISCLAIMER =
-  'Issued by Learnbit as an independent certificate of course completion.';
+  'Issued by Learnbit to recognise demonstrated proficiency through its final assessment.';
 export const UNPROCTORED_EXAM_NOTICE =
   'Online unproctored examination completed under the Learnbit student honour pledge.';
 
@@ -218,7 +232,7 @@ export const ML_FOUNDATIONS_PROGRAM: CertificationProgramDefinition = {
 };
 
 export function getProgramById(courseId: string): CertificationProgramDefinition | null {
-  if (courseId === ML_FOUNDATIONS_COURSE_ID) return ML_FOUNDATIONS_PROGRAM;
+  if (canonicalizeCourseId(courseId) === ML_FOUNDATIONS_COURSE_ID) return ML_FOUNDATIONS_PROGRAM;
   return null;
 }
 
