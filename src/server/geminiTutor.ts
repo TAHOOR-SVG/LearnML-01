@@ -99,9 +99,10 @@ export function getTutorConfig() {
   const apiKeys = resolveGeminiApiKeys();
   const hasApiKey = apiKeys.length > 0;
   const rawModel = (process.env.GEMINI_MODEL || '').trim();
-  const model = /^gemini-[a-z0-9.-]{2,48}$/i.test(rawModel)
+  // The legacy default is not a published Gemini text model.
+  const model = rawModel !== 'gemini-3.5-flash-lite' && /^gemini-[a-z0-9.-]{2,48}$/i.test(rawModel)
     ? rawModel
-    : 'gemini-3.5-flash-lite';
+    : 'gemini-3.1-flash-lite';
   const maxInputLength = Math.max(
     500,
     Math.min(8000, Number.parseInt(process.env.AI_MAX_INPUT_LENGTH || '4000', 10) || 4000),
@@ -265,18 +266,23 @@ async function callInteractionWithRetry(params: {
       const client = getClientForKey(apiKey);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const requestPayload: Record<string, unknown> = {
-          model: cfg.model,
-          input: params.input,
-          system_instruction: params.systemInstruction,
-          store: false,
-        };
-        if (params.responseFormat) {
-          requestPayload.response_format = params.responseFormat;
-        }
-
+        const contents = params.input.map(turn => ({
+          role: turn.type === 'model_output' ? 'model' : 'user',
+          parts: turn.content.map(part => ({ text: part.text })),
+        }));
         const response = await Promise.race([
-          client.interactions.create(requestPayload as Parameters<typeof client.interactions.create>[0]),
+          client.models.generateContent({
+            model: cfg.model,
+            contents,
+            config: {
+              systemInstruction: params.systemInstruction,
+              maxOutputTokens: cfg.maxOutputTokens,
+              ...(params.responseFormat ? {
+                responseMimeType: 'application/json',
+                responseJsonSchema: params.responseFormat,
+              } : {}),
+            },
+          }),
           new Promise<never>((_, reject) => {
             timer = setTimeout(
               () => reject(new TutorError(504, 'timeout', 'Ask Bitty took too long to respond. Please try again.')),
@@ -285,7 +291,7 @@ async function callInteractionWithRetry(params: {
           }),
         ]);
 
-        const outputText = (response as { output_text?: string }).output_text;
+        const outputText = response.text;
         if (typeof outputText !== 'string' || !outputText.trim()) {
           throw new TutorError(
             502,
@@ -301,6 +307,8 @@ async function callInteractionWithRetry(params: {
   } catch (lastError: unknown) {
     if (lastError instanceof TutorError) throw lastError;
     const errObj = lastError as { status?: number };
+    // Keep user prompts, API keys and raw provider messages out of logs.
+    console.warn('[tutor] generation failed', cfg.model, Number(errObj?.status) || 'network');
     if (errObj?.status === 429) {
       throw new TutorError(
         429,
