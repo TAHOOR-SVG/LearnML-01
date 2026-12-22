@@ -289,7 +289,7 @@ async function lookupCallerAccountState(
 /**
  * Verifies a Firebase ID token with zero privileged IAM credentials:
  * 1. Cryptographically verifies signature, expiry, issuer, and audience via
- *    `getProjectAuth().verifyIdToken(idToken)` (public Google JWKS, zero IAM needed).
+ *    `(await getProjectAuth())?.verifyIdToken(idToken)` (public Google JWKS, zero IAM needed).
  * 2. Enforces local process revocation (`revokedUidsBeforeMs`) and caller-token
  *    `accounts:lookup` `validSince` / account-disabled status when reachable.
  * 3. Falls back safely to Firebase Auth `accounts:lookup` (which validates the token
@@ -334,7 +334,7 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
   }
 
   const apiKey = getFirebaseConfigApiKey();
-  const projectAuth = getProjectAuth();
+  const projectAuth = await getProjectAuth();
 
   if (projectAuth) {
     try {
