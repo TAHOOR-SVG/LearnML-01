@@ -20,6 +20,7 @@ import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import {
   applyAuthPersistenceMode,
   auth,
+  authPersistenceReady,
   db,
   getStoredAuthPersistenceMode,
   hasConfig,
@@ -143,39 +144,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
-      setFirebaseUser(fbUser);
-      if (fbUser) {
-        setSyncStatus('synced');
-        if (db) {
-          try {
-            const userDocRef = doc(db, 'users', fbUser.uid);
-            const userSnap = await getDoc(userDocRef);
-            if (!userSnap.exists()) {
-              await setDoc(userDocRef, {
-                uid: fbUser.uid,
-                email: fbUser.email || '',
-                displayName: fbUser.displayName || 'LearnML Student',
-                photoURL: fbUser.photoURL || '',
-                createdAt: new Date().toISOString(),
-              });
-            }
-          } catch {
-            // Non-blocking profile initialization
-          }
-        }
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
 
-        const evaluation = evaluateMigrationPrompt({ uid: fbUser.uid });
-        setMigrationSnapshot(evaluation.snapshot);
-        setMigrationModalOpen(evaluation.shouldPrompt);
-      } else {
-        setMigrationModalOpen(false);
-        setSyncStatus(hasConfig ? 'offline' : 'local');
-      }
-      setLoading(false);
+    void authPersistenceReady.then(() => {
+      if (cancelled || !auth) return;
+      unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+        if (cancelled) return;
+        setFirebaseUser(fbUser);
+        if (fbUser) {
+          setSyncStatus('synced');
+          if (db) {
+            try {
+              const userDocRef = doc(db, 'users', fbUser.uid);
+              const userSnap = await getDoc(userDocRef);
+              if (!userSnap.exists()) {
+                await setDoc(userDocRef, {
+                  uid: fbUser.uid,
+                  email: fbUser.email || '',
+                  displayName: fbUser.displayName || 'Learnbit Student',
+                  photoURL: fbUser.photoURL || '',
+                  createdAt: new Date().toISOString(),
+                });
+              }
+            } catch {
+              // Non-blocking profile initialization
+            }
+          }
+
+          const evaluation = evaluateMigrationPrompt({ uid: fbUser.uid });
+          setMigrationSnapshot(evaluation.snapshot);
+          setMigrationModalOpen(evaluation.shouldPrompt);
+        } else {
+          setMigrationModalOpen(false);
+          setSyncStatus(hasConfig ? 'offline' : 'local');
+        }
+        setLoading(false);
+      });
     });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   const logout = useCallback(async () => {
@@ -186,6 +197,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMigrationModalOpen(false);
     clearTransientSessionCaches();
     setSyncStatus(hasConfig ? 'offline' : 'local');
+    try {
+      window.localStorage.setItem('learnbit_auth_signout_ts', String(Date.now()));
+    } catch {
+      // Non-blocking cross-tab signal
+    }
+  }, []);
+
+  // Synchronize sign-out across parallel tabs on the same browser
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'learnbit_auth_signout_ts' && event.newValue) {
+        if (auth && hasConfig && auth.currentUser) {
+          void fbSignOut(auth).catch(() => undefined);
+        }
+        setFirebaseUser(null);
+        setMigrationModalOpen(false);
+        clearTransientSessionCaches();
+        setSyncStatus(hasConfig ? 'offline' : 'local');
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   // Automatically log out and surface notice if backend flags token revocation
@@ -216,7 +250,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ? {
         uid: firebaseUser.uid,
         email: firebaseUser.email,
-        displayName: firebaseUser.displayName || 'LearnML Student',
+        displayName: firebaseUser.displayName || 'Learnbit Student',
         photoURL: firebaseUser.photoURL || null,
         emailVerified: Boolean(firebaseUser.emailVerified),
         createdAt: firebaseUser.metadata.creationTime || new Date().toISOString(),
@@ -258,7 +292,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await applyAuthPersistenceMode(persistenceMode);
     setSyncStatus('syncing');
     try {
-      const cleanName = name.trim().slice(0, 80) || 'LearnML Student';
+      const cleanName = name.trim().slice(0, 80) || 'Learnbit Student';
       const cred = await createUserWithEmailAndPassword(fbAuth, email.trim(), pass);
       if (cred.user) {
         await updateProfile(cred.user, { displayName: cleanName });

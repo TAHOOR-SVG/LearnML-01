@@ -163,7 +163,7 @@ export function explainPythonCode(
 
   const isCurated = Boolean(exercise && curatedHits > 0 && code.trim() === exercise.starterCode.trim());
   const defaultMistakes = [
-    'Forgetting quotes around text strings (e.g. name = LearnML instead of "LearnML").',
+    'Forgetting quotes around text strings (e.g. name = Learnbit instead of "Learnbit").',
     'Misspelling variable names or mixing uppercase and lowercase letters.',
     'Skipping 4-space indentation inside if, for, or def blocks.',
   ];

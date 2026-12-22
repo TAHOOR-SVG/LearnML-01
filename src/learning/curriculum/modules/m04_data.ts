@@ -48,9 +48,9 @@ export const MODULE_04_DATA: CurriculumModule = {
       durationMinutes: 5,
       difficulty: 'Beginner',
       objective: 'Understand how real observations are curated, labelled, and checked for research use.',
-      openingQuestion: 'Where did LearnML’s 60,000 handwritten digits and 9,708 films actually come from?',
+      openingQuestion: 'Where did Learnbit’s 60,000 handwritten digits and 9,708 films actually come from?',
       explanation: [
-        'A dataset is a structured collection of recorded examples gathered so a machine learning algorithm can study patterns. Each LearnML experiment runs on real datasets: MNIST handwritten digits, UCI SMS Spam Collection, and MovieLens latest-small.',
+        'A dataset is a structured collection of recorded examples gathered so a machine learning algorithm can study patterns. Each Learnbit experiment runs on real datasets: MNIST handwritten digits, UCI SMS Spam Collection, and MovieLens latest-small.',
         'Quality beats raw size: 500 accurately labelled, representative examples routinely outperform 50,000 noisy, unverified records.',
       ],
       analogy: {
@@ -173,7 +173,7 @@ export const MODULE_04_DATA: CurriculumModule = {
       knowledgeChecks: [
         makeCheck({
           id: 'm04-l3-q1', moduleId: M, lessonId: 'features-and-labels', concept: 'Features vs Labels',
-          prompt: 'In LearnML’s Fruit Classifier, Weight (g) and Sweetness (1–10) are ______, while Apple/Orange is the ______.',
+          prompt: 'In Learnbit’s Fruit Classifier, Weight (g) and Sweetness (1–10) are ______, while Apple/Orange is the ______.',
           options: ['labels ; feature', 'features ; label'],
           correctIndex: 1,
           explanation: 'Weight and sweetness are input measurements (features); the fruit name is the output target (label).',
@@ -282,8 +282,8 @@ export const MODULE_04_DATA: CurriculumModule = {
           explanation: 'Text strings and raw images lack predefined tabular columns until parsed into vectors.',
         }),
         makeCheck({
-          id: 'm04-l5-q2', moduleId: M, lessonId: 'structured-vs-unstructured', concept: 'LearnML Labs Mapping',
-          prompt: 'In LearnML, how is raw unstructured drawing converted before the MNIST neural network scores it?',
+          id: 'm04-l5-q2', moduleId: M, lessonId: 'structured-vs-unstructured', concept: 'Learnbit Labs Mapping',
+          prompt: 'In Learnbit, how is raw unstructured drawing converted before the MNIST neural network scores it?',
           options: [
             'Grayscale conversion, bounding-box centering, and 28x28 intensity vectorisation.',
             'Sent as plain text words.',
@@ -334,7 +334,7 @@ export const MODULE_04_DATA: CurriculumModule = {
         }),
         makeCheck({
           id: 'm04-l6-q2', moduleId: M, lessonId: 'train-val-test-split', concept: 'Small Data Split Rule', kind: 'scenario',
-          prompt: 'In LearnML’s Fruit Studio, why does the app display "N/A — enable Train/Test split" if you turn off the split or have too few samples?',
+          prompt: 'In Learnbit’s Fruit Studio, why does the app display "N/A — enable Train/Test split" if you turn off the split or have too few samples?',
           options: [
             'To refuse showing fake test accuracy computed on training rows.',
             'Because Logistic Regression only supports 2 rows.',
@@ -394,7 +394,7 @@ export const MODULE_04_DATA: CurriculumModule = {
         }),
         makeCheck({
           id: 'm04-l7-q2', moduleId: M, lessonId: 'data-distribution', concept: 'Distribution Skew',
-          prompt: 'In UCI SMS Spam Collection (~87% legitimate, ~13% spam), why did LearnML use a stratified split?',
+          prompt: 'In UCI SMS Spam Collection (~87% legitimate, ~13% spam), why did Learnbit use a stratified split?',
           options: [
             'So both train and test splits keep the realistic 87/13 spam ratio.',
             'To convert words into images.',

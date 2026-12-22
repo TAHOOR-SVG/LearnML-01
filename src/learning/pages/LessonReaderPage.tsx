@@ -170,7 +170,7 @@ export const LessonReaderPage: React.FC = () => {
 
   usePageTitle(
     activeLesson
-      ? `${activeLesson.title} · ${mod?.shortTitle ?? 'LearnML'}`
+      ? `${activeLesson.title} · ${mod?.shortTitle ?? 'Learnbit'}`
       : 'Lesson Reader',
     activeLesson?.objective ?? 'Interactive ML lesson reader.',
   );

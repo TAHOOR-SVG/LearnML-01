@@ -10,9 +10,9 @@ export const FOUNDATIONS_EXERCISES: CodingExercise[] = [
     title: 'Your First Welcome Message',
     objective: 'Store text in a variable and display a greeting with print().',
     problemStatement: 'Create a variable called `name` with your name (not empty) and print `"Welcome to"`, followed by `name`.',
-    starterCode: 'name = "LearnML"\nprint("Welcome to", name)',
+    starterCode: 'name = "Learnbit"\nprint("Welcome to", name)',
     predictPrompt: 'Before clicking Run, what exact line will appear in Output?',
-    modifyPrompt: 'Change "LearnML" to your own name and run the code again.',
+    modifyPrompt: 'Change "Learnbit" to your own name and run the code again.',
     hints: [
       'Keep quotes around text strings, like name = "Aarav".',
       'Pass both "Welcome to" and name inside print(...).',

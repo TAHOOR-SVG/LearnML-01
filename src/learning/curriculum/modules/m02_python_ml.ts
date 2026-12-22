@@ -377,7 +377,7 @@ export const MODULE_02_PYTHON_ML: CurriculumModule = {
       openingQuestion: 'Why does `np.array([2, 4]) * 3` multiply every number at once while a plain Python list repeats itself 3 times?',
       explanation: [
         'NumPy is the backbone of numerical Python. Its core `ndarray` stores numbers of the same type contiguously in memory so operations like adding biases, normalising pixels by 255.0, or taking dot products apply element-by-element without slow Python loops.',
-        'Every `ndarray` exposes `.shape`—for instance, LearnML’s MNIST digit array is `(784,)` or `(28, 28)`. Checking shapes catches dimension mismatches early.',
+        'Every `ndarray` exposes `.shape`—for instance, Learnbit’s MNIST digit array is `(784,)` or `(28, 28)`. Checking shapes catches dimension mismatches early.',
       ],
       analogy: {
         title: 'Tray of Eggs vs Individual Carrying',

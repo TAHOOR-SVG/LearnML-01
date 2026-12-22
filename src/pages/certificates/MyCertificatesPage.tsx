@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import QRCode from 'qrcode';
+import { useAuth } from '../../services/AuthContext';
 import {
   downloadCertificatePdfFile,
   fetchMyCertificates,
@@ -224,6 +225,10 @@ async function exportCertificatePng(cert: StudentCertificateRecord) {
 }
 
 export const MyCertificatesPage: React.FC = () => {
+  const { user } = useAuth();
+  const activeUid = user?.uid ?? null;
+  const requestIdRef = useRef(0);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [certs, setCerts] = useState<StudentCertificateRecord[]>([]);
@@ -235,20 +240,41 @@ export const MyCertificatesPage: React.FC = () => {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
+    if (!activeUid) {
+      setCerts([]);
+      setError('Please sign in to view your issued certificates.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const res = await fetchMyCertificates();
+      if (reqId !== requestIdRef.current) return;
+      if (!res || !Array.isArray(res.certificates)) {
+        throw new Error('Certification service returned incomplete certificate data. Please try again.');
+      }
       setCerts(res.certificates);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
+      setCerts([]);
       setError(err instanceof Error ? err.message : 'Could not load certificates.');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeUid]);
 
   useEffect(() => {
+    setCerts([]);
+    setViewerCert(null);
+    setCorrectionCert(null);
     void load();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [load]);
 
   const copyText = async (key: string, value: string) => {
@@ -341,8 +367,15 @@ export const MyCertificatesPage: React.FC = () => {
       )}
 
       {!loading && error && (
-        <div className="rounded-[18px] border border-red-200 bg-red-50 p-5 text-sm text-red-900">
-          {error}
+        <div className="rounded-[18px] border border-red-200 bg-red-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-red-900">
+          <p className="font-semibold">{error}</p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="px-4 py-2 rounded-[10px] border border-red-300 bg-white text-xs font-bold text-red-900 hover:bg-red-100 cursor-pointer shrink-0 w-fit"
+          >
+            Try again
+          </button>
         </div>
       )}
 

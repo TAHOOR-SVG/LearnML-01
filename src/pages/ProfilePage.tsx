@@ -737,7 +737,9 @@ export const ProfilePage: React.FC = () => {
               <span className="text-[11px] font-bold uppercase tracking-wider">Streak</span>
               <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
             </div>
-            <p className="text-2xl font-extrabold text-[#14213D] tabular-nums">{streakDays} days</p>
+            <p className="text-2xl font-extrabold text-[#14213D] tabular-nums">
+              {streakDays} {streakDays === 1 ? 'day' : 'days'}
+            </p>
             <p className="text-[11px] text-[#52615D]">Consistent activity</p>
           </div>
 

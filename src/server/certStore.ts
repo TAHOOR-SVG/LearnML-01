@@ -308,7 +308,7 @@ export class CertificationStore {
   }
 
   /**
-   * Synchronous fast check used by unit tests and Ask LearnML tutor endpoints
+   * Synchronous fast check used by unit tests and Ask Bitty tutor endpoints
    * to block AI help while an authenticated student has an active formal examination.
    */
   isExamActiveForUser(uid: string | null | undefined, nowMs = Date.now()): boolean {

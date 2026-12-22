@@ -145,7 +145,7 @@ const ERROR_TEMPLATES: Record<string, ErrorTemplate> = {
     summaryEn: (msg) =>
       `The requested file path does not exist inside the isolated browser filesystem (${msg}).`,
     fixEn: () =>
-      'Use LearnML built-in dataset paths such as /data/iris.csv or /data/student_performance.csv.',
+      'Use Learnbit built-in dataset paths such as /data/iris.csv or /data/student_performance.csv.',
     titleHinglish: 'File nahi mili',
     summaryHinglish: (msg) =>
       `Diya gaya file path browser workspace mein available nahi hai (${msg}).`,

@@ -21,17 +21,17 @@ function AiMlDlHierarchySim() {
     ai: {
       title: 'Artificial Intelligence (Outer Layer)',
       desc: 'Any computer system performing intelligent-looking tasks—including hand-written chess trees, GPS Dijkstra routing, AND Machine Learning.',
-      example: 'Example: Traffic route shortest-path finder + LearnML platform.',
+      example: 'Example: Traffic route shortest-path finder + Learnbit platform.',
     },
     ml: {
       title: 'Machine Learning (Middle Layer)',
       desc: 'Software that learns mathematical rules directly from labelled or unlabelled examples rather than static manual if-else code.',
-      example: 'Example: LearnML Spam Naive Bayes, KNN Playground, Decision Trees.',
+      example: 'Example: Learnbit Spam Naive Bayes, KNN Playground, Decision Trees.',
     },
     dl: {
       title: 'Deep Learning (Inner Layer)',
       desc: 'Multi-layer Artificial Neural Networks transforming raw pixels, text tokens, or audio waveforms hierarchically.',
-      example: 'Example: LearnML MNIST Dense MLP (784 -> 96 -> 48 -> 10) & Transformers.',
+      example: 'Example: Learnbit MNIST Dense MLP (784 -> 96 -> 48 -> 10) & Transformers.',
     },
   };
 
@@ -1206,7 +1206,7 @@ const SIMULATION_MAP: Record<
 > = {
   'ai-ml-dl-hierarchy': {
     title: 'Interactive Diagram · AI, ML & Deep Learning',
-    subtitle: 'Tap each nested layer to inspect real examples inside LearnML and daily software.',
+    subtitle: 'Tap each nested layer to inspect real examples inside Learnbit and daily software.',
     Component: AiMlDlHierarchySim,
   },
   'rules-vs-ml-classifier': {

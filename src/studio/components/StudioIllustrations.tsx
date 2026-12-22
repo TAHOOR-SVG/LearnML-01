@@ -15,7 +15,7 @@ export const StudioPipelineIllustration: React.FC = () => {
         viewBox="0 0 580 132"
         className="w-full max-w-[900px] mx-auto h-auto block"
         role="img"
-        aria-label="LearnML Studio pipeline from Dataset to Preparation to Model to Prediction"
+        aria-label="Learnbit Studio pipeline from Dataset to Preparation to Model to Prediction"
       >
         <defs>
           <pattern id="studio-grid" width="20" height="20" patternUnits="userSpaceOnUse">

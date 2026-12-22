@@ -125,7 +125,7 @@ export function evaluateBadges(stats: StudentStatsInput): AchievementBadge[] {
     {
       id: 'ml_explorer',
       title: 'Machine Learning Explorer',
-      description: 'Complete the foundational learning stage in LearnML Academy.',
+      description: 'Complete the foundational learning stage in Learnbit Academy.',
       criteria: 'Foundations stage completed',
       iconType: 'explorer',
       maxProgress: 10,

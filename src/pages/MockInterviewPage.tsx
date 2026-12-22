@@ -93,7 +93,7 @@ export const MockInterviewPage: React.FC = () => {
       throw new Error(
         data.error ||
           (res.status === 503
-            ? 'Live AI mock interviews are not connected yet because the server API key is not configured.'
+            ? 'Live mock interviews are temporarily unavailable. Please try curated quizzes or Smart Revision instead.'
             : 'Could not complete this interview step.'),
       );
     }
@@ -252,7 +252,7 @@ export const MockInterviewPage: React.FC = () => {
 
           {aiAvailable === false && (
             <div className="rounded-xl border border-[#E7D8B1] bg-[#FFFDF6] px-4 py-3 text-xs text-[#6B4E16]">
-              Live AI mock interviews require the server Gemini API key to be configured. You can still review core concepts in{' '}
+              Live mock interviews are temporarily unavailable right now. You can still review core concepts in{' '}
               <Link to="/learn/revision" className="font-semibold text-[#086B57] underline">
                 Smart Revision
               </Link>{' '}

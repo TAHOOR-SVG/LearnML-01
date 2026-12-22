@@ -321,13 +321,13 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
       'Adjust neuron inputs, weights, bias, and ReLU/Sigmoid/Tanh activations interactively.',
       'Explain why non-linear activation functions unlock multi-layer representation.',
       'Trace Forward Propagation, Loss Functions, and Backpropagation conceptually.',
-      'Contrast Dense MLPs (like LearnML’s Digit Lab), CNNs, RNNs, and Transfer Learning.',
+      'Contrast Dense MLPs (like Learnbit’s Digit Lab), CNNs, RNNs, and Transfer Learning.',
     ],
     nextModuleId: 'm11-nlp',
     relatedExperiment: {
-      title: 'Inspect LearnML’s 3-Layer MNIST Network',
+      title: 'Inspect Learnbit’s 3-Layer MNIST Network',
       route: '/experiments/digit-recognition',
-      description: 'Test LearnML’s 784->96->48->10 Dense ReLU + Softmax neural network live.',
+      description: 'Test Learnbit’s 784->96->48->10 Dense ReLU + Softmax neural network live.',
       ctaLabel: 'Open Digit Lab',
     },
     lessonSummaries: [
@@ -359,7 +359,7 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
       'Tokenise sentences interactively and handle punctuation/casing carefully.',
       'Calculate Bag-of-Words vs TF-IDF word rarity weighting cleanly.',
       'Contrast static count vectors against dense Word Embeddings.',
-      'Explain how LearnML’s `sms.json` TF-IDF + Multinomial Naive Bayes works.',
+      'Explain how Learnbit’s `sms.json` TF-IDF + Multinomial Naive Bayes works.',
     ],
     nextModuleId: 'm12-vision',
     relatedExperiment: {
@@ -376,7 +376,7 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
       { id: 'tf-idf', order: 5, title: 'TF-IDF Word Weighting', durationMinutes: 8, difficulty: 'Intermediate', keywords: ['tf-idf', 'rarity'] },
       { id: 'word-embeddings', order: 6, title: 'Word Embeddings', durationMinutes: 7, difficulty: 'Intermediate', keywords: ['embeddings', 'cosine'] },
       { id: 'sentiment-analysis', order: 7, title: 'Sentiment Analysis', durationMinutes: 6, difficulty: 'Beginner', keywords: ['sentiment', 'sarcasm'] },
-      { id: 'text-classification', order: 8, title: 'Text Classification (LearnML Spam Pipeline)', durationMinutes: 7, difficulty: 'Intermediate', keywords: ['spam', 'naive bayes'] },
+      { id: 'text-classification', order: 8, title: 'Text Classification (Learnbit Spam Pipeline)', durationMinutes: 7, difficulty: 'Intermediate', keywords: ['spam', 'naive bayes'] },
     ],
   },
   {
@@ -386,7 +386,7 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
     title: 'Computer Vision',
     shortTitle: 'Computer Vision',
     description:
-      'See how images become pixel grids and RGB channels, explore resizing and 3x3 edge-detection kernels, and contrast image classification, object detection, and CNNs with LearnML’s Digit Lab.',
+      'See how images become pixel grids and RGB channels, explore resizing and 3x3 edge-detection kernels, and contrast image classification, object detection, and CNNs with Learnbit’s Digit Lab.',
     difficulty: 'Intermediate',
     estimatedMinutes: 54,
     prerequisiteIds: ['m10-deep-learning'],
@@ -497,12 +497,12 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
     learningObjectives: [
       'Contrast research notebooks vs reproducible, packaged production ML pipelines.',
       'Explain how saving weights + preprocessing settings keeps training and inference aligned.',
-      'Compare server API inference against private browser-based ML using LearnML itself as an architecture case study.',
+      'Compare server API inference against private browser-based ML using Learnbit itself as an architecture case study.',
       'Detect data drift, monitor live health, and plan safe model retraining.',
     ],
     nextModuleId: 'm16-responsible',
     relatedExperiment: {
-      title: 'Inspect LearnML’s Browser Inference Live',
+      title: 'Inspect Learnbit’s Browser Inference Live',
       route: '/experiments/spam-detection',
       description: 'Run SMS Naive Bayes entirely on your device using shipped `sms.json` vocabulary weights.',
       ctaLabel: 'Open Spam Lab',
@@ -512,7 +512,7 @@ export const CURRICULUM_MODULES_META: ModuleMetadata[] = [
       { id: 'saving-loading-models', order: 2, title: 'Saving and Loading Models', durationMinutes: 6, difficulty: 'Beginner', keywords: ['weights', 'json', 'serialisation'] },
       { id: 'model-inference', order: 3, title: 'Model Inference', durationMinutes: 6, difficulty: 'Beginner', keywords: ['latency', 'batch', 'real-time'] },
       { id: 'apis-for-ml', order: 4, title: 'APIs for ML Predictions', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['rest', 'json', 'contracts'] },
-      { id: 'browser-based-ml', order: 5, title: 'Browser-Based ML (LearnML Case Study)', durationMinutes: 7, difficulty: 'Beginner', keywords: ['privacy', 'offline', 'static'] },
+      { id: 'browser-based-ml', order: 5, title: 'Browser-Based ML (Learnbit Case Study)', durationMinutes: 7, difficulty: 'Beginner', keywords: ['privacy', 'offline', 'static'] },
       { id: 'model-deployment', order: 6, title: 'Model Deployment Strategies', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['canary', 'shadow', 'rollback'] },
       { id: 'monitoring-models', order: 7, title: 'Monitoring Models', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['monitoring', 'latency', 'telemetry'] },
       { id: 'data-drift', order: 8, title: 'Data Drift & Concept Drift', durationMinutes: 7, difficulty: 'Intermediate', keywords: ['drift', 'distribution', 'shift'] },

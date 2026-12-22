@@ -55,12 +55,12 @@ const STAGES: { id: StudioStage; num: string; label: string; objective: string }
   { id: 'predict', num: '07', label: 'Predict & Export', objective: 'Test new inputs, export model JSON, or generate a PDF experiment report.' },
 ];
 
-const GUIDED_FIVE_STEPS: { id: StudioStage; num: string; label: string; mapsTo: StudioStage[] }[] = [
-  { id: 'dataset', num: '01', label: 'Choose Data', mapsTo: ['dataset'] },
-  { id: 'explore', num: '02', label: 'Understand', mapsTo: ['explore'] },
-  { id: 'prepare', num: '03', label: 'Prepare', mapsTo: ['prepare'] },
-  { id: 'train', num: '04', label: 'Train', mapsTo: ['configure', 'train'] },
-  { id: 'evaluate', num: '05', label: 'Test', mapsTo: ['evaluate', 'predict'] },
+const GUIDED_FIVE_STEPS: { id: StudioStage; num: string; label: string; objective: string; mapsTo: StudioStage[] }[] = [
+  { id: 'dataset', num: '01', label: 'Choose Data', objective: 'Confirm your loaded dataset or upload a CSV, Excel, or JSON file.', mapsTo: ['dataset'] },
+  { id: 'explore', num: '02', label: 'Understand', objective: 'Inspect column types, missing values, distributions, and relationships.', mapsTo: ['explore'] },
+  { id: 'prepare', num: '03', label: 'Prepare', objective: 'Clean quality issues and configure leakage-safe preprocessing on training rows.', mapsTo: ['prepare'] },
+  { id: 'train', num: '04', label: 'Train', objective: 'Select your target and algorithm, then train your model inside the browser.', mapsTo: ['configure', 'train'] },
+  { id: 'evaluate', num: '05', label: 'Test', objective: 'Evaluate held-out metrics, test predictions, and export your model or report.', mapsTo: ['evaluate', 'predict'] },
 ];
 
 export const StudioWorkspacePage: React.FC = () => {
@@ -142,6 +142,14 @@ export const StudioWorkspacePage: React.FC = () => {
 
   const currentIdx = Math.max(0, STAGES.findIndex((s) => s.id === activeProject.currentStage));
   const currentStageMeta = STAGES[currentIdx];
+  const guidedIdx = Math.max(
+    0,
+    GUIDED_FIVE_STEPS.findIndex((g) => g.mapsTo.includes(activeProject.currentStage)),
+  );
+  const currentGuidedMeta = GUIDED_FIVE_STEPS[guidedIdx];
+  const activeStepMeta = isGuided ? currentGuidedMeta : currentStageMeta;
+  const activeNavIdx = isGuided ? guidedIdx : currentIdx;
+  const activeNavList = isGuided ? GUIDED_FIVE_STEPS : STAGES;
 
   const handleImportReplacement = async (dataset: Dataset, saveLocally: boolean) => {
     await startFromUploadedDataset(dataset, saveLocally);
@@ -471,20 +479,20 @@ export const StudioWorkspacePage: React.FC = () => {
         </div>
       ) : null}
 
-      {/* Stage Objective Strip: single compact row on mobile with 1 dominant Next button */}
+      {/* Stage Objective Strip: unified with active step model (5 Guided vs 7 Full stages) */}
       <div className="flex items-center justify-between gap-2 rounded-[12px] border border-[#DCE4DF] bg-[#F9FAF7] px-3 sm:px-4 py-2 sm:py-2.5">
         <p className="text-xs sm:text-sm text-[#334155] min-w-0 truncate sm:whitespace-normal">
           <span className="font-mono font-bold text-[#086B57] mr-1.5 sm:mr-2">
-            {currentStageMeta.num}. {currentStageMeta.label}
+            {activeStepMeta.num}. {activeStepMeta.label}
           </span>
-          <span className="hidden sm:inline">{currentStageMeta.objective}</span>
+          <span className="hidden sm:inline">{activeStepMeta.objective}</span>
         </p>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <SecondaryButton
             size="sm"
-            disabled={currentIdx === 0}
-            aria-label="Previous stage"
-            onClick={() => setStage(STAGES[currentIdx - 1].id)}
+            disabled={activeNavIdx === 0}
+            aria-label="Previous step"
+            onClick={() => setStage(activeNavList[activeNavIdx - 1].id)}
             className="!px-2.5 sm:!px-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
@@ -492,8 +500,8 @@ export const StudioWorkspacePage: React.FC = () => {
           </SecondaryButton>
           <PrimaryButton
             size="sm"
-            disabled={currentIdx === STAGES.length - 1}
-            onClick={() => setStage(STAGES[currentIdx + 1].id)}
+            disabled={activeNavIdx === activeNavList.length - 1}
+            onClick={() => setStage(activeNavList[activeNavIdx + 1].id)}
           >
             <span>Next</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

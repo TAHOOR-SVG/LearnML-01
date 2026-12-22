@@ -15,7 +15,7 @@ const FILTERS: ('All' | CodingDifficulty)[] = [
 
 export const GuidedProjectsPage: React.FC = () => {
   usePageTitle(
-    'Guided Python ML Projects — LearnML',
+    'Guided Python ML Projects — Learnbit',
     'Build 10 complete real-world Machine Learning projects step by step in Python inside your browser.',
   );
 

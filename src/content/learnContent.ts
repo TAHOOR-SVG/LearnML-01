@@ -53,7 +53,7 @@ export const LEARN_LESSONS: LessonModule[] = [
       scenario:
         'Supervised is shelving books using printed genre stickers. Unsupervised is grouping unlabelled books into piles by shared vocabulary.',
     },
-    technicalNote: 'LearnML Labs: Digits, Spam, KNN, Fruit = Supervised',
+    technicalNote: 'Learnbit Labs: Digits, Spam, KNN, Fruit = Supervised',
     interactiveType: 'supervised-unsupervised',
     checkQuestion: {
       prompt: 'Which scenario describes supervised learning?',

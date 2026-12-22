@@ -26,7 +26,7 @@ export function buildPersonalTakeaways(data: LearningReportData): string[] {
     );
   } else {
     takeaways.push(
-      `Completed ${data.completedStepIds.length} of ${GUIDED_STEPS.length} guided LearnML milestones and ${data.learningProgress.completedLessonIds.length} of ${data.totalLessons} foundational lessons.`,
+      `Completed ${data.completedStepIds.length} of ${GUIDED_STEPS.length} guided Learnbit milestones and ${data.learningProgress.completedLessonIds.length} of ${data.totalLessons} foundational lessons.`,
     );
   }
 
@@ -87,7 +87,7 @@ export function downloadLearningReportPdf(data: LearningReportData): void {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text('LearnML — Personal Learning Report', margin, 14);
+  doc.text('Learnbit — Personal Learning Report', margin, 14);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.text(
@@ -257,5 +257,5 @@ export function downloadLearningReportPdf(data: LearningReportData): void {
     y += wrapped.length * 5 + 1.5;
   }
 
-  doc.save('LearnML-Learning-Report.pdf');
+  doc.save('Learnbit-Learning-Report.pdf');
 }

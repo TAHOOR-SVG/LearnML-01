@@ -107,6 +107,7 @@ function sanitizeHistory(raw: unknown): HistoryTurn[] {
 
 export function buildAllowedOrigins(): Set<string> {
   const allowed = new Set<string>([
+    'https://learnbitofficial.netlify.app',
     'https://ml-learn.netlify.app',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
@@ -131,7 +132,7 @@ export function buildAllowedOrigins(): Set<string> {
   return allowed;
 }
 
-const NETLIFY_DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--ml-learn\.netlify\.app$/i;
+const NETLIFY_DEPLOY_PREVIEW_RE = /^https:\/\/deploy-preview-\d+--(?:learnbitofficial|ml-learn)\.netlify\.app$/i;
 
 export function isOriginAllowed(
   origin: string | undefined,
@@ -151,7 +152,7 @@ function sendError(res: Response, err: unknown) {
       unavailable: err.code === 'ai_unavailable',
     });
   }
-  console.error('LearnML Tutor API error:', err instanceof Error ? err.message : err);
+  console.error('Learnbit Tutor API error:', err instanceof Error ? err.message : err);
   return res.status(500).json({
     error: 'Unexpected error while handling your tutor request.',
     code: 'upstream_error',
@@ -236,7 +237,7 @@ export function createTutorRouter(
       res.status(401).json({
         error: principal.revoked
           ? 'Your session was signed out from all devices. Please sign in again.'
-          : 'Please sign in to use Ask LearnML.',
+          : 'Please sign in to use Ask Bitty.',
         code: principal.revoked ? 'token_revoked' : 'auth_required',
         revoked: Boolean(principal.revoked),
         requiresAuth: true,
@@ -246,7 +247,7 @@ export function createTutorRouter(
     if (blockDuringExam && (await certStore.isExamActiveForUserAsync(principal.uid))) {
       res.status(403).json({
         error:
-          'Ask LearnML is paused while your formal final examination is in progress. Submit your exam to resume tutoring.',
+          'Ask Bitty is paused while your formal final examination is in progress. Submit your exam to resume tutoring.',
         code: 'exam_active',
         examActive: true,
       });
@@ -291,8 +292,8 @@ export function createTutorRouter(
       if (!cfg.available) {
         return res.status(503).json({
           error: cfg.aiEnabled
-            ? 'Live AI tutoring is not connected yet because the server API key is not configured.'
-            : 'Ask LearnML live AI is temporarily disabled.',
+            ? 'Ask Bitty live tutoring is temporarily unavailable. Please explore the related Learnbit learning resources below.'
+            : 'Ask Bitty live tutoring is temporarily paused.',
           code: 'ai_unavailable',
           unavailable: true,
         });
@@ -335,7 +336,7 @@ export function createTutorRouter(
       }
       if (!cfg.available) {
         return res.status(503).json({
-          error: 'Live AI explanations are not connected yet. Explore the related LearnML learning resources below.',
+          error: 'Live explanations are temporarily unavailable. Explore the related Learnbit learning resources below.',
           code: 'ai_unavailable',
           unavailable: true,
         });
@@ -388,7 +389,7 @@ export function createTutorRouter(
 
       if (!cfg.available) {
         return res.status(503).json({
-          error: 'Live AI hints are currently unavailable. Use built-in step hints or LearnML learning resources.',
+          error: 'Live hints are currently unavailable. Use built-in step hints or Learnbit learning resources.',
           code: 'ai_unavailable',
           unavailable: true,
         });
@@ -527,7 +528,7 @@ export function createTutorRouter(
 
       if (!cfg.available) {
         return res.status(503).json({
-          error: 'AI practice generation is not connected yet. Switch to curated LearnML questions.',
+          error: 'Live practice generation is temporarily unavailable. Switch to curated Learnbit questions.',
           code: 'ai_unavailable',
           unavailable: true,
         });
@@ -592,7 +593,7 @@ export function createTutorRouter(
 
       if (!cfg.available) {
         return res.status(503).json({
-          error: 'Live AI mock interviews are not connected yet because the server API key is not configured.',
+          error: 'Live mock interviews are temporarily unavailable. You can still practice with curated quizzes and Smart Revision.',
           code: 'ai_unavailable',
           unavailable: true,
         });
@@ -664,7 +665,15 @@ export function createTutorApp(
   const app = express();
   const allowedOrigins = buildAllowedOrigins();
 
-  app.use((req, res, next) => {
+  const apiCorsReject = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (
+      !req.path.startsWith('/api/') &&
+      !req.path.startsWith('/.netlify/functions/') &&
+      req.path !== '/tutor' &&
+      !req.path.startsWith('/tutor/')
+    ) {
+      return next();
+    }
     const origin = req.headers.origin;
     if (origin && !isOriginAllowed(origin, allowedOrigins)) {
       return res.status(403).json({
@@ -673,7 +682,9 @@ export function createTutorApp(
       });
     }
     return next();
-  });
+  };
+
+  app.use(apiCorsReject);
 
   app.use(
     cors({

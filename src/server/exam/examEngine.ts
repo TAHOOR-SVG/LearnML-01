@@ -80,7 +80,8 @@ function seededShuffle<T>(items: T[], rng: () => number): T[] {
 
 /**
  * Generates an unpredictable, human-friendly Certificate ID.
- * Format: LML-YYYY-XXXXXXXXXX (10 Crockford-like unambiguous uppercase chars).
+ * Format: LBT-YYYY-XXXXXXXXXX (10 Crockford-like unambiguous uppercase chars).
+ * Historical LML-YYYY-... records remain accepted for verification and display.
  */
 const CERT_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
@@ -94,7 +95,7 @@ export function generateUnpredictableCode(length = 10): string {
 }
 
 export function generateCertificateId(date = new Date()): string {
-  return `LML-${date.getUTCFullYear()}-${generateUnpredictableCode(10)}`;
+  return `LBT-${date.getUTCFullYear()}-${generateUnpredictableCode(10)}`;
 }
 
 export function generateVerificationId(): string {

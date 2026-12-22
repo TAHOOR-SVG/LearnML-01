@@ -727,7 +727,9 @@ export const AskLearnMLDrawer: React.FC = () => {
           </div>
           <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#5C5A76] px-0.5">
             <span>
-              {remainingRequests} chats left today · {resetLabel}
+              {aiAvailable === false
+                ? 'Live AI unavailable · browse study links'
+                : `${remainingRequests} chats left today · ${resetLabel}`}
             </span>
             <span>Ask Bitty · verify key math</span>
           </div>

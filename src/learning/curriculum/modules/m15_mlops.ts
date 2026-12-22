@@ -18,12 +18,12 @@ export const MODULE_15_MLOPS: CurriculumModule = {
   learningObjectives: [
     'Contrast research notebooks vs reproducible, packaged production ML pipelines.',
     'Explain how saving weights + preprocessing settings keeps training and inference aligned.',
-    'Compare server API inference against private browser-based ML using LearnML itself as an architecture case study.',
+    'Compare server API inference against private browser-based ML using Learnbit itself as an architecture case study.',
     'Detect data drift, monitor live health, and plan safe model retraining.',
   ],
   nextModuleId: 'm16-responsible',
   relatedExperiment: {
-    title: 'Inspect LearnML’s Browser Inference Live',
+    title: 'Inspect Learnbit’s Browser Inference Live',
     route: '/experiments/spam-detection',
     description: 'Run SMS Naive Bayes entirely on your device using shipped `sms.json` vocabulary weights.',
     ctaLabel: 'Open Spam Lab',
@@ -34,7 +34,7 @@ export const MODULE_15_MLOPS: CurriculumModule = {
     { id: 'saving-loading-models', order: 2, title: 'Saving and Loading Models', durationMinutes: 6, difficulty: 'Beginner', keywords: ['weights', 'json', 'serialisation'] },
     { id: 'model-inference', order: 3, title: 'Model Inference', durationMinutes: 6, difficulty: 'Beginner', keywords: ['latency', 'batch', 'real-time'] },
     { id: 'apis-for-ml', order: 4, title: 'APIs for ML Predictions', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['rest', 'json', 'contracts'] },
-    { id: 'browser-based-ml', order: 5, title: 'Browser-Based ML (LearnML Case Study)', durationMinutes: 7, difficulty: 'Beginner', keywords: ['privacy', 'offline', 'static'] },
+    { id: 'browser-based-ml', order: 5, title: 'Browser-Based ML (Learnbit Case Study)', durationMinutes: 7, difficulty: 'Beginner', keywords: ['privacy', 'offline', 'static'] },
     { id: 'model-deployment', order: 6, title: 'Model Deployment Strategies', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['canary', 'shadow', 'rollback'] },
     { id: 'monitoring-models', order: 7, title: 'Monitoring Models', durationMinutes: 6, difficulty: 'Intermediate', keywords: ['monitoring', 'latency', 'telemetry'] },
     { id: 'data-drift', order: 8, title: 'Data Drift & Concept Drift', durationMinutes: 7, difficulty: 'Intermediate', keywords: ['drift', 'distribution', 'shift'] },
@@ -99,11 +99,11 @@ export const MODULE_15_MLOPS: CurriculumModule = {
       title: 'Saving and Loading Models',
       durationMinutes: 6,
       difficulty: 'Beginner',
-      objective: 'Understand serialisation of weights, vocabularies, and metadata—like LearnML’s JSON artifacts.',
-      openingQuestion: 'Why don’t LearnML’s web visitors wait 20 minutes for `digits.json` to retrain from 60,000 MNIST images on every page refresh?',
+      objective: 'Understand serialisation of weights, vocabularies, and metadata—like Learnbit’s JSON artifacts.',
+      openingQuestion: 'Why don’t Learnbit’s web visitors wait 20 minutes for `digits.json` to retrain from 60,000 MNIST images on every page refresh?',
       explanation: [
         'Training takes heavy compute; **serialisation** freezes learned weights (`W`, `b`), TF-IDF vocabularies, and class labels once onto disk (`JSON`, `ONNX`, `safetensors`, `joblib`).',
-        'Whenever LearnML opens Digit Lab or Spam Lab, your browser simply **deserialises** `/models/digits.json` or `/models/sms.json` in milliseconds and executes pure forward inference!',
+        'Whenever Learnbit opens Digit Lab or Spam Lab, your browser simply **deserialises** `/models/digits.json` or `/models/sms.json` in milliseconds and executes pure forward inference!',
       ],
       analogy: {
         title: 'Freezing a Cast Statue vs Re-carving the Stone Every Morning',
@@ -252,13 +252,13 @@ export const MODULE_15_MLOPS: CurriculumModule = {
       id: 'browser-based-ml',
       moduleId: M,
       order: 5,
-      title: 'Browser-Based ML (LearnML Case Study)',
+      title: 'Browser-Based ML (Learnbit Case Study)',
       durationMinutes: 7,
       difficulty: 'Beginner',
-      objective: 'Explain the privacy, latency, and size trade-offs demonstrated directly by LearnML’s client-side architecture.',
-      openingQuestion: 'When you draw a digit or type a private SMS inside LearnML, why does ZERO user data leave your device to any backend server?',
+      objective: 'Explain the privacy, latency, and size trade-offs demonstrated directly by Learnbit’s client-side architecture.',
+      openingQuestion: 'When you draw a digit or type a private SMS inside Learnbit, why does ZERO user data leave your device to any backend server?',
       explanation: [
-        'LearnML intentionally runs **100% browser-based ML**: compact JSON weights (`digits.json`, `sms.json`, `films.json`) download over static hosting (Netlify CDN) and execute forward passes cleanly inside your browser’s JavaScript engine.',
+        'Learnbit intentionally runs **100% browser-based ML**: compact JSON weights (`digits.json`, `sms.json`, `films.json`) download over static hosting (Netlify CDN) and execute forward passes cleanly inside your browser’s JavaScript engine.',
         '**Benefits:** Zero server API fees, instant `< 5ms` typing feedback, and maximum user privacy (your canvas ink and messages stay on-device!). **Limit:** Huge multi-gigabyte models are too large to ship straight into mobile browsers.',
       ],
       analogy: {
@@ -273,12 +273,12 @@ export const MODULE_15_MLOPS: CurriculumModule = {
       commonMistake: {
         title: 'Downloading massive multi-megabyte weights eagerly on the Homepage',
         mistake: 'Blocking initial first-page load while fetching models the user has not clicked yet.',
-        correction: 'Lazy-load lab artifacts per route—just as LearnML keeps Homepage bundles light and loads `digits.json` or `sms.json` on demand!',
+        correction: 'Lazy-load lab artifacts per route—just as Learnbit keeps Homepage bundles light and loads `digits.json` or `sms.json` on demand!',
       },
       knowledgeChecks: [
         makeCheck({
           id: 'm15-l5-q1', moduleId: M, lessonId: 'browser-based-ml', concept: 'Client-Side Privacy',
-          prompt: 'What is the biggest privacy advantage of running Spam Detection locally in LearnML’s browser engine?',
+          prompt: 'What is the biggest privacy advantage of running Spam Detection locally in Learnbit’s browser engine?',
           options: [
             'User messages never get uploaded to external third-party servers.',
             'It uses 100GB of GPU RAM.',
@@ -522,7 +522,7 @@ export const MODULE_15_MLOPS: CurriculumModule = {
     }),
     makeCheck({
       id: 'm15-assess-2', moduleId: M, lessonId: 'browser-based-ml', concept: 'Client-Side Trade-Off',
-      prompt: 'What is a key strength of LearnML’s client-side browser ML setup?',
+      prompt: 'What is a key strength of Learnbit’s client-side browser ML setup?',
       options: [
         'Private on-device inference with zero user input upload and fast instant feedback.',
         'Running 100GB models smoothly on dial-up.',

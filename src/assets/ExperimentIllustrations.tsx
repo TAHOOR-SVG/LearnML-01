@@ -448,7 +448,7 @@ export const QuizIntroSvg: React.FC<IllustrationProps> = ({
     xmlns="http://www.w3.org/2000/svg"
     className={className}
     role="img"
-    aria-label="Checklist card illustration for the LearnML knowledge quiz"
+    aria-label="Checklist card illustration for the Learnbit knowledge quiz"
   >
     <rect x="1" y="1" width="278" height="138" rx="14" fill="#FFF6D9" stroke="#E5CF8B" />
     <rect x="34" y="18" width="212" height="104" rx="12" fill="#FFFFFF" stroke="#14213D" strokeWidth="1.4" />

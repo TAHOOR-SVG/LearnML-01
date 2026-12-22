@@ -101,7 +101,7 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
       openingQuestion: 'Why keep names, phone numbers, and Aadhaar/ID details inside an ML training CSV if the prediction only needs age bracket and study hours?',
       explanation: [
         '**Data Minimisation** means collecting and keeping ONLY the features genuinely needed—stripping personal identifiers (names, phone numbers, exact addresses) before datasets even enter modelling pipelines.',
-        'Large memorising models can leak verbatim training phrases if trained carelessly on private messages—which is why LearnML processes drawings and SMS text cleanly inside your browser with zero central collection.',
+        'Large memorising models can leak verbatim training phrases if trained carelessly on private messages—which is why Learnbit processes drawings and SMS text cleanly inside your browser with zero central collection.',
       ],
       analogy: {
         title: 'Anonymous Exam Roll Numbers Instead of Full Home Addresses',
@@ -153,7 +153,7 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
       objective: 'Explain predictions clearly to end users so people understand why decisions occurred.',
       openingQuestion: 'If a bank rejects a student loan or an SMS filter flags your exam fee notice, should the app say "Score = 0.87, goodbye" or explain *which cues caused it*?',
       explanation: [
-        '**Explainability** surfaces human-understandable reasons behind a model’s output: like LearnML’s Spam Lab highlighting exact `"prize"` vs `"study"` word weights, or KNN showing the exact `K` nearest neighbour votes!',
+        '**Explainability** surfaces human-understandable reasons behind a model’s output: like Learnbit’s Spam Lab highlighting exact `"prize"` vs `"study"` word weights, or KNN showing the exact `K` nearest neighbour votes!',
         'Linear models, decision trees, and Naive Bayes are **inherently interpretable**; opaque deep models rely on feature attribution highlights and clear limitation disclosures.',
       ],
       analogy: {
@@ -175,15 +175,15 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
           id: 'm16-l3-q1', moduleId: M, lessonId: 'explainability', concept: 'Inherent Interpretability',
           prompt: 'Which family is most directly human-inspectable feature-by-feature without extra approximation tools?',
           options: [
-            'Shallow Decision Trees, Logistic Regression weights, or LearnML’s Naive Bayes word scores',
+            'Shallow Decision Trees, Logistic Regression weights, or Learnbit’s Naive Bayes word scores',
             'A 100-layer unlabelled deep network',
           ],
           correctIndex: 0,
           explanation: 'Shallow trees and linear/NB weights let anyone read each feature’s contribution cleanly.',
         }),
         makeCheck({
-          id: 'm16-l3-q2', moduleId: M, lessonId: 'explainability', concept: 'LearnML Transparency',
-          prompt: 'How does LearnML’s Movie Recommendation lab make recommendations explainable?',
+          id: 'm16-l3-q2', moduleId: M, lessonId: 'explainability', concept: 'Learnbit Transparency',
+          prompt: 'How does Learnbit’s Movie Recommendation lab make recommendations explainable?',
           options: [
             'By exposing exact genre overlap and cosine similarity contribution instead of a mystery number.',
             'By hiding matched movies until you pay.',
@@ -263,7 +263,7 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Beginner',
       objective: 'Document clear out-of-scope boundaries and abstain when inputs lie outside trained competence.',
-      openingQuestion: 'Look at LearnML’s About page disclaimer: why explicitly state `"These models can make mistakes and should not be used for safety decisions"`?',
+      openingQuestion: 'Look at Learnbit’s About page disclaimer: why explicitly state `"These models can make mistakes and should not be used for safety decisions"`?',
       explanation: [
         'Every trained model operates safely ONLY within its intended domain, language, and population. An English UCI SMS Spam detector trained before 2012 should NOT moderate modern regional dialects or critical emergency alerts!',
         'Writing honest **Model Cards**—listing intended use, training data scope, known failure cases, and forbidden uses—prevents dangerous misuse by future teams.',
@@ -294,11 +294,11 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
           explanation: 'Model cards inform builders and users where trust is warranted—and where it stops.',
         }),
         makeCheck({
-          id: 'm16-l5-q2', moduleId: M, lessonId: 'model-limitations', concept: 'LearnML Scope Honesty', kind: 'true-false',
-          prompt: 'True or False: LearnML’s browser models are educational demonstrations and should not drive medical, financial, or safety-critical verdicts.',
+          id: 'm16-l5-q2', moduleId: M, lessonId: 'model-limitations', concept: 'Learnbit Scope Honesty', kind: 'true-false',
+          prompt: 'True or False: Learnbit’s browser models are educational demonstrations and should not drive medical, financial, or safety-critical verdicts.',
           options: ['True', 'False'],
           correctIndex: 0,
-          explanation: 'True—that limitation is explicitly documented across LearnML.',
+          explanation: 'True—that limitation is explicitly documented across Learnbit.',
         }),
       ],
       keyTakeaway: 'Responsible engineers state clearly what their model cannot do—and never stretch educational demos into safety-critical roles.',
@@ -312,10 +312,10 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
       title: 'Responsible Dataset Usage',
       durationMinutes: 6,
       difficulty: 'Intermediate',
-      objective: 'Verify licenses, research-use terms, consent, and clear academic attribution—just like LearnML’s About page.',
+      objective: 'Verify licenses, research-use terms, consent, and clear academic attribution—just like Learnbit’s About page.',
       openingQuestion: 'If a dataset is free to download on the internet, does that automatically mean you can train a commercial ad product on it without attribution?',
       explanation: [
-        'Publicly downloadable does NOT equal "free of rules." Look directly at LearnML’s About page: **MNIST** (LeCun, Cortes & Burges), **UCI SMS Spam Collection** (Almeida & Hidalgo), and **MovieLens latest-small** (GroupLens / Harper & Konstan, 2015 research-use terms) all carry specific licenses and scholarly attribution rules!',
+        'Publicly downloadable does NOT equal "free of rules." Look directly at Learnbit’s About page: **MNIST** (LeCun, Cortes & Burges), **UCI SMS Spam Collection** (Almeida & Hidalgo), and **MovieLens latest-small** (GroupLens / Harper & Konstan, 2015 research-use terms) all carry specific licenses and scholarly attribution rules!',
         'Check dataset licenses (`CC-BY`, `MIT`, research-only vs commercial), verify consent for human photos/voices, and credit original creators transparently.',
       ],
       analogy: {
@@ -335,7 +335,7 @@ export const MODULE_16_RESPONSIBLE: CurriculumModule = {
       knowledgeChecks: [
         makeCheck({
           id: 'm16-l6-q1', moduleId: M, lessonId: 'responsible-dataset-usage', concept: 'Dataset Licensing',
-          prompt: 'Which action accurately models responsible dataset hygiene as practised in LearnML?',
+          prompt: 'Which action accurately models responsible dataset hygiene as practised in Learnbit?',
           options: [
             'Crediting original dataset authors (LeCun, Almeida & Hidalgo, GroupLens) and honouring research-use terms.',
             'Claiming public benchmarks were invented from scratch.',

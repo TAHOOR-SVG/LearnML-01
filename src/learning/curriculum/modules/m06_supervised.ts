@@ -10,7 +10,7 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
   title: 'Supervised Learning',
   shortTitle: 'Supervised Learning',
   description:
-    'Master classical supervised algorithms—Linear & Logistic Regression, KNN, Decision Trees, Random Forests, SVMs, and Naive Bayes—connected directly to LearnML labs.',
+    'Master classical supervised algorithms—Linear & Logistic Regression, KNN, Decision Trees, Random Forests, SVMs, and Naive Bayes—connected directly to Learnbit labs.',
   difficulty: 'Intermediate',
   estimatedMinutes: 74,
   prerequisiteIds: ['m04-understanding-data', 'm05-preprocessing'],
@@ -18,7 +18,7 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
   learningObjectives: [
     'Distinguish regression from classification cleanly across real problems.',
     'Explain intuition, math core, strengths, limitations, and common traps for 7 foundational supervised algorithms.',
-    'Connect KNN, Logistic Regression, and Naive Bayes directly to working LearnML experiments.',
+    'Connect KNN, Logistic Regression, and Naive Bayes directly to working Learnbit experiments.',
   ],
   nextModuleId: 'm07-unsupervised',
   relatedExperiment: {
@@ -249,11 +249,11 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
       title: 'Logistic Regression',
       durationMinutes: 9,
       difficulty: 'Intermediate',
-      objective: 'Understand how passing a linear score through Sigmoid yields calibrated classification probabilities (like LearnML’s Fruit Studio).',
-      openingQuestion: 'How does LearnML’s Train Studio convert `w1*weight + w2*sweetness + b` into a smooth probability between 0% and 100%?',
+      objective: 'Understand how passing a linear score through Sigmoid yields calibrated classification probabilities (like Learnbit’s Fruit Studio).',
+      openingQuestion: 'How does Learnbit’s Train Studio convert `w1*weight + w2*sweetness + b` into a smooth probability between 0% and 100%?',
       explanation: [
         '**Problem type:** Binary Classification (`0` vs `1`). **Intuition:** Compute a linear score `z = w·x + b`, then squash `z` through the S-shaped **Sigmoid** curve `1 / (1 + e^-z)` so outputs stay neatly in `(0, 1)`.',
-        '**Real example:** LearnML’s `/train` studio trains a 120-epoch L2-regularised Logistic Regression classifier to separate Apples from Oranges! **Strengths:** Fast, outputs well-calibrated probabilities, low overfitting with L2 regularisation. **Limitations:** Decision boundary is a straight line/plane unless features are transformed.',
+        '**Real example:** Learnbit’s `/train` studio trains a 120-epoch L2-regularised Logistic Regression classifier to separate Apples from Oranges! **Strengths:** Fast, outputs well-calibrated probabilities, low overfitting with L2 regularisation. **Limitations:** Decision boundary is a straight line/plane unless features are transformed.',
       ],
       analogy: {
         title: 'Smooth Dimmer Switch Crossing Threshold',
@@ -351,7 +351,7 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
           inputs: 'Query (40, 58) and Red point (30, 68)',
           steps: ['dx = 30 - 40 = -10 -> dx^2 = 100', 'dy = 68 - 58 = +10 -> dy^2 = 100', 'd = sqrt(200) ≈ 14.14'],
           result: 'Distance d ≈ 14.1',
-          interpretation: 'Just like distance readouts in LearnML’s Playground!',
+          interpretation: 'Just like distance readouts in Learnbit’s Playground!',
         },
       },
       pythonExample: {
@@ -594,11 +594,11 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
       title: 'Naive Bayes',
       durationMinutes: 9,
       difficulty: 'Intermediate',
-      objective: 'Understand Bayes word-likelihood scoring, the "naive" independence assumption, and LearnML’s real Spam model.',
+      objective: 'Understand Bayes word-likelihood scoring, the "naive" independence assumption, and Learnbit’s real Spam model.',
       openingQuestion: 'Why can a tiny "naive" classifier assuming every word is independent still hit 98.3% accuracy on SMS Spam?',
       explanation: [
         '**Problem type:** Classification (especially text/document filtering). **Intuition:** Combine prior class frequency with word-by-word likelihood ratios learned during training. "Naive" means assuming words contribute independently once class is known.',
-        '**Real example:** LearnML’s SMS Spam Lab uses TF-IDF weights + Multinomial Naive Bayes trained on 4,103 deduplicated messages from UCI SMS Spam Collection (98.34% test accuracy!). **Strengths:** Lightning-fast training & inference, handles 7,722-word vocabularies effortlessly. **Limitations:** Assumes conditional independence across correlated phrases.',
+        '**Real example:** Learnbit’s SMS Spam Lab uses TF-IDF weights + Multinomial Naive Bayes trained on 4,103 deduplicated messages from UCI SMS Spam Collection (98.34% test accuracy!). **Strengths:** Lightning-fast training & inference, handles 7,722-word vocabularies effortlessly. **Limitations:** Assumes conditional independence across correlated phrases.',
       ],
       analogy: {
         title: 'Counting Positive vs Suspicious Word Clues Independently',
@@ -650,14 +650,14 @@ export const MODULE_06_SUPERVISED: CurriculumModule = {
           explanation: 'It assumes conditional feature independence—naive in theory yet remarkably effective for text classification.',
         }),
         makeCheck({
-          id: 'm06-l9-q2', moduleId: M, lessonId: 'naive-bayes', concept: 'LearnML Spam Model',
-          prompt: 'Which two techniques power LearnML’s SMS Spam Lab (`sms.json`)?',
+          id: 'm06-l9-q2', moduleId: M, lessonId: 'naive-bayes', concept: 'Learnbit Spam Model',
+          prompt: 'Which two techniques power Learnbit’s SMS Spam Lab (`sms.json`)?',
           options: [
             'TF-IDF + Multinomial Naive Bayes',
             'Cosine similarity + MNIST CNN',
           ],
           correctIndex: 0,
-          explanation: 'LearnML scores SMS tokens with TF-IDF + Multinomial Naive Bayes over 7,722 vocabulary terms.',
+          explanation: 'Learnbit scores SMS tokens with TF-IDF + Multinomial Naive Bayes over 7,722 vocabulary terms.',
         }),
       ],
       keyTakeaway: 'Naive Bayes multiplies smoothed feature likelihoods fast—making it a benchmark workhorse for spam and text classification.',

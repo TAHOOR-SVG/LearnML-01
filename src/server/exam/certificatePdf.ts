@@ -32,7 +32,7 @@ export interface CertificatePdfInput {
 }
 
 /**
- * Minimalist LearnML Editorial Palette
+ * Minimalist Learnbit Editorial Palette
  */
 const PALETTE = {
   paper: [252, 252, 249] as [number, number, number],       // #FCFCF9
@@ -46,7 +46,7 @@ const PALETTE = {
 
 /**
  * Sanitises PDF filenames cleanly:
- * LearnML_Certificate_StudentName_CertificateID.pdf
+ * Learnbit_Certificate_StudentName_CertificateID.pdf
  */
 export function buildCertificateFilename(recipientName: string, certificateId: string): string {
   const safeName =

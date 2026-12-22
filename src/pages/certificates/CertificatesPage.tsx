@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -46,8 +46,19 @@ export const CertificatesPage: React.FC = () => {
   const [certs, setCerts] = useState<StudentCertificateRecord[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
+  const requestIdRef = useRef(0);
+  const activeUid = user?.uid ?? null;
 
   const loadAll = useCallback(async () => {
+    const reqId = ++requestIdRef.current;
+    if (!activeUid) {
+      setEligibility(null);
+      setHistory([]);
+      setCerts([]);
+      setError('Please sign in to view your certification status.');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
@@ -56,18 +67,34 @@ export const CertificatesPage: React.FC = () => {
         fetchExamHistory(DEFAULT_COURSE_ID),
         fetchMyCertificates(),
       ]);
+      if (reqId !== requestIdRef.current) return;
+      if (!el || !hist || !Array.isArray(hist.history) || !myCerts || !Array.isArray(myCerts.certificates)) {
+        throw new Error('Certification service returned incomplete data. Please try again.');
+      }
       setEligibility(el);
       setHistory(hist.history);
       setCerts(myCerts.certificates);
     } catch (err) {
+      if (reqId !== requestIdRef.current) return;
+      setEligibility(null);
+      setHistory([]);
+      setCerts([]);
       setError(err instanceof Error ? err.message : 'Could not load certification status.');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [activeUid]);
 
   useEffect(() => {
+    setEligibility(null);
+    setHistory([]);
+    setCerts([]);
     void loadAll();
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [loadAll]);
 
   const handleSyncLegacyProgress = async () => {

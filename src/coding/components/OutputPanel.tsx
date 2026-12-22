@@ -312,14 +312,16 @@ export const OutputPanel: React.FC<OutputPanelProps> = ({
             <span className="w-4 h-4 mt-0.5 border-2 border-[#086B57] border-t-transparent rounded-full animate-spin shrink-0" />
             <div className="min-w-0">
               <p className="font-semibold text-xs text-[#14213D]">
-                {runtimeStatus.message}
+                {runtimeStatus.status === 'stopped' || runtimeStatus.status === 'idle'
+                  ? 'Starting isolated Python runtime…'
+                  : runtimeStatus.message}
               </p>
               <p className="text-xs text-[#52615D] mt-0.5">
-                {runtimeStatus.status === 'loading-runtime'
-                  ? 'First run downloads the browser Python engine once. Subsequent runs are instant.'
-                  : runtimeStatus.status === 'loading-packages'
-                    ? 'Preparing only the scientific libraries your code imports.'
-                    : 'Executing inside an isolated browser sandbox.'}
+                {runtimeStatus.status === 'loading-packages'
+                  ? 'Preparing only the scientific libraries your code imports.'
+                  : runtimeStatus.status === 'running'
+                    ? 'Executing inside an isolated browser sandbox.'
+                    : 'First run downloads the browser Python engine once. Subsequent runs are instant.'}
               </p>
             </div>
           </div>

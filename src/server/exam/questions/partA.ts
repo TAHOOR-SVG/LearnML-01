@@ -1,7 +1,7 @@
 import type { ServerExamQuestion } from './types';
 
 /**
- * Part A of LearnML server-only formal exam bank (80 questions):
+ * Part A of Learnbit server-only formal exam bank (80 questions):
  * - fundamentals (20: 8B, 8I, 4A)
  * - python-data (20: 8B, 8I, 4A)
  * - math-stats (20: 8B, 8I, 4A)

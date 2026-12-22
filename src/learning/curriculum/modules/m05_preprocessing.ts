@@ -145,7 +145,7 @@ export const MODULE_05_PREPROCESSING: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Beginner',
       objective: 'Understand why exact and near-duplicate rows must be removed BEFORE train/test splitting.',
-      openingQuestion: 'Why did LearnML deduplicate the UCI SMS Spam Collection BEFORE creating its train/test split?',
+      openingQuestion: 'Why did Learnbit deduplicate the UCI SMS Spam Collection BEFORE creating its train/test split?',
       explanation: [
         'Public datasets often contain repeated messages or copied rows. If you split into Train and Test first, one copy of `"URGENT prize claim"` lands in Train and an identical copy lands in Test!',
         'Testing on examples your model already trained on artificially inflates test accuracy without improving real-world skill. Deduplication must happen BEFORE splitting.',
@@ -251,7 +251,7 @@ export const MODULE_05_PREPROCESSING: CurriculumModule = {
       objective: 'Convert text categories to numbers using One-Hot Encoding vs Ordinal Encoding accurately.',
       openingQuestion: 'How do you feed `Genre = ["Comedy", "Sci-Fi", "Drama"]` into mathematical dot products cleanly?',
       explanation: [
-        'ML math only computes on numbers, so text categories must be encoded. **One-Hot Encoding** creates one binary `0/1` column per category (just like MovieLens genre vectors in LearnML: `[is_Action, is_Comedy, is_SciFi]`!).',
+        'ML math only computes on numbers, so text categories must be encoded. **One-Hot Encoding** creates one binary `0/1` column per category (just like MovieLens genre vectors in Learnbit: `[is_Action, is_Comedy, is_SciFi]`!).',
         '**Ordinal Encoding** assigns ordered integers (`Low=0, Medium=1, High=2`) strictly when categories carry real rank order. Never use ordinal integers on unordered labels like Cities or Colors in linear models.',
       ],
       analogy: {
@@ -264,7 +264,7 @@ export const MODULE_05_PREPROCESSING: CurriculumModule = {
         'Unknown category at test time -> Handle safely (`handle_unknown="ignore"`).',
       ],
       pythonExample: {
-        title: 'One-Hot Binary Vectors (Like LearnML Genres)',
+        title: 'One-Hot Binary Vectors (Like Learnbit Genres)',
         code: `genres = ["Action", "Comedy", "Drama"]\nmovie = ["Comedy", "Drama"]\nvec = [1 if g in movie else 0 for g in genres]\nprint(vec)`,
         lineByLine: [
           { line: 'genres = ["Action", "Comedy", "Drama"]', explanation: 'Defines ordered vocabulary of 3 binary columns.' },
@@ -314,7 +314,7 @@ export const MODULE_05_PREPROCESSING: CurriculumModule = {
       openingQuestion: 'If Fruit Weight spans `100–220` and Sweetness spans `1–10`, which feature silently dominates raw Euclidean distance?',
       explanation: [
         'Without scaling, a 50-gram weight gap dwarfs a 5-point sweetness gap even if both matter equally! **Min-Max Normalisation** squeezes values cleanly into `[0, 1]` (great for pixel intensities `pixel / 255.0`).',
-        '**Standardisation (Z-score)** subtracts training mean `mu` and divides by training standard deviation `sigma`—centering data at `0` with spread `1` (used inside LearnML’s Fruit Logistic Regression!). Remember: **feature scaling** changes numeric ranges, whereas **feature selection** drops irrelevant columns.',
+        '**Standardisation (Z-score)** subtracts training mean `mu` and divides by training standard deviation `sigma`—centering data at `0` with spread `1` (used inside Learnbit’s Fruit Logistic Regression!). Remember: **feature scaling** changes numeric ranges, whereas **feature selection** drops irrelevant columns.',
       ],
       analogy: {
         title: 'Converting Exam Marks Into Percentiles Before Comparing',
@@ -476,7 +476,7 @@ export const MODULE_05_PREPROCESSING: CurriculumModule = {
   moduleAssessment: [
     makeCheck({
       id: 'm05-assess-1', moduleId: M, lessonId: 'data-leakage', concept: 'Leakage Prevention',
-      prompt: 'LearnML’s `fruitClassifier.ts` computes meanWeight and stdWeight using:',
+      prompt: 'Learnbit’s `fruitClassifier.ts` computes meanWeight and stdWeight using:',
       options: [
         'Only the training split rows, then applies those values to score held-out test rows.',
         'Only the test rows.',

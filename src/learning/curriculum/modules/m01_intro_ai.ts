@@ -176,7 +176,7 @@ export const MODULE_01_INTRO_AI: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Beginner',
       objective: 'Place Artificial Intelligence, Machine Learning, and Deep Learning accurately in nested relationship circles.',
-      openingQuestion: 'Why is LearnML’s spam filter Machine Learning, while the digit recogniser is also Deep Learning?',
+      openingQuestion: 'Why is Learnbit’s spam filter Machine Learning, while the digit recogniser is also Deep Learning?',
       explanation: [
         'People often use AI, Machine Learning, and Deep Learning interchangeably, yet they are nested subsets like Russian dolls.',
         'Artificial Intelligence is the widest circle (any smart behaviour). Inside it, Machine Learning learns patterns from data (like KNN, Naive Bayes, or Decision Trees). Inside Machine Learning sits Deep Learning—multi-layer neural networks well suited for raw images, audio, and language.',
@@ -271,7 +271,7 @@ export const MODULE_01_INTRO_AI: CurriculumModule = {
         }),
         makeCheck({
           id: 'm01-l4-q2', moduleId: M, lessonId: 'what-is-ml', concept: 'Training vs Inference', kind: 'scenario',
-          prompt: 'In LearnML’s Digit Recognition Lab, what happens when you draw "7" in the browser?',
+          prompt: 'In Learnbit’s Digit Recognition Lab, what happens when you draw "7" in the browser?',
           options: [
             'Inference runs immediately using pre-trained weights loaded from digits.json.',
             'The browser downloads 60,000 raw MNIST photos and trains for hours.',
@@ -349,7 +349,7 @@ export const MODULE_01_INTRO_AI: CurriculumModule = {
       openingQuestion: 'How many distinct ML models touch a single morning commute—from unlocking your phone to ordering breakfast?',
       explanation: [
         'Every day you interact with dozens of ML models: email/SMS spam detection (text classification), UPI cheque/receipt OCR (computer vision), OTT homepages (recommendations), and estimated delivery arrival times (regression).',
-        'Notice that LearnML itself runs three authentic real-world ML tasks right in your browser: digit recognition (neural network), SMS spam filtering (TF-IDF + Naive Bayes), and movie recommendations (cosine similarity).',
+        'Notice that Learnbit itself runs three authentic real-world ML tasks right in your browser: digit recognition (neural network), SMS spam filtering (TF-IDF + Naive Bayes), and movie recommendations (cosine similarity).',
       ],
       analogy: {
         title: 'Assistant Specialists Behind One App',
@@ -462,7 +462,7 @@ export const MODULE_01_INTRO_AI: CurriculumModule = {
       objective: 'Recognise why human oversight, privacy, transparency, and fairness checks belong in every ML project.',
       openingQuestion: 'If a student builds a spam filter, why should we clearly warn users not to rely on it as security infrastructure?',
       explanation: [
-        'Responsible AI starts with honest boundaries. Every model has documented limitations, known failure modes, and uncertainty ranges. Educational demos like LearnML run locally in your browser so private drawings or messages never leave your device.',
+        'Responsible AI starts with honest boundaries. Every model has documented limitations, known failure modes, and uncertainty ranges. Educational demos like Learnbit run locally in your browser so private drawings or messages never leave your device.',
         'In high-stakes fields—healthcare, hiring, credit, or safety—automated scores must inform qualified human reviewers rather than replace human judgement silently.',
       ],
       analogy: {

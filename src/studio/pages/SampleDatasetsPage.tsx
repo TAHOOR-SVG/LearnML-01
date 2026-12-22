@@ -20,7 +20,7 @@ import type { ProblemType, SampleDatasetMeta } from '../types/studio';
 export const SampleDatasetsPage: React.FC = () => {
   usePageTitle(
     'Sample Datasets — ML Studio',
-    'Browse 10 offline synthetic educational datasets for regression, classification, and clustering experiments inside LearnML Studio.',
+    'Browse 10 offline synthetic educational datasets for regression, classification, and clustering experiments inside Learnbit Studio.',
   );
   const navigate = useNavigate();
   const { startFromSample } = useStudio();

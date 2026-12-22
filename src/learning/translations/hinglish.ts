@@ -81,7 +81,7 @@ const HINGLISH_TRANSLATIONS: Record<string, HinglishLessonTranslation> = {
     openingQuestion:
       'Subah phone unlock karne se lekar raat ko movie choose karne tak AI aapki kin cheezon mein kaam karta hai?',
     explanation: [
-      'SMS Spam filtering (LearnML Lab 02), Movie genre cosine similarity (LearnML Lab 03), handwriting reading (LearnML Lab 01), traffic routing aur fraud alerts sab clear real examples hain.',
+      'SMS Spam filtering (Learnbit Lab 02), Movie genre cosine similarity (Learnbit Lab 03), handwriting reading (Learnbit Lab 01), traffic routing aur fraud alerts sab clear real examples hain.',
     ],
     keyTakeaway:
       'Aap roz ML use karte hain — handwriting vision, spam NLP aur recommendation systems iske sabse common examples hain.',
@@ -151,7 +151,7 @@ const HINGLISH_TRANSLATIONS: Record<string, HinglishLessonTranslation> = {
     openingQuestion:
       'Labelled data se seekhna teacher ke saath solved examples practice karne jaisa kaise hai?',
     explanation: [
-      'Supervised learning mein har example ke saath true answer diya jaata hai. LearnML ki teenon main labs (Digits, Spam, KNN) supervised examples hain.',
+      'Supervised learning mein har example ke saath true answer diya jaata hai. Learnbit ki teenon main labs (Digits, Spam, KNN) supervised examples hain.',
     ],
     keyTakeaway:
       'Supervised learning labelled (X, Y) pairs se function seekhta hai taaki naye inputs par sahi Y mile.',
@@ -171,7 +171,7 @@ const HINGLISH_TRANSLATIONS: Record<string, HinglishLessonTranslation> = {
     openingQuestion:
       'Agar naye mohalle mein ghar lena ho, toh pados ke 3 sabse paas wale gharon se andaza lagana kaisa idea hai?',
     explanation: [
-      'KNN bilkul yahi karta hai: naye point ke `K` sabse paas wale training points dhoondhta hai aur majority vote se label chunta hai. LearnML ke Playground mein `K=1` se `9` try karke dekhein!',
+      'KNN bilkul yahi karta hai: naye point ke `K` sabse paas wale training points dhoondhta hai aur majority vote se label chunta hai. Learnbit ke Playground mein `K=1` se `9` try karke dekhein!',
     ],
     keyTakeaway:
       'KNN sabse kareebi K padosiyon ke vote se predict karta hai — chhota K noisy aur bada K smooth hota hai.',
@@ -277,11 +277,11 @@ const HINGLISH_TRANSLATIONS: Record<string, HinglishLessonTranslation> = {
       'Reinforcement Learning action -> state -> reward feedback loop par chalta hai.',
   },
   'm15-mlops::browser-based-ml': {
-    title: 'Browser-Based ML (LearnML Case Study)',
+    title: 'Browser-Based ML (Learnbit Case Study)',
     openingQuestion:
-      'LearnML mein aapke banaye digits ya likhe SMS kisi server par upload kyun nahi hote?',
+      'Learnbit mein aapke banaye digits ya likhe SMS kisi server par upload kyun nahi hote?',
     explanation: [
-      'LearnML chhote pre-trained JSON artifacts browser mein laakar aapke hi device par instant predictions chalata hai — zero API cost, instant speed, aur complete local privacy!',
+      'Learnbit chhote pre-trained JSON artifacts browser mein laakar aapke hi device par instant predictions chalata hai — zero API cost, instant speed, aur complete local privacy!',
     ],
     keyTakeaway:
       'Compact client-side ML browser mein hi fast, offline-ready aur completely private inference deta hai.',

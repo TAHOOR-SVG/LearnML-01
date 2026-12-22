@@ -145,7 +145,7 @@ export const MANDATORY_ACTIVITIES: MandatoryActivityDefinition[] = [
   {
     id: 'lab-digit-recognition',
     label: 'Handwritten Digit Recognition Lab',
-    description: 'Inspect how grayscale 28×28 preprocessing feeds LearnML’s neural network.',
+    description: 'Inspect how grayscale 28×28 preprocessing feeds Learnbit’s neural network.',
     route: '/experiments/digit-recognition',
   },
   {
@@ -262,7 +262,7 @@ export function getPublicProgramSummary(
   };
 }
 
-const DEFAULT_PRODUCTION_SITE_URL = 'https://ml-learn.netlify.app';
+const DEFAULT_PRODUCTION_SITE_URL = 'https://learnbitofficial.netlify.app';
 
 /**
  * Resolves the canonical public verification base URL.

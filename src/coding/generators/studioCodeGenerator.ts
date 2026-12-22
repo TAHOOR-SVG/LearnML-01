@@ -64,7 +64,7 @@ function getModelSnippet(project: StudioProject): {
       return {
         importLine: 'from sklearn.svm import LinearSVC',
         initLine: `model = LinearSVC(C=${Number(hp.c ?? 1)}, random_state=${project.split.seed})`,
-        note: 'LearnML No-Code uses a compact primal linear SVM; scikit-learn LinearSVC uses liblinear optimization, so exact weights may differ slightly.',
+        note: 'Learnbit No-Code uses a compact primal linear SVM; scikit-learn LinearSVC uses liblinear optimization, so exact weights may differ slightly.',
       };
     case 'linear-regression':
       return {
@@ -133,7 +133,7 @@ export function generateStudioPythonCode(project: StudioProject): GeneratedPytho
   const modelSnippet = getModelSnippet(project);
 
   const differences: string[] = [
-    'Minor metric differences can occur between LearnML’s JavaScript training engine and scikit-learn due to random seeds, solver tolerances, and tie-breaking.',
+    'Minor metric differences can occur between Learnbit’s JavaScript training engine and scikit-learn due to random seeds, solver tolerances, and tie-breaking.',
     'Generated code uses ColumnTransformer + Pipeline to keep preprocessing fit strictly on training data (zero leakage).',
   ];
   if (!isSample) {
@@ -191,7 +191,7 @@ export function generateStudioPythonCode(project: StudioProject): GeneratedPytho
     .join(', ');
 
   const lines: string[] = [
-    `# Equivalent scikit-learn pipeline exported from LearnML ML Studio`,
+    `# Equivalent scikit-learn pipeline exported from Learnbit ML Studio`,
     `# Project: ${project.name}`,
     `# Task: ${problemType} | Algorithm: ${project.trainingConfig.algorithmId}`,
     `# Note: Private dataset rows are never embedded here.`,
@@ -312,7 +312,7 @@ export function generateStudioPythonCode(project: StudioProject): GeneratedPytho
   const notebookJson = exportScriptToIpynb(
     `${project.name} — Python Code`,
     pythonCode,
-    'Generated deterministically from LearnML ML Studio. Click Run explicitly to execute.',
+    'Generated deterministically from Learnbit ML Studio. Click Run explicitly to execute.',
   );
 
   return {

@@ -17,7 +17,7 @@ const STATIC_TOOLS: CurriculumRef[] = [
     title: 'Interactive ML Notebook',
     route: '/build/notebook',
     kind: 'coding',
-    summary: 'Cell-by-cell Python notebook experiments inside LearnML.',
+    summary: 'Cell-by-cell Python notebook experiments inside Learnbit.',
     badge: 'Notebook',
   },
   {

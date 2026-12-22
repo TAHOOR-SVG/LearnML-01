@@ -1,7 +1,7 @@
 import type { ServerExamQuestion } from './types';
 
 /**
- * Part B of LearnML server-only formal exam bank (60 questions):
+ * Part B of Learnbit server-only formal exam bank (60 questions):
  * - supervised (24: 8B, 10I, 6A)
  * - unsupervised (16: 8B, 4I, 4A)
  * - evaluation (20: 8B, 8I, 4A)
@@ -251,7 +251,7 @@ export const EXAM_QUESTIONS_PART_B: ServerExamQuestion[] = [
     topicId: 'supervised',
     difficulty: 'Intermediate',
     type: 'mcq',
-    prompt: 'Why is Laplace smoothing (adding α = 1) essential in Multinomial Naive Bayes text classifiers like LearnML’s Spam Lab?',
+    prompt: 'Why is Laplace smoothing (adding α = 1) essential in Multinomial Naive Bayes text classifiers like Learnbit’s Spam Lab?',
     options: [
       'It prevents a single unseen word during inference from multiplying the entire class probability down to zero.',
       'It deletes all uppercase letters from emails.',

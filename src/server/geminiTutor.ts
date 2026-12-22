@@ -71,24 +71,33 @@ export interface InterviewFeedback {
   encouragement: string;
 }
 
+export function resolveGeminiApiKeys(raw = process.env.GEMINI_API_KEYS): string[] {
+  if (!raw || typeof raw !== 'string') return [];
+  const seen = new Set<string>();
+  const keys: string[] = [];
+  for (const part of raw.split(',')) {
+    const cleaned = part.trim();
+    if (
+      cleaned.length > 10 &&
+      !cleaned.toLowerCase().includes('your_gemini_api_key') &&
+      !cleaned.toLowerCase().includes('example') &&
+      !seen.has(cleaned)
+    ) {
+      seen.add(cleaned);
+      keys.push(cleaned);
+    }
+  }
+  return keys;
+}
+
 export function resolveGeminiApiKey(raw = process.env.GEMINI_API_KEYS): string {
-  if (!raw || typeof raw !== 'string') return '';
-  const candidates = raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter(
-      (part) =>
-        part.length > 10 &&
-        !part.toLowerCase().includes('your_gemini_api_key') &&
-        !part.toLowerCase().includes('example'),
-    );
-  return candidates[0] || '';
+  return resolveGeminiApiKeys(raw)[0] || '';
 }
 
 export function getTutorConfig() {
   const aiEnabled = process.env.AI_ENABLED !== 'false';
-  const apiKey = resolveGeminiApiKey();
-  const hasApiKey = apiKey.length > 10;
+  const apiKeys = resolveGeminiApiKeys();
+  const hasApiKey = apiKeys.length > 0;
   const rawModel = (process.env.GEMINI_MODEL || '').trim();
   const model = /^gemini-[a-z0-9.-]{2,48}$/i.test(rawModel)
     ? rawModel
@@ -104,6 +113,7 @@ export function getTutorConfig() {
   return {
     aiEnabled,
     hasApiKey,
+    keyCount: apiKeys.length,
     available: aiEnabled && hasApiKey,
     model,
     maxInputLength,
@@ -111,35 +121,67 @@ export function getTutorConfig() {
   };
 }
 
-let cachedClient: { apiKey: string; client: GoogleGenAI } | null = null;
+const cachedClients = new Map<string, GoogleGenAI>();
 
-function getClient(): { client: GoogleGenAI; model: string } {
-  const cfg = getTutorConfig();
-  if (!cfg.aiEnabled) {
-    throw new TutorError(
-      503,
-      'ai_unavailable',
-      'Ask Bitty live AI is currently turned off in server settings. You can still browse Learnbit learning resources below.',
-    );
-  }
-  const apiKey = resolveGeminiApiKey();
-  if (!cfg.hasApiKey) {
-    throw new TutorError(
-      503,
-      'ai_unavailable',
-      'Live AI tutoring is not connected yet because the server API key is not configured. Explore the linked Learnbit learning resources in the meantime.',
-    );
-  }
-  if (!cachedClient || cachedClient.apiKey !== apiKey) {
-    cachedClient = {
+function getClientForKey(apiKey: string): GoogleGenAI {
+  let client = cachedClients.get(apiKey);
+  if (!client) {
+    client = new GoogleGenAI({
       apiKey,
-      client: new GoogleGenAI({
-        apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-      }),
-    };
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+    cachedClients.set(apiKey, client);
   }
-  return { client: cachedClient.client, model: cfg.model };
+  return client;
+}
+
+export async function runWithKeyFailover<T>(
+  keys: string[],
+  execute: (apiKey: string, keyIndex: number) => Promise<T>,
+  options?: { retryDelayMs?: number },
+): Promise<T> {
+  if (keys.length === 0) {
+    throw new TutorError(
+      503,
+      'ai_unavailable',
+      'Ask Bitty live tutoring is temporarily unavailable. Explore the linked Learnbit learning resources in the meantime.',
+    );
+  }
+
+  let lastError: unknown;
+  const delayMs = options?.retryDelayMs ?? 600;
+
+  for (let keyIdx = 0; keyIdx < keys.length; keyIdx++) {
+    const apiKey = keys[keyIdx];
+    const maxAttempts = keys.length === 1 ? 2 : 1;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        return await execute(apiKey, keyIdx);
+      } catch (err: unknown) {
+        lastError = err;
+        if (err instanceof TutorError) {
+          if (err.code === 'timeout' || err.code === 'ai_unavailable') throw err;
+        }
+        const status =
+          (err as { status?: number; statusCode?: number })?.status ??
+          (err as { statusCode?: number })?.statusCode;
+        const canFailoverToNextKey =
+          status === 429 || status === 503 || status === 502 || status === 401 || status === 403;
+        const isTransientRetry = status === 429 || status === 503 || status === 502;
+
+        if (maxAttempts > 1 && attempt === 0 && isTransientRetry) {
+          if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+          continue;
+        }
+        if (keyIdx < keys.length - 1 && canFailoverToNextKey) {
+          break;
+        }
+        throw err;
+      }
+    }
+  }
+
+  throw lastError;
 }
 
 function scrubPromptText(text: string, maxLen = 4000): string {
@@ -185,13 +227,13 @@ function buildSafeContextBlock(context?: ServerTutorContext): string {
   }
   if (context.curriculumRefs && context.curriculumRefs.length > 0) {
     lines.push(
-      `Verified LearnML resources (only cite routes from this exact list if referencing links): ${context.curriculumRefs
+      `Verified Learnbit resources (only cite routes from this exact list if referencing links): ${context.curriculumRefs
         .slice(0, 6)
         .map((r) => `${r.title} (${r.route})`)
         .join('; ')}`,
     );
   }
-  return lines.join('\n') || 'General LearnML study session.';
+  return lines.join('\n') || 'General Learnbit study session.';
 }
 
 async function callInteractionWithRetry(params: {
@@ -200,75 +242,78 @@ async function callInteractionWithRetry(params: {
   responseFormat?: Record<string, unknown>;
   timeoutMs?: number;
 }): Promise<string> {
-  const { client, model } = getClient();
-  const timeoutMs = params.timeoutMs ?? 25_000;
-
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const requestPayload: Record<string, unknown> = {
-        model,
-        input: params.input,
-        system_instruction: params.systemInstruction,
-        store: false,
-      };
-      if (params.responseFormat) {
-        requestPayload.response_format = params.responseFormat;
-      }
-
-      const response = await Promise.race([
-        client.interactions.create(requestPayload as Parameters<typeof client.interactions.create>[0]),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new TutorError(504, 'timeout', 'The AI tutor took too long to respond. Please try again.')),
-            timeoutMs,
-          );
-        }),
-      ]);
-
-      const outputText = (response as { output_text?: string }).output_text;
-      if (typeof outputText !== 'string' || !outputText.trim()) {
-        throw new TutorError(
-          502,
-          'upstream_error',
-          'The AI tutor returned an empty response. Please rephrase and try again.',
-        );
-      }
-      return outputText.trim();
-    } catch (err: unknown) {
-      lastError = err;
-      if (err instanceof TutorError) {
-        if (err.code === 'timeout' || err.code === 'ai_unavailable') throw err;
-      }
-      const status =
-        (err as { status?: number; statusCode?: number })?.status ??
-        (err as { statusCode?: number })?.statusCode;
-      const isTransient = status === 429 || status === 503 || status === 502;
-      if (attempt === 0 && isTransient) {
-        await new Promise((r) => setTimeout(r, 600));
-        continue;
-      }
-      break;
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
-
-  const errObj = lastError as { status?: number; message?: string };
-  if (lastError instanceof TutorError) throw lastError;
-  if (errObj?.status === 429) {
+  const cfg = getTutorConfig();
+  if (!cfg.aiEnabled) {
     throw new TutorError(
-      429,
-      'rate_limited',
-      'The AI service is momentarily busy. Please wait a few seconds and try again.',
+      503,
+      'ai_unavailable',
+      'Ask Bitty live tutoring is currently paused. You can still browse Learnbit learning resources below.',
     );
   }
-  throw new TutorError(
-    502,
-    'upstream_error',
-    'Could not reach the AI tutor right now. Please try again shortly or use LearnML learning resources.',
-  );
+  const apiKeys = resolveGeminiApiKeys();
+  if (apiKeys.length === 0) {
+    throw new TutorError(
+      503,
+      'ai_unavailable',
+      'Ask Bitty live tutoring is temporarily unavailable. Explore the linked Learnbit learning resources in the meantime.',
+    );
+  }
+  const timeoutMs = params.timeoutMs ?? 25_000;
+
+  try {
+    return await runWithKeyFailover(apiKeys, async (apiKey) => {
+      const client = getClientForKey(apiKey);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const requestPayload: Record<string, unknown> = {
+          model: cfg.model,
+          input: params.input,
+          system_instruction: params.systemInstruction,
+          store: false,
+        };
+        if (params.responseFormat) {
+          requestPayload.response_format = params.responseFormat;
+        }
+
+        const response = await Promise.race([
+          client.interactions.create(requestPayload as Parameters<typeof client.interactions.create>[0]),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new TutorError(504, 'timeout', 'Ask Bitty took too long to respond. Please try again.')),
+              timeoutMs,
+            );
+          }),
+        ]);
+
+        const outputText = (response as { output_text?: string }).output_text;
+        if (typeof outputText !== 'string' || !outputText.trim()) {
+          throw new TutorError(
+            502,
+            'upstream_error',
+            'Ask Bitty returned an empty response. Please rephrase and try again.',
+          );
+        }
+        return outputText.trim();
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    });
+  } catch (lastError: unknown) {
+    if (lastError instanceof TutorError) throw lastError;
+    const errObj = lastError as { status?: number };
+    if (errObj?.status === 429) {
+      throw new TutorError(
+        429,
+        'rate_limited',
+        'Ask Bitty is momentarily busy. Please wait a few seconds and try again.',
+      );
+    }
+    throw new TutorError(
+      502,
+      'upstream_error',
+      'Could not reach Ask Bitty right now. Please try again shortly or use Learnbit learning resources.',
+    );
+  }
 }
 
 export async function generateChatReply(
@@ -331,7 +376,7 @@ export async function generateProgressiveHint(params: {
     4: 'Level 4 (Guided full explanation): Walk through a complete, clear solution with line-by-line reasoning and one takeaway tip.',
   };
 
-  const systemInstruction = `You are "Ask LearnML" acting as a patient coding & ML mentor providing progressive hints.
+  const systemInstruction = `You are "Ask Bitty" acting as a patient coding & ML mentor providing progressive hints.
 ${buildLanguageInstruction(params.language)}
 Student level: ${params.experienceLevel || 'beginner'}.
 ${levelGuides[params.hintLevel]}
@@ -369,7 +414,7 @@ export async function generateCodeReview(params: {
     explain_output: 'Explain what this output means in plain ML/Python terms and what the student should inspect next.',
   };
 
-  const systemInstruction = `You are "Ask LearnML", a friendly Python & Machine Learning code mentor.
+  const systemInstruction = `You are "Ask Bitty", a friendly Python & Machine Learning code mentor.
 ${buildLanguageInstruction(params.language)}
 Student level: ${params.experienceLevel || 'beginner'}.
 Goal: ${modePrompt[params.mode]}
@@ -425,7 +470,7 @@ export async function generatePracticeQuestions(params: {
     required: ['questions'],
   };
 
-  const systemInstruction = `Generate exactly ${params.count} accurate, unambiguous Machine Learning practice questions for LearnML students.
+  const systemInstruction = `Generate exactly ${params.count} accurate, unambiguous Machine Learning practice questions for Learnbit students.
 ${buildLanguageInstruction(params.language)}
 Topic: ${scrubPromptText(params.topic, 120)}
 Difficulty: ${params.difficulty}
@@ -461,7 +506,7 @@ Rules:
     throw new TutorError(
       502,
       'schema_invalid',
-      'The generated practice set could not be validated. Please switch to curated LearnML questions or retry.',
+      'The generated practice set could not be validated. Please switch to curated Learnbit questions or retry.',
     );
   }
 
@@ -514,7 +559,7 @@ Rules:
     throw new TutorError(
       502,
       'schema_invalid',
-      'No valid practice questions passed quality checks. Use curated LearnML questions instead.',
+      'No valid practice questions passed quality checks. Use curated Learnbit questions instead.',
     );
   }
   return valid;
@@ -535,7 +580,7 @@ export async function generateInterviewResponse(params: {
   const langInstruction = buildLanguageInstruction(params.language);
 
   if (params.action === 'next_question') {
-    const systemInstruction = `You are a calm, fair ML interviewer running an educational practice interview inside LearnML.
+    const systemInstruction = `You are a calm, fair ML interviewer running an educational practice interview inside Learnbit.
 Track: ${scrubPromptText(params.track, 100)}
 Difficulty: ${params.difficulty}
 ${langInstruction}

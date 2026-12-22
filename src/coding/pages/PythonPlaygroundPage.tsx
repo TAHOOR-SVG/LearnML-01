@@ -51,7 +51,7 @@ import { OutputPanel } from '../components/OutputPanel';
 import { ExplainCodeDrawer } from '../components/ExplainCodeDrawer';
 import { SavedScriptsDrawer } from '../components/SavedScriptsDrawer';
 
-const DEFAULT_STARTER_CODE = 'name = "LearnML"\nprint("Welcome to", name)';
+const DEFAULT_STARTER_CODE = 'name = "Learnbit"\nprint("Welcome to", name)';
 
 interface PreloadLocationState {
   preloadCode?: string;
@@ -62,7 +62,7 @@ interface PreloadLocationState {
 
 export const PythonPlaygroundPage: React.FC = () => {
   usePageTitle(
-    'Python Playground — LearnML',
+    'Python Playground — Learnbit',
     'Write and run genuine Python in your browser with interactive exercises, charts, Pandas tables, and beginner-friendly error explanations.',
   );
 
@@ -270,6 +270,7 @@ export const PythonPlaygroundPage: React.FC = () => {
 
   const handleRun = useCallback(async () => {
     if (isRunning) return;
+    setResult(null);
     setIsRunning(true);
     // Mobile UX: auto-transition to Output view when running
     if (typeof window !== 'undefined' && window.innerWidth < 1024) {

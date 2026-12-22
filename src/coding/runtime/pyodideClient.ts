@@ -24,7 +24,8 @@ export interface RunPythonOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 35_000;
-const FIRST_LOAD_TIMEOUT_MS = 90_000;
+const FIRST_LOAD_TIMEOUT_MS = 45_000;
+const IFRAME_LOAD_TIMEOUT_MS = 8_000;
 
 interface PendingRequest {
   requestId: string;
@@ -48,6 +49,7 @@ class PyodideSandboxClient {
   private listenerBound = false;
   private listeners = new Set<StatusListener>();
   private reqCounter = 0;
+  private runGeneration = 0;
 
   onStatus(listener: StatusListener): () => void {
     this.listeners.add(listener);
@@ -140,6 +142,9 @@ class PyodideSandboxClient {
     }
 
     if (data.type === 'error') {
+      if (this.pending && data.requestId && data.requestId !== 'worker' && data.requestId !== this.pending.requestId) {
+        return;
+      }
       this.emitStatus('error', data.message || 'Python runtime encountered an error.');
       if (this.pending) {
         clearTimeout(this.pending.timer);
@@ -157,7 +162,7 @@ class PyodideSandboxClient {
     const iframe = document.createElement('iframe');
     // Critical security boundary: allow-scripts ONLY, NO allow-same-origin (opaque origin).
     iframe.setAttribute('sandbox', 'allow-scripts');
-    iframe.setAttribute('title', 'LearnML isolated Python runtime');
+    iframe.setAttribute('title', 'Learnbit isolated Python runtime');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.position = 'fixed';
     iframe.style.width = '1px';
@@ -191,8 +196,13 @@ class PyodideSandboxClient {
 
   private waitForIframeLoad(iframe: HTMLIFrameElement): Promise<void> {
     if (iframe.dataset.loaded === '1') return Promise.resolve();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        iframe.removeEventListener('load', onLoad);
+        reject(new Error('Isolated Python sandbox took too long to initialize. Please click Retry.'));
+      }, IFRAME_LOAD_TIMEOUT_MS);
       const onLoad = () => {
+        clearTimeout(timer);
         iframe.dataset.loaded = '1';
         iframe.removeEventListener('load', onLoad);
         resolve();
@@ -207,6 +217,7 @@ class PyodideSandboxClient {
   }
 
   stopAndReset(reason: 'stopped' | 'timeout' = 'stopped') {
+    this.runGeneration += 1;
     const active = this.pending;
     if (active) {
       clearTimeout(active.timer);
@@ -270,9 +281,67 @@ class PyodideSandboxClient {
       this.stopAndReset('stopped');
     }
 
+    const myGeneration = ++this.runGeneration;
+    this.emitStatus(
+      this.runtimeLoaded ? 'running' : 'loading-runtime',
+      this.runtimeLoaded ? 'Running Python code…' : 'Starting isolated Python runtime…',
+    );
+
     this.ensureIframe();
     const iframe = this.iframe!;
-    await this.waitForIframeLoad(iframe);
+    try {
+      await this.waitForIframeLoad(iframe);
+    } catch (err) {
+      if (myGeneration !== this.runGeneration) {
+        return {
+          ok: false,
+          stdout: '',
+          stderr: '',
+          lastValue: null,
+          dataframes: [],
+          figures: [],
+          error: {
+            type: 'Interrupted',
+            message: 'Execution was stopped before completion.',
+            line: null,
+            traceback: '',
+          },
+          durationMs: 0,
+          loadedPackages: [],
+          truncatedStdout: false,
+          truncatedStderr: false,
+          cancelled: true,
+          timedOut: false,
+        };
+      }
+      this.destroyIframe();
+      this.emitStatus('error', err instanceof Error ? err.message : 'Could not start Python runtime.');
+      throw err;
+    }
+
+    // Stop/Restart clicked while iframe was loading
+    if (myGeneration !== this.runGeneration || !this.iframe) {
+      return {
+        ok: false,
+        stdout: '',
+        stderr: '',
+        lastValue: null,
+        dataframes: [],
+        figures: [],
+        error: {
+          type: 'Interrupted',
+          message: 'Execution was stopped before completion.',
+          line: null,
+          traceback: '',
+        },
+        durationMs: 0,
+        loadedPackages: [],
+        truncatedStdout: false,
+        truncatedStderr: false,
+        cancelled: true,
+        timedOut: false,
+      };
+    }
 
     const packages = detectRequiredPackages(code, options.extraPackages);
     const datasetNames = detectReferencedDatasets(code, options.extraDatasets);

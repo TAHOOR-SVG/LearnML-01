@@ -48,7 +48,7 @@ function createCell(type: 'code' | 'markdown', source = ''): NotebookCell {
 const DEFAULT_CELLS: NotebookCell[] = [
   createCell(
     'markdown',
-    '# LearnML Notebook\nWrite notes in Markdown and run Python cells step by step. Earlier variables stay available in later cells until you restart the runtime.',
+    '# Learnbit Notebook\nWrite notes in Markdown and run Python cells step by step. Earlier variables stay available in later cells until you restart the runtime.',
   ),
   createCell(
     'code',
@@ -107,12 +107,12 @@ const SafeMarkdownBlock: React.FC<{ source: string }> = ({ source }) => {
 
 export const NotebookPage: React.FC = () => {
   usePageTitle(
-    'Notebook Mode — LearnML',
+    'Notebook Mode — Learnbit',
     'Interactive Python and Markdown notebook running locally in your browser with valid .ipynb export and safe non-executing import.',
   );
 
   const [notebookId, setNotebookId] = useState<string>('nb-default');
-  const [title, setTitle] = useState<string>('My LearnML Notebook');
+  const [title, setTitle] = useState<string>('My Learnbit Notebook');
   const [cells, setCells] = useState<NotebookCell[]>(DEFAULT_CELLS);
   const [editingMdId, setEditingMdId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

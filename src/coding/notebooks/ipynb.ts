@@ -52,7 +52,7 @@ function normalizeSource(raw: unknown): string {
   return '';
 }
 
-export function exportNotebookToIpynb(cells: NotebookCell[], title = 'LearnML Notebook'): string {
+export function exportNotebookToIpynb(cells: NotebookCell[], title = 'Learnbit Notebook'): string {
   const formattedCells: IpynbCell[] = cells.map((cell) => {
     if (cell.type === 'markdown') {
       return {
@@ -106,7 +106,7 @@ export function exportNotebookToIpynb(cells: NotebookCell[], title = 'LearnML No
     nbformat_minor: 5,
     metadata: {
       kernelspec: {
-        display_name: 'Python 3 (LearnML Pyodide)',
+        display_name: 'Python 3 (Learnbit Pyodide)',
         language: 'python',
         name: 'python3',
       },
@@ -123,7 +123,7 @@ export function exportNotebookToIpynb(cells: NotebookCell[], title = 'LearnML No
 }
 
 /**
- * Safely parses an imported .ipynb file into LearnML notebook cells.
+ * Safely parses an imported .ipynb file into Learnbit notebook cells.
  * Never executes any imported code automatically!
  */
 export function parseIpynbSafely(rawJson: string): ImportedNotebookResult {

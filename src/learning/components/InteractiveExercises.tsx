@@ -18,6 +18,37 @@ import type {
 } from '../types/curriculum';
 import { PrimaryButton, SecondaryButton } from '../../components/ui/DesignSystem';
 
+export function deterministicShuffleOptions<T extends { id: string; text: string }>(
+  seedId: string,
+  options: T[],
+): T[] {
+  if (options.length < 2) return options;
+  const normalized = options.map((o) => o.text.trim().toLowerCase());
+  if (normalized.length === 2 && normalized.every((t) => t === 'true' || t === 'false')) {
+    return options;
+  }
+  // Deterministic FNV-1a hash seeded by question id
+  let hash = 2166136261;
+  for (let i = 0; i < seedId.length; i++) {
+    hash ^= seedId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  let state = hash >>> 0;
+  const nextRand = () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const copy = [...options];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(nextRand() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 export const KnowledgeCheckQuestion: React.FC<{
   item: KnowledgeCheckItem;
   indexNumber?: number;
@@ -26,6 +57,11 @@ export const KnowledgeCheckQuestion: React.FC<{
 }> = ({ item, indexNumber, previousCorrect, onAnswered }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+
+  const displayOptions = useMemo(
+    () => deterministicShuffleOptions(item.id, item.options),
+    [item.id, item.options],
+  );
 
   const isCorrect = selectedId === item.correctOptionId;
 
@@ -65,7 +101,7 @@ export const KnowledgeCheckQuestion: React.FC<{
       </p>
 
       <div className="space-y-2" role="radiogroup" aria-label={item.prompt}>
-        {item.options.map((opt) => {
+        {displayOptions.map((opt) => {
           const picked = selectedId === opt.id;
           const isRightOption = opt.id === item.correctOptionId;
           let tone =

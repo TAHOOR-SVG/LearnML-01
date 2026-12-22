@@ -100,10 +100,10 @@ export const MODULE_13_GENAI_LLM: CurriculumModule = {
       title: 'Predictive vs Generative Models',
       durationMinutes: 6,
       difficulty: 'Beginner',
-      objective: 'Choose efficiently between classic predictive classifiers (like LearnML’s labs) and heavy generative models.',
+      objective: 'Choose efficiently between classic predictive classifiers (like Learnbit’s labs) and heavy generative models.',
       openingQuestion: 'If you already need only a crisp Spam/Safe probability for 10,000 SMS messages per minute, why would using a 70-billion-parameter LLM be wasteful?',
       explanation: [
-        '**Predictive (Discriminative) ML** predicts a boundary, label, or number directly from features—like LearnML’s Digit MLP (`784 -> 10` classes) or Spam Naive Bayes classifier. They run in milliseconds on tiny compute.',
+        '**Predictive (Discriminative) ML** predicts a boundary, label, or number directly from features—like Learnbit’s Digit MLP (`784 -> 10` classes) or Spam Naive Bayes classifier. They run in milliseconds on tiny compute.',
         '**Generative AI** models the rich joint generation process to write essays, summarise reports, or produce visuals—much heavier computationally, so you use it when creation or flexible reasoning is needed.',
       ],
       analogy: {
@@ -133,7 +133,7 @@ export const MODULE_13_GENAI_LLM: CurriculumModule = {
         }),
         makeCheck({
           id: 'm13-l2-q2', moduleId: M, lessonId: 'predictive-vs-generative', concept: 'Compute Pragmatism',
-          prompt: 'Why does LearnML’s browser run Dense MLPs and Naive Bayes instead of giant LLMs for Digits and Spam?',
+          prompt: 'Why does Learnbit’s browser run Dense MLPs and Naive Bayes instead of giant LLMs for Digits and Spam?',
           options: [
             'Purpose-built predictive models deliver instant accuracy offline on tiny memory.',
             'LLMs cannot read numbers.',
@@ -516,7 +516,7 @@ export const MODULE_13_GENAI_LLM: CurriculumModule = {
           id: 'm13-l9-q2', moduleId: M, lessonId: 'rag-basics', concept: 'RAG Pipeline',
           prompt: 'Look closely at step 1 of RAG: what similarity metric commonly ranks query vs document embeddings?',
           options: [
-            'Cosine similarity (just like LearnML’s Movie Matcher vector comparison!)',
+            'Cosine similarity (just like Learnbit’s Movie Matcher vector comparison!)',
             'Sorting alphabetically by filename only',
           ],
           correctIndex: 0,

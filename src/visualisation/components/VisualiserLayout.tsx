@@ -436,7 +436,7 @@ export function VisualiserLayout<TState>({
                 className="w-full min-h-[44px] px-4 rounded-[12px] bg-[#086B57] text-white flex items-center justify-center gap-2 text-sm font-bold cursor-pointer"
               >
                 <Sparkles className="w-4 h-4 text-[#C4EF91]" aria-hidden="true" />
-                <span>Ask LearnML to Explain</span>
+                <span>Ask Bitty to Explain</span>
               </button>
             </div>
           </div>

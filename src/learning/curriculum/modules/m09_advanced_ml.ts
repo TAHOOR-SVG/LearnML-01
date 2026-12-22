@@ -42,7 +42,7 @@ export const MODULE_09_ADVANCED_ML: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Intermediate',
       objective: 'Separately identify learned internal parameters from pre-set configuration hyperparameters.',
-      openingQuestion: 'When LearnML’s Fruit Studio trains, which numbers does Gradient Descent update automatically, and which did the engineer choose beforehand?',
+      openingQuestion: 'When Learnbit’s Fruit Studio trains, which numbers does Gradient Descent update automatically, and which did the engineer choose beforehand?',
       explanation: [
         '**Parameters** are internal values learned directly from training data (`weights w`, `bias b`, tree split thresholds).',
         '**Hyperparameters** are configuration settings chosen BEFORE training starts—such as `K` in KNN, `learning_rate`, `max_depth`, or `n_estimators`. Confusing them leads to poor tuning strategies.',
@@ -286,11 +286,11 @@ export const MODULE_09_ADVANCED_ML: CurriculumModule = {
       title: 'Regularisation',
       durationMinutes: 8,
       difficulty: 'Intermediate',
-      objective: 'Compare L2 (Ridge) weight shrinking vs L1 (Lasso) sparsity and inspect how LearnML applies L2 inside Fruit Studio.',
+      objective: 'Compare L2 (Ridge) weight shrinking vs L1 (Lasso) sparsity and inspect how Learnbit applies L2 inside Fruit Studio.',
       openingQuestion: 'How do you stop model weights from blowing up to `+5000` and `-4999` just to wiggle through 3 noisy points?',
       explanation: [
         '**Regularisation** adds a simplicity penalty directly onto the loss function: `Total Loss = Data Error + lambda * Weight Penalty`. Now the optimizer cannot chase noisy outliers with giant weights because giant weights hurt total score!',
-        '**L2 Regularisation (Ridge)** adds `lambda * sum(w^2)`, smoothly shrinking large weights near zero (used in LearnML’s Fruit Logistic Regression!). **L1 Regularisation (Lasso)** adds `lambda * sum(|w|)`, pushing weak irrelevant weights to **exact zero** (built-in feature selection!). Remember: always scale features before applying L1/L2 penalties.',
+        '**L2 Regularisation (Ridge)** adds `lambda * sum(w^2)`, smoothly shrinking large weights near zero (used in Learnbit’s Fruit Logistic Regression!). **L1 Regularisation (Lasso)** adds `lambda * sum(|w|)`, pushing weak irrelevant weights to **exact zero** (built-in feature selection!). Remember: always scale features before applying L1/L2 penalties.',
       ],
       analogy: {
         title: 'Baggage Weight Fee on Airline Packing',

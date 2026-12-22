@@ -328,7 +328,7 @@ export const QUIZ_QUESTIONS: QuizQuestionDraft[] = [
     ],
     correctOptionId: 'a',
     explanation:
-      'Unseen tokens carry zero weight in a closed vocabulary, so LearnML warns that no recognised clues were found.',
+      'Unseen tokens carry zero weight in a closed vocabulary, so Learnbit warns that no recognised clues were found.',
     misconception:
       'Unknown slang or emojis do not retrain the classifier or guarantee safety.',
     suggestedLessonId: 'why-predictions-wrong',
@@ -442,7 +442,7 @@ export const QUIZ_QUESTIONS: QuizQuestionDraft[] = [
     id: 'rec-3',
     topic: 'Recommendation Systems',
     prompt:
-      'In LearnML’s Movie Recommender, what breaks ties when two films have the exact same cosine genre score?',
+      'In Learnbit’s Movie Recommender, what breaks ties when two films have the exact same cosine genre score?',
     options: [
       {
         id: 'a',

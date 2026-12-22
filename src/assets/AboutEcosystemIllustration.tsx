@@ -6,7 +6,7 @@ interface AboutEcosystemIllustrationProps {
 }
 
 /**
- * Light editorial LearnML ecosystem illustration connecting:
+ * Light editorial Learnbit ecosystem illustration connecting:
  * Examples -> Learning -> Patterns -> Predictions
  * Strictly light surfaces only (#FFFFFF, #FCFCF9, #EDF7F2) with subtle hairline borders.
  */
@@ -23,7 +23,7 @@ export const AboutEcosystemIllustration: React.FC<AboutEcosystemIllustrationProp
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
-      aria-label="LearnML learning workflow connecting Examples, Learning, Patterns, and Predictions sequentially"
+      aria-label="Learnbit learning workflow connecting Examples, Learning, Patterns, and Predictions sequentially"
     >
       {/* Clean editorial drafting canvas */}
       <rect x="10" y="10" width="540" height="380" rx="22" fill="#FCFCF9" stroke="#DCE7E2" strokeWidth="1.5" />

@@ -141,7 +141,7 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
 
           {/* Model Export / Import */}
           <div className="pt-3 border-t border-[#DCE4DF] space-y-3 text-xs">
-            <p className="font-bold text-[#14213D]">Export / Import Model JSON (LearnML Native Format v1)</p>
+            <p className="font-bold text-[#14213D]">Export / Import Model JSON (Learnbit Native Format v1)</p>
             {model.includesTrainingRows ? (
               <label className="flex items-start gap-2 rounded-[9px] border border-[#E5CF8B] bg-[#FFF6D9] p-2.5 text-[#92400E]">
                 <input
@@ -167,7 +167,7 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
               </label>
             </div>
             <p className="text-[11px] text-[#52615D]">
-              Exports use LearnML&apos;s strict JSON schema (not pickle, TensorFlow, or ONNX).
+              Exports use Learnbit&apos;s strict JSON schema (not pickle, TensorFlow, or ONNX).
             </p>
             {importError ? <p className="text-[#9D174D] font-semibold">{importError}</p> : null}
             {importOk ? <p className="text-[#086B57] font-semibold">{importOk}</p> : null}
@@ -257,7 +257,7 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
         </div>
       ) : null}
 
-      {/* Ask LearnML aggregate metrics-only actions */}
+      {/* Ask Bitty aggregate metrics-only actions */}
       <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[#CBE5D8] bg-[#F2F8F5] px-3.5 py-2.5">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#086B57] mr-1">
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />

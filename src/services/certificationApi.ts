@@ -9,58 +9,178 @@ import type {
   StudentCertificateRecord,
 } from '../shared/certificationTypes';
 
+export type CertificationApiErrorKind =
+  | 'unauthorized'
+  | 'offline'
+  | 'html_response'
+  | 'malformed_json'
+  | 'invalid_shape'
+  | 'service_unavailable'
+  | 'http_error';
+
+export class CertificationApiError extends Error {
+  readonly kind: CertificationApiErrorKind;
+  readonly status?: number;
+  readonly payload?: unknown;
+
+  constructor(
+    message: string,
+    kind: CertificationApiErrorKind,
+    options?: { status?: number; payload?: unknown },
+  ) {
+    super(message);
+    this.name = 'CertificationApiError';
+    this.kind = kind;
+    this.status = options?.status;
+    this.payload = options?.payload;
+  }
+}
+
 export const DEFAULT_COURSE_ID = 'ml-foundations-and-applications';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function looksLikeHtml(text: string): boolean {
+  const trimmed = text.trimStart().slice(0, 128).toLowerCase();
+  return (
+    trimmed.startsWith('<!doctype html') ||
+    trimmed.startsWith('<html') ||
+    trimmed.startsWith('<head') ||
+    trimmed.startsWith('<body')
+  );
+}
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = auth?.currentUser;
   if (!user) {
-    throw new Error('Please sign in to access certification features.');
+    throw new CertificationApiError(
+      'Please sign in to access certification features.',
+      'unauthorized',
+      { status: 401 },
+    );
   }
   const token = await user.getIdToken();
   return {
     'Content-Type': 'application/json',
+    Accept: 'application/json',
     Authorization: `Bearer ${token}`,
   };
 }
 
-async function parseJsonOrThrow<T>(res: Response): Promise<T> {
+async function safeFetch(input: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new CertificationApiError(
+      'Unable to reach the certification service. Check your connection and try again.',
+      'offline',
+    );
+  }
+}
+
+export async function parseJsonOrThrow<T>(
+  res: Response,
+  validator?: (value: unknown) => value is T,
+): Promise<T> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
   const text = await res.text();
   let data: unknown = null;
-  try {
-    data = text ? JSON.parse(text) : null;
-  } catch {
-    data = null;
+  let parsedOk = false;
+
+  if (text.trim().length > 0) {
+    try {
+      data = JSON.parse(text);
+      parsedOk = true;
+    } catch {
+      data = null;
+      parsedOk = false;
+    }
   }
+
   if (!res.ok) {
     if (
       res.status === 401 &&
-      data &&
-      typeof data === 'object' &&
-      ((data as { code?: unknown }).code === 'token_revoked' ||
-        (data as { revoked?: unknown }).revoked === true) &&
+      isRecord(data) &&
+      (data.code === 'token_revoked' || data.revoked === true) &&
       typeof window !== 'undefined'
     ) {
       window.dispatchEvent(new Event('learnml:token-revoked'));
     }
-    const message =
-      data && typeof data === 'object' && 'error' in data && typeof (data as { error: unknown }).error === 'string'
-        ? (data as { error: string }).error
-        : `Request failed (${res.status}).`;
-    const err = new Error(message) as Error & { status?: number; payload?: unknown };
-    err.status = res.status;
-    err.payload = data;
-    throw err;
+    const serverMessage =
+      isRecord(data) && typeof data.error === 'string' && data.error.trim().length > 0
+        ? data.error
+        : null;
+    if (res.status === 401 || res.status === 403) {
+      throw new CertificationApiError(
+        serverMessage || 'Your session expired. Please sign in again.',
+        'unauthorized',
+        { status: res.status, payload: data },
+      );
+    }
+    if (res.status >= 500) {
+      throw new CertificationApiError(
+        serverMessage || 'The certification service is temporarily unavailable. Please try again shortly.',
+        'service_unavailable',
+        { status: res.status, payload: data },
+      );
+    }
+    throw new CertificationApiError(
+      serverMessage || `Request failed (${res.status}).`,
+      'http_error',
+      { status: res.status, payload: data },
+    );
   }
+
+  if (contentType.includes('text/html') || looksLikeHtml(text)) {
+    throw new CertificationApiError(
+      'Certification service returned an unexpected web page instead of data. Please retry in a moment.',
+      'html_response',
+      { status: res.status },
+    );
+  }
+
+  if (!parsedOk || data === null) {
+    throw new CertificationApiError(
+      'Certification service returned an unreadable response. Please retry.',
+      'malformed_json',
+      { status: res.status },
+    );
+  }
+
+  if (validator && !validator(data)) {
+    throw new CertificationApiError(
+      'Certification service returned incomplete data. Please retry.',
+      'invalid_shape',
+      { status: res.status, payload: data },
+    );
+  }
+
   return data as T;
+}
+
+function isHistoryResponse(value: unknown): value is { history: ExamHistoryEntry[] } {
+  return isRecord(value) && Array.isArray(value.history);
+}
+
+function isCertificatesResponse(
+  value: unknown,
+): value is { certificates: StudentCertificateRecord[] } {
+  return isRecord(value) && Array.isArray(value.certificates);
+}
+
+function isEligibilityResponse(value: unknown): value is EligibilityCheckResponse {
+  return isRecord(value) && isRecord(value.program) && typeof value.eligible === 'boolean';
 }
 
 export async function fetchEligibility(courseId = DEFAULT_COURSE_ID): Promise<EligibilityCheckResponse> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/exam/eligibility?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeFetch(`/api/exam/eligibility?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
     headers,
   });
-  return parseJsonOrThrow<EligibilityCheckResponse>(res);
+  return parseJsonOrThrow<EligibilityCheckResponse>(res, isEligibilityResponse);
 }
 
 export async function recordCompletionEvents(payload: {
@@ -70,7 +190,7 @@ export async function recordCompletionEvents(payload: {
   source?: 'event' | 'legacy_checkpoint';
 }): Promise<{ eligibility: EligibilityCheckResponse }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/exam/record-completion', {
+  const res = await safeFetch('/api/exam/record-completion', {
     method: 'POST',
     headers,
     body: JSON.stringify({
@@ -80,7 +200,11 @@ export async function recordCompletionEvents(payload: {
       source: payload.source || 'event',
     }),
   });
-  return parseJsonOrThrow<{ eligibility: EligibilityCheckResponse }>(res);
+  return parseJsonOrThrow<{ eligibility: EligibilityCheckResponse }>(
+    res,
+    (v): v is { eligibility: EligibilityCheckResponse } =>
+      isRecord(v) && isEligibilityResponse(v.eligibility),
+  );
 }
 
 export async function confirmCertificateName(
@@ -88,7 +212,7 @@ export async function confirmCertificateName(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<NameConfirmationResponse> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/exam/confirm-name', {
+  const res = await safeFetch('/api/exam/confirm-name', {
     method: 'POST',
     headers,
     body: JSON.stringify({ courseId, fullName }),
@@ -101,24 +225,32 @@ export async function startFinalExam(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<{ resumed: boolean; exam: ActiveExamPayload }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/exam/start', {
+  const res = await safeFetch('/api/exam/start', {
     method: 'POST',
     headers,
     body: JSON.stringify({ courseId, honourPledgeAccepted }),
   });
-  return parseJsonOrThrow<{ resumed: boolean; exam: ActiveExamPayload }>(res);
+  return parseJsonOrThrow<{ resumed: boolean; exam: ActiveExamPayload }>(
+    res,
+    (v): v is { resumed: boolean; exam: ActiveExamPayload } =>
+      isRecord(v) && isRecord(v.exam) && typeof v.exam.attemptId === 'string',
+  );
 }
 
 export async function resumeFinalExam(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<{ exam: ActiveExamPayload } | null> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/exam/resume?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeFetch(`/api/exam/resume?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
     headers,
   });
   if (res.status === 404) return null;
-  return parseJsonOrThrow<{ exam: ActiveExamPayload }>(res);
+  return parseJsonOrThrow<{ exam: ActiveExamPayload }>(
+    res,
+    (v): v is { exam: ActiveExamPayload } =>
+      isRecord(v) && isRecord(v.exam) && typeof v.exam.attemptId === 'string',
+  );
 }
 
 export async function saveExamAnswer(payload: {
@@ -135,14 +267,31 @@ export async function saveExamAnswer(payload: {
   result?: ExamResultSummary;
 }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/exam/save-answer', {
+  const res = await safeFetch('/api/exam/save-answer', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
   });
   if (res.status === 409) {
-    const data = await res.json();
-    return data;
+    const text = await res.text();
+    try {
+      const data = JSON.parse(text);
+      if (isRecord(data)) return data as {
+        saved: boolean;
+        expired: boolean;
+        answeredCount?: number;
+        serverNow?: string;
+        expiresAt?: string;
+        result?: ExamResultSummary;
+      };
+    } catch {
+      // Fall through to error handling below
+    }
+    throw new CertificationApiError(
+      'Unable to confirm exam save response. Please check your connection.',
+      'malformed_json',
+      { status: 409 },
+    );
   }
   return parseJsonOrThrow(res);
 }
@@ -151,41 +300,49 @@ export async function submitFinalExam(
   attemptId: string,
 ): Promise<{ alreadySubmitted: boolean; result: ExamResultSummary }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/exam/submit', {
+  const res = await safeFetch('/api/exam/submit', {
     method: 'POST',
     headers,
     body: JSON.stringify({ attemptId }),
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(
+    res,
+    (v): v is { alreadySubmitted: boolean; result: ExamResultSummary } =>
+      isRecord(v) && isRecord(v.result) && typeof v.result.attemptId === 'string',
+  );
 }
 
 export async function fetchExamResult(attemptId: string): Promise<{ result: ExamResultSummary }> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/exam/result?attemptId=${encodeURIComponent(attemptId)}`, {
+  const res = await safeFetch(`/api/exam/result?attemptId=${encodeURIComponent(attemptId)}`, {
     method: 'GET',
     headers,
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(
+    res,
+    (v): v is { result: ExamResultSummary } =>
+      isRecord(v) && isRecord(v.result) && typeof v.result.attemptId === 'string',
+  );
 }
 
 export async function fetchExamHistory(
   courseId = DEFAULT_COURSE_ID,
 ): Promise<{ history: ExamHistoryEntry[] }> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/exam/history?courseId=${encodeURIComponent(courseId)}`, {
+  const res = await safeFetch(`/api/exam/history?courseId=${encodeURIComponent(courseId)}`, {
     method: 'GET',
     headers,
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(res, isHistoryResponse);
 }
 
 export async function fetchMyCertificates(): Promise<{ certificates: StudentCertificateRecord[] }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/certificates/mine', {
+  const res = await safeFetch('/api/certificates/mine', {
     method: 'GET',
     headers,
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(res, isCertificatesResponse);
 }
 
 export async function issueCertificate(payload: {
@@ -194,12 +351,16 @@ export async function issueCertificate(payload: {
   showScorePublicly: boolean;
 }): Promise<{ alreadyIssued: boolean; certificate: StudentCertificateRecord }> {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/certificates/issue', {
+  const res = await safeFetch('/api/certificates/issue', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(
+    res,
+    (v): v is { alreadyIssued: boolean; certificate: StudentCertificateRecord } =>
+      isRecord(v) && isRecord(v.certificate) && typeof v.certificate.certificateId === 'string',
+  );
 }
 
 export async function updateCertificateScoreVisibility(
@@ -207,12 +368,16 @@ export async function updateCertificateScoreVisibility(
   showScorePublicly: boolean,
 ): Promise<{ certificate: StudentCertificateRecord }> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/certificates/${encodeURIComponent(certificateId)}/visibility`, {
+  const res = await safeFetch(`/api/certificates/${encodeURIComponent(certificateId)}/visibility`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ showScorePublicly }),
   });
-  return parseJsonOrThrow(res);
+  return parseJsonOrThrow(
+    res,
+    (v): v is { certificate: StudentCertificateRecord } =>
+      isRecord(v) && isRecord(v.certificate) && typeof v.certificate.certificateId === 'string',
+  );
 }
 
 export async function requestCertificateCorrection(
@@ -221,7 +386,7 @@ export async function requestCertificateCorrection(
   reason: string,
 ): Promise<void> {
   const headers = await getAuthHeaders();
-  const res = await fetch(
+  const res = await safeFetch(
     `/api/certificates/${encodeURIComponent(certificateId)}/correction-request`,
     {
       method: 'POST',
@@ -237,12 +402,22 @@ export async function downloadCertificatePdfFile(
   fallbackFilename: string,
 ): Promise<void> {
   const headers = await getAuthHeaders();
-  const res = await fetch(`/api/certificates/${encodeURIComponent(certificateId)}/pdf`, {
+  const res = await safeFetch(`/api/certificates/${encodeURIComponent(certificateId)}/pdf`, {
     method: 'GET',
     headers: { Authorization: headers.Authorization },
   });
   if (!res.ok) {
-    throw new Error('Could not download certificate PDF.');
+    throw new CertificationApiError('Could not download certificate PDF.', 'http_error', {
+      status: res.status,
+    });
+  }
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/pdf')) {
+    throw new CertificationApiError(
+      'Certificate PDF service returned an unexpected response. Please try again.',
+      'invalid_shape',
+      { status: res.status },
+    );
   }
   const blob = await res.blob();
   const disp = res.headers.get('Content-Disposition') || '';
@@ -259,6 +434,43 @@ export async function downloadCertificatePdfFile(
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
+const VALID_VERIFICATION_STATES = new Set(['valid', 'revoked', 'superseded', 'invalid', 'unavailable']);
+
+/**
+ * Pure parser for public verification responses so tests can verify HTML/null/404/503 handling.
+ */
+export async function parsePublicVerificationResponse(res: Response): Promise<PublicVerificationResponse> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const text = await res.text();
+  if (contentType.includes('text/html') || looksLikeHtml(text)) {
+    return {
+      state: 'unavailable',
+      verified: false,
+      message: 'Verification registry is temporarily unavailable. Please try again shortly.',
+    };
+  }
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (
+    !isRecord(data) ||
+    typeof data.state !== 'string' ||
+    !VALID_VERIFICATION_STATES.has(data.state) ||
+    typeof data.verified !== 'boolean' ||
+    typeof data.message !== 'string'
+  ) {
+    return {
+      state: 'unavailable',
+      verified: false,
+      message: 'Verification registry returned an unexpected response. Please try again shortly.',
+    };
+  }
+  return data as unknown as PublicVerificationResponse;
+}
+
 /**
  * Intentional PUBLIC verification lookup — requires NO Firebase session.
  */
@@ -273,17 +485,18 @@ export async function verifyCertificatePublic(
       message: 'Please enter a valid Verification ID.',
     };
   }
-  const res = await fetch(`/api/verify/${encodeURIComponent(cleaned)}`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-  const data = (await res.json().catch(() => null)) as PublicVerificationResponse | null;
-  if (!data) {
+  let res: Response;
+  try {
+    res = await fetch(`/api/verify/${encodeURIComponent(cleaned)}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
     return {
       state: 'unavailable',
       verified: false,
-      message: 'Verification registry is temporarily unavailable.',
+      message: 'Unable to reach the verification registry. Check your internet connection and try again.',
     };
   }
-  return data;
+  return parsePublicVerificationResponse(res);
 }

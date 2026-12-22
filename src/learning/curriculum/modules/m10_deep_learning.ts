@@ -25,7 +25,7 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
   relatedExperiment: {
     title: 'Inspect Hidden Activations in Digit Lab',
     route: '/experiments/digit-recognition',
-    description: 'Watch LearnML’s 784 -> 96 -> 48 -> 10 neural network light up live.',
+    description: 'Watch Learnbit’s 784 -> 96 -> 48 -> 10 neural network light up live.',
     ctaLabel: 'Try this in the lab',
   },
   references: [TRUSTED_REFS.pytorchDocs, TRUSTED_REFS.tensorflowDocs, TRUSTED_REFS.mnistRef],
@@ -53,7 +53,7 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       openingQuestion: 'How do 96 simple hidden units turn 784 raw grey pixel intensities into "this is a 7"?',
       explanation: [
         'An Artificial Neural Network (ANN) arranges hundreds of tiny math calculators (neurons) into stacked layers: an **Input Layer**, one or more **Hidden Layers**, and an **Output Layer**.',
-        'Note: LearnML’s handwritten digit lab uses a dense Multi-Layer Perceptron (`784 -> 96 -> 48 -> 10` trained on 60,000 MNIST images)—fast enough to execute right inside browser TypeScript without a server!',
+        'Note: Learnbit’s handwritten digit lab uses a dense Multi-Layer Perceptron (`784 -> 96 -> 48 -> 10` trained on 60,000 MNIST images)—fast enough to execute right inside browser TypeScript without a server!',
       ],
       analogy: {
         title: 'Assembly Line of Feature Specialists',
@@ -71,14 +71,14 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       },
       knowledgeChecks: [
         makeCheck({
-          id: 'm10-l1-q1', moduleId: M, lessonId: 'intro-neural-networks', concept: 'LearnML Digit Architecture',
-          prompt: 'Which layer sequence accurately describes LearnML’s MNIST digit recogniser?',
+          id: 'm10-l1-q1', moduleId: M, lessonId: 'intro-neural-networks', concept: 'Learnbit Digit Architecture',
+          prompt: 'Which layer sequence accurately describes Learnbit’s MNIST digit recogniser?',
           options: [
             '784 inputs -> 96 hidden -> 48 hidden -> 10 outputs (dense neural network)',
             '50-layer GPT transformer',
           ],
           correctIndex: 0,
-          explanation: 'LearnML’s `digits.json` stores weights for a compact 784 -> 96 -> 48 -> 10 dense MLP.',
+          explanation: 'Learnbit’s `digits.json` stores weights for a compact 784 -> 96 -> 48 -> 10 dense MLP.',
         }),
         makeCheck({
           id: 'm10-l1-q2', moduleId: M, lessonId: 'intro-neural-networks', concept: 'Layer Role', kind: 'true-false',
@@ -163,9 +163,9 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       durationMinutes: 7,
       difficulty: 'Beginner',
       objective: 'Explain how learned matrices of weights `W` and bias vectors `b` encode knowledge inside trained networks.',
-      openingQuestion: 'Why is LearnML’s entire 60,000-image handwriting knowledge stored inside a single JSON file (`digits.json`) of plain numbers?',
+      openingQuestion: 'Why is Learnbit’s entire 60,000-image handwriting knowledge stored inside a single JSON file (`digits.json`) of plain numbers?',
       explanation: [
-        'Once training ends, all "knowledge" inside a neural network lives purely inside its arrays of **weights `W`** and **biases `b`**. In LearnML’s `784 -> 96` first layer, there are `784 * 96 = 75,264` weights plus `96` biases!',
+        'Once training ends, all "knowledge" inside a neural network lives purely inside its arrays of **weights `W`** and **biases `b`**. In Learnbit’s `784 -> 96` first layer, there are `784 * 96 = 75,264` weights plus `96` biases!',
         'Weights control slope/sensitivity to each incoming feature; biases control baseline activation thresholds even when inputs equal zero.',
       ],
       analogy: {
@@ -267,7 +267,7 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       openingQuestion: 'In `784 -> 96 -> 48 -> 10`, what exact math runs from left to right in the 2 milliseconds after you lift your mouse?',
       explanation: [
         'Forward Propagation feeds an input vector `x` from left to right through every layer: `h1 = relu(W1·x + b1)`, then `h2 = relu(W2·h1 + b2)`, then `probs = softmax(W3·h2 + b3)`.',
-        'Every time you draw inside LearnML’s Digit Lab, `inferWithDetails()` executes those exact three matrix steps in TypeScript and records hidden activations `h1` (96) and `h2` (48) for you to inspect!',
+        'Every time you draw inside Learnbit’s Digit Lab, `inferWithDetails()` executes those exact three matrix steps in TypeScript and records hidden activations `h1` (96) and `h2` (48) for you to inspect!',
       ],
       analogy: {
         title: 'Relay Race Passing Computed Summaries Forward',
@@ -442,8 +442,8 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       objective: 'Contrast spatial sliding filters & weight sharing in CNNs against flattened Dense neural networks.',
       openingQuestion: 'Why does flattening a 2D image into a 1D list throw away spatial neighbourhood clues, and how do CNNs fix that?',
       explanation: [
-        'A Dense MLP (like LearnML’s educational `784 -> 96 -> 48 -> 10` digit network) flattens 28x28 pixels into 784 separate inputs—meaning shifting a digit 2 pixels right treats every pixel as new.',
-        'A **Convolutional Neural Network (CNN)** slides tiny shared `3x3` or `5x5` **filter kernels** across 2D image patches to detect edges, corners, and loops anywhere in the frame, followed by pooling to reduce resolution cleanly. Note carefully: **LearnML’s built-in `digits.json` model is a Dense MLP, NOT a CNN!**',
+        'A Dense MLP (like Learnbit’s educational `784 -> 96 -> 48 -> 10` digit network) flattens 28x28 pixels into 784 separate inputs—meaning shifting a digit 2 pixels right treats every pixel as new.',
+        'A **Convolutional Neural Network (CNN)** slides tiny shared `3x3` or `5x5` **filter kernels** across 2D image patches to detect edges, corners, and loops anywhere in the frame, followed by pooling to reduce resolution cleanly. Note carefully: **Learnbit’s built-in `digits.json` model is a Dense MLP, NOT a CNN!**',
       ],
       analogy: {
         title: 'Sliding a Magnifying Glass Looking for Edges Everywhere',
@@ -456,7 +456,7 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
       ],
       commonMistake: {
         title: 'Calling every image neural network a CNN',
-        mistake: 'Describing LearnML’s `784 -> 96 -> 48 -> 10` digit network as a CNN.',
+        mistake: 'Describing Learnbit’s `784 -> 96 -> 48 -> 10` digit network as a CNN.',
         correction: 'Check layer definitions: Dense layers connect every input independently; CNN layers use 2D spatial convolutions.',
       },
       knowledgeChecks: [
@@ -471,14 +471,14 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
           explanation: 'Weight-shared 2D kernels recognise edges regardless of minor spatial shifts.',
         }),
         makeCheck({
-          id: 'm10-l8-q2', moduleId: M, lessonId: 'cnn', concept: 'LearnML Actual Architecture', kind: 'identify-mistake',
-          prompt: 'Which description accurately reflects LearnML’s actual `digits.json` model?',
+          id: 'm10-l8-q2', moduleId: M, lessonId: 'cnn', concept: 'Learnbit Actual Architecture', kind: 'identify-mistake',
+          prompt: 'Which description accurately reflects Learnbit’s actual `digits.json` model?',
           options: [
             'A 3-layer Dense neural network (784 -> 96 -> 48 -> 10) taking flattened normalised pixels.',
             'A 2D Convolutional Neural Network with 5x5 pooling kernels.',
           ],
           correctIndex: 0,
-          explanation: 'LearnML uses a compact Dense MLP so weights load fast in browser JSON.',
+          explanation: 'Learnbit uses a compact Dense MLP so weights load fast in browser JSON.',
           misconception: 'Not all neural image classifiers are CNNs.',
         }),
       ],
@@ -610,7 +610,7 @@ export const MODULE_10_DEEP_LEARNING: CurriculumModule = {
     }),
     makeCheck({
       id: 'm10-assess-3', moduleId: M, lessonId: 'cnn', concept: 'CNN vs MLP',
-      prompt: 'How do CNNs differ from dense networks like LearnML’s `784->96->48->10` digit MLP?',
+      prompt: 'How do CNNs differ from dense networks like Learnbit’s `784->96->48->10` digit MLP?',
       options: [
         'CNNs apply shared 2D sliding filters preserving spatial neighbourhood structure.',
         'CNNs cannot process images.',

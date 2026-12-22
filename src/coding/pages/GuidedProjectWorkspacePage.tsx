@@ -45,7 +45,7 @@ export const GuidedProjectWorkspacePage: React.FC = () => {
   const project = projectId ? getGuidedProjectById(projectId) : undefined;
 
   usePageTitle(
-    project ? `${project.title} — Python Projects` : 'Project Not Found — LearnML',
+    project ? `${project.title} — Python Projects` : 'Project Not Found — Learnbit',
     project?.shortDescription ?? 'Guided Python Machine Learning project workspace.',
   );
 

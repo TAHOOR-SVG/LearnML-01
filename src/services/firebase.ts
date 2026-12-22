@@ -106,14 +106,17 @@ if (hasConfig && getApps().length === 0) {
   db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 }
 
-// Configure default persistence cleanly in browser environments
-if (auth && typeof window !== 'undefined') {
-  const initialMode = getStoredAuthPersistenceMode();
-  void setPersistence(
-    auth,
-    initialMode === 'session' ? browserSessionPersistence : browserLocalPersistence,
-  ).catch(() => undefined);
-}
+// Configure default persistence cleanly in browser environments and expose readiness promise
+// so AuthContext never subscribes before persistence restoration settles.
+export const authPersistenceReady: Promise<void> =
+  auth && typeof window !== 'undefined'
+    ? setPersistence(
+        auth,
+        getStoredAuthPersistenceMode() === 'session'
+          ? browserSessionPersistence
+          : browserLocalPersistence,
+      ).catch(() => undefined)
+    : Promise.resolve();
 
 export function handleFirestoreError(
   error: unknown,

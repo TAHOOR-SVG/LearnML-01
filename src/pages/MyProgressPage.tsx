@@ -302,7 +302,10 @@ export function MyProgressPage() {
             <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
           </div>
           <p className="text-2xl sm:text-3xl font-extrabold text-[#14213D] tabular-nums">
-            {streakDays} <span className="text-xs text-[#52615D] font-normal">days</span>
+            {streakDays}{' '}
+            <span className="text-xs text-[#52615D] font-normal">
+              {streakDays === 1 ? 'day' : 'days'}
+            </span>
           </p>
           <p className="text-[11px] text-[#52615D]">Active daily streak</p>
         </div>

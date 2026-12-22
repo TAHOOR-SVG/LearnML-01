@@ -155,7 +155,7 @@ export async function fetchCloudConversations(uid: string): Promise<Conversation
     });
     results.push({
       id: d.id,
-      title: String(data.title || 'LearnML Conversation'),
+      title: String(data.title || 'Learnbit Conversation'),
       createdAt: String(data.createdAt || new Date().toISOString()),
       updatedAt: String(data.updatedAt || new Date().toISOString()),
       language: data.language === 'hinglish' ? 'hinglish' : 'english',

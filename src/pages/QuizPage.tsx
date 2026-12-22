@@ -547,8 +547,14 @@ export const QuizPage: React.FC = () => {
             <div className="rounded-[14px] border border-[#086B57]/30 bg-white p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-[#14213D]">Generate Custom Practice</h3>
-                <span className="text-[10.5px] font-mono px-2 py-0.5 rounded bg-[#E8F6F0] text-[#086B57] font-semibold">
-                  AI-generated practice · validated
+                <span
+                  className={`text-[10.5px] font-mono px-2 py-0.5 rounded font-semibold ${
+                    aiAvailable === false
+                      ? 'bg-[#FFF8EB] text-[#6B4E16] border border-[#EFE0B9]'
+                      : 'bg-[#E8F6F0] text-[#086B57]'
+                  }`}
+                >
+                  {aiAvailable === false ? 'Live AI unavailable' : 'AI-generated practice'}
                 </span>
               </div>
               {aiAvailable === false && (

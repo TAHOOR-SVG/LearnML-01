@@ -18,7 +18,7 @@ interface CertificatePreviewCardProps {
 }
 
 /**
- * Minimalist editorial preview matching LearnML's real A4 Landscape vector PDF template.
+ * Minimalist editorial preview matching Learnbit's real A4 Landscape vector PDF template.
  * Uses #FCFCF9 warm off-white paper, #EDF7F2 soft emerald card wash, #DCE7E2 hairline borders,
  * #14213D deep navy, #086B5B emerald, and shared calligraphy signature strokes.
  */

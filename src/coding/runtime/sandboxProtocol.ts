@@ -218,7 +218,7 @@ self.onmessage = async (event) => {
 <head>
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
-<title>LearnML Python Sandbox</title>
+<title>Learnbit Python Sandbox</title>
 </head>
 <body>
 <script>

@@ -10,7 +10,7 @@ export const MODULE_11_NLP: CurriculumModule = {
   title: 'Natural Language Processing',
   shortTitle: 'NLP',
   description:
-    'Turn messy sentences into tokens, Bag of Words counts, TF-IDF importance weights, dense word embeddings, sentiment scores, and spam classifiers linked directly to LearnML’s Spam Lab.',
+    'Turn messy sentences into tokens, Bag of Words counts, TF-IDF importance weights, dense word embeddings, sentiment scores, and spam classifiers linked directly to Learnbit’s Spam Lab.',
   difficulty: 'Intermediate',
   estimatedMinutes: 56,
   prerequisiteIds: ['m05-preprocessing', 'm06-supervised'],
@@ -19,7 +19,7 @@ export const MODULE_11_NLP: CurriculumModule = {
     'Trace how raw SMS text moves through cleaning, tokenisation, and frequency vectorisation.',
     'Compute simple TF-IDF word importance intuition interactively.',
     'Contrast Bag-of-Words/TF-IDF count vectors against dense semantic Word Embeddings.',
-    'Distinguish simplified classroom tokenizers from LearnML’s trained 7,722-token Naive Bayes spam model.',
+    'Distinguish simplified classroom tokenizers from Learnbit’s trained 7,722-token Naive Bayes spam model.',
   ],
   nextModuleId: 'm12-vision',
   relatedExperiment: {
@@ -51,7 +51,7 @@ export const MODULE_11_NLP: CurriculumModule = {
       openingQuestion: 'Why is understanding human language harder for computers than scoring neat spreadsheet columns?',
       explanation: [
         'Natural Language Processing (NLP) teaches software to represent, classify, search, and generate human text. Unlike fixed CSV numbers, text arrives in variable lengths with slang, typos, sarcasm, and words whose meaning flips by context ("bank of a river" vs "bank account").',
-        'Classical NLP (TF-IDF + Naive Bayes, running right in LearnML’s Spam Lab!) excels on clean focused classification, while neural embeddings and Transformers tackle deeper context.',
+        'Classical NLP (TF-IDF + Naive Bayes, running right in Learnbit’s Spam Lab!) excels on clean focused classification, while neural embeddings and Transformers tackle deeper context.',
       ],
       analogy: {
         title: 'Translating Spoken Words Into Numeric Signals',
@@ -101,7 +101,7 @@ export const MODULE_11_NLP: CurriculumModule = {
       openingQuestion: 'When you type "Congratulations! You won a FREE prize!!", what discrete pieces does the computer break it into?',
       explanation: [
         '**Tokenisation** chops continuous text into smaller trackable pieces called **tokens**. Word tokenisation splits around spaces and punctuation (`["congratulations", "you", "won", "free", "prize"]`). Subword tokenisation (used by modern LLMs!) breaks rare words into reusable roots (`"unbelievable" -> ["un", "believ", "able"]`).',
-        'Try typing your own SMS into our interactive Tokenizer Demo below! Remember: this live widget is a **simplified teaching demonstration**, distinct from LearnML’s full trained 7,722-token UCI Spam classifier.',
+        'Try typing your own SMS into our interactive Tokenizer Demo below! Remember: this live widget is a **simplified teaching demonstration**, distinct from Learnbit’s full trained 7,722-token UCI Spam classifier.',
       ],
       analogy: {
         title: 'Chopping a Sentence Into Lego Bricks',
@@ -131,9 +131,9 @@ export const MODULE_11_NLP: CurriculumModule = {
         }),
         makeCheck({
           id: 'm11-l2-q2', moduleId: M, lessonId: 'tokenisation', concept: 'Out-of-Vocabulary Check',
-          prompt: 'What happens in LearnML’s Spam Lab if you enter only completely unknown gibberish words outside its 7,722-word vocabulary?',
+          prompt: 'What happens in Learnbit’s Spam Lab if you enter only completely unknown gibberish words outside its 7,722-word vocabulary?',
           options: [
-            'LearnML honestly flags that 0 vocabulary tokens were recognised instead of making up a confident label.',
+            'Learnbit honestly flags that 0 vocabulary tokens were recognised instead of making up a confident label.',
             'It invents new spam probabilities randomly.',
           ],
           correctIndex: 0,
@@ -262,7 +262,7 @@ export const MODULE_11_NLP: CurriculumModule = {
       openingQuestion: 'In 4,000 SMS messages, why should `"voucher"` weigh far more heavily than `"the"` or `"is"`?',
       explanation: [
         'Raw word counts reward frequent filler words like `"is"`, `"you"`, or `"to"`. **TF-IDF (Term Frequency × Inverse Document Frequency)** balances two forces: **TF** (how often word `t` appears in THIS message) multiplied by **IDF** (how rare word `t` is across ALL training documents).',
-        'Common words appearing in 90% of messages receive tiny IDF near 0; distinctive words like `"claim"`, `"voucher"`, or `"assignment"` get sharp high weights—making TF-IDF ideal for LearnML’s Spam Lab!',
+        'Common words appearing in 90% of messages receive tiny IDF near 0; distinctive words like `"claim"`, `"voucher"`, or `"assignment"` get sharp high weights—making TF-IDF ideal for Learnbit’s Spam Lab!',
       ],
       analogy: {
         title: 'Keyword Clues on a Police Report',
@@ -316,7 +316,7 @@ export const MODULE_11_NLP: CurriculumModule = {
       keyTakeaway: 'TF-IDF highlights words frequent in one message yet rare across the whole corpus—powering fast search and spam filtering.',
       glossaryTerms: ['feature', 'cosine-similarity'],
       experimentLink: {
-        title: 'Test Words Live in LearnML Spam Lab',
+        title: 'Test Words Live in Learnbit Spam Lab',
         route: '/experiments/spam-detection',
         description: 'Compare "Congratulations! free prize" vs "Congratulations! assignment" in sms.json.',
         ctaLabel: 'Try this in the lab',
@@ -430,11 +430,11 @@ export const MODULE_11_NLP: CurriculumModule = {
       title: 'Text Classification',
       durationMinutes: 7,
       difficulty: 'Intermediate',
-      objective: 'Compare classroom simplified demos vs LearnML’s real production UCI SMS Spam Classifier pipeline.',
-      openingQuestion: 'What happens inside LearnML’s `/experiments/spam-detection` vs our tiny 5-word teaching Tokenizer?',
+      objective: 'Compare classroom simplified demos vs Learnbit’s real production UCI SMS Spam Classifier pipeline.',
+      openingQuestion: 'What happens inside Learnbit’s `/experiments/spam-detection` vs our tiny 5-word teaching Tokenizer?',
       explanation: [
         'End-to-end Text Classification ties cleaning, feature extraction, and classification into one reproducible pipeline: Support Ticket Routing, Language Detection, and Spam Filtering.',
-        '**Important Distinction:** Our interactive tokenizer in Lesson 2 is a **simplified educational demo**. Meanwhile, LearnML’s real `/experiments/spam-detection` runs a **full trained Multinomial Naive Bayes + TF-IDF model (`sms.json`)** fitted on 4,103 deduplicated UCI SMS messages across 7,722 vocabulary tokens (achieving 98.34% held-out test accuracy!).',
+        '**Important Distinction:** Our interactive tokenizer in Lesson 2 is a **simplified educational demo**. Meanwhile, Learnbit’s real `/experiments/spam-detection` runs a **full trained Multinomial Naive Bayes + TF-IDF model (`sms.json`)** fitted on 4,103 deduplicated UCI SMS messages across 7,722 vocabulary tokens (achieving 98.34% held-out test accuracy!).',
       ],
       analogy: {
         title: 'Benchtop Scale Model vs Real Engine',
@@ -454,7 +454,7 @@ export const MODULE_11_NLP: CurriculumModule = {
       knowledgeChecks: [
         makeCheck({
           id: 'm11-l8-q1', moduleId: M, lessonId: 'text-classification', concept: 'Pipeline Verification',
-          prompt: 'How was LearnML’s `sms.json` spam classifier protected against duplicate-message test leakage?',
+          prompt: 'How was Learnbit’s `sms.json` spam classifier protected against duplicate-message test leakage?',
           options: [
             'Messages were normalised and deduplicated BEFORE the stratified train/test split.',
             'Duplicates were copied into both splits.',

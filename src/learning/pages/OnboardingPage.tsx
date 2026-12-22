@@ -211,7 +211,7 @@ export const OnboardingPage: React.FC = () => {
         kicker={`Step ${step} of 6 · Optional Learning Setup`}
         titleBefore="Build your personal"
         titleAccent="roadmap"
-        subtitle="Answer a few quick questions so LearnML highlights the best starting module, weekly pace, and labs for you."
+        subtitle="Answer a few quick questions so Learnbit highlights the best starting module, weekly pace, and labs for you."
       />
 
       {/* Step progress strip */}
@@ -258,7 +258,7 @@ export const OnboardingPage: React.FC = () => {
         {step === 2 ? (
           <div className="space-y-4">
             <h2 className="text-xl font-extrabold text-[#14213D]">
-              2. What brings you to LearnML?
+              2. What brings you to Learnbit?
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {OBJECTIVE_OPTIONS.map((opt) => (

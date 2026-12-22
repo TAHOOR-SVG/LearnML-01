@@ -1,7 +1,7 @@
 import type { ServerExamQuestion } from './types';
 
 /**
- * Part C of LearnML server-only formal exam bank (68 questions):
+ * Part C of Learnbit server-only formal exam bank (68 questions):
  * - deep-learning (16: 4B, 8I, 4A)
  * - nlp-vision (16: 8B, 4I, 4A)
  * - genai-rl (16: 6B, 6I, 4A)
@@ -60,7 +60,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     topicId: 'deep-learning',
     difficulty: 'Beginner',
     type: 'mcq',
-    prompt: 'What does Softmax do at the final output layer of a 10-class digit classifier like LearnML’s Digit Lab?',
+    prompt: 'What does Softmax do at the final output layer of a 10-class digit classifier like Learnbit’s Digit Lab?',
     options: [
       'Converts raw scores (logits) into positive probabilities that sum to exactly 1.0.',
       'Drops the lowest 50% of input pixels.',
@@ -182,7 +182,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     prompt: 'How many learnable parameters (weights + biases) are in a Dense layer connecting `784` inputs to `96` hidden neurons?',
     options: ['75,360', '75,264', '880', '9,600'],
     correctOptionIndex: 0,
-    explanation: '(784 × 96) weights + 96 biases = 75,264 + 96 = 75,360 parameters—matching LearnML’s Digit Lab first layer.',
+    explanation: '(784 × 96) weights + 96 biases = 75,264 + 96 = 75,360 parameters—matching Learnbit’s Digit Lab first layer.',
     curriculumModuleId: 'm10-deep-learning',
     reviewStatus: 'draft_automated_check',
   },
@@ -324,7 +324,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     topicId: 'nlp-vision',
     difficulty: 'Beginner',
     type: 'mcq',
-    prompt: 'How many total input pixel values feed into LearnML’s 28×28 grayscale Digit Recognition neural network?',
+    prompt: 'How many total input pixel values feed into Learnbit’s 28×28 grayscale Digit Recognition neural network?',
     options: ['784', '28', '2,352', '96'],
     correctOptionIndex: 0,
     explanation: '28 × 28 × 1 grayscale pixels flatten into a 784-element input vector.',
@@ -416,7 +416,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     topicId: 'nlp-vision',
     difficulty: 'Intermediate',
     type: 'scenario',
-    prompt: 'In LearnML’s Digit Lab, if a user draws a tiny digit in the top-left corner without centering/bounding-box normalisation, why can accuracy plunge?',
+    prompt: 'In Learnbit’s Digit Lab, if a user draws a tiny digit in the top-left corner without centering/bounding-box normalisation, why can accuracy plunge?',
     options: [
       'A flattened Dense MLP binds weights to fixed pixel positions, so shifted strokes hit untrained pixels unlike a translation-equivariant CNN.',
       'Grayscale intensity values become negative numbers.',
@@ -828,7 +828,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     topicId: 'deployment-ethics',
     difficulty: 'Beginner',
     type: 'mcq',
-    prompt: 'What is a key **privacy benefit** of browser-based ML inference (such as LearnML’s Spam Lab running `sms.json` locally)?',
+    prompt: 'What is a key **privacy benefit** of browser-based ML inference (such as Learnbit’s Spam Lab running `sms.json` locally)?',
     options: [
       'User messages stay on their own device instead of being sent over the network to an external server.',
       'Browser models never make classification errors.',
@@ -896,7 +896,7 @@ export const EXAM_QUESTIONS_PART_C: ServerExamQuestion[] = [
     topicId: 'deployment-ethics',
     difficulty: 'Beginner',
     type: 'mcq',
-    prompt: 'Why is **explainability** (such as showing top TF-IDF spam words in LearnML) valuable?',
+    prompt: 'Why is **explainability** (such as showing top TF-IDF spam words in Learnbit) valuable?',
     options: [
       'It helps engineers debug wrong predictions and lets users understand and challenge decisions honestly.',
       'It hides model errors from reviewers.',

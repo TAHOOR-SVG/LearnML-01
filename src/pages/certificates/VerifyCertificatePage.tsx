@@ -22,6 +22,7 @@ export const VerifyCertificatePage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PublicVerificationResponse | null>(null);
   const [copied, setCopied] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
 
   // Set noindex meta cleanly so private student verification pages aren't indexed
   useEffect(() => {
@@ -64,7 +65,7 @@ export const VerifyCertificatePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [routeId]);
+  }, [routeId, retryToken]);
 
   const handleLookup = (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,7 +181,7 @@ export const VerifyCertificatePage: React.FC = () => {
               <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
                 <XCircle className="w-6 h-6 text-red-700" aria-hidden="true" />
               </div>
-            ) : result.state === 'superseded' ? (
+            ) : result.state === 'superseded' || result.state === 'unavailable' ? (
               <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-6 h-6 text-amber-700" aria-hidden="true" />
               </div>
@@ -190,7 +191,7 @@ export const VerifyCertificatePage: React.FC = () => {
               </div>
             )}
 
-            <div className="space-y-1">
+            <div className="space-y-1 flex-1">
               <p className="font-mono text-[11px] uppercase tracking-wider font-bold text-[#6842FA]">
                 {result.state === 'valid'
                   ? 'Official Learnbit Registry'
@@ -214,6 +215,15 @@ export const VerifyCertificatePage: React.FC = () => {
                         : 'Certificate not found.'}
               </h2>
               <p className="text-sm text-[#475569] leading-relaxed">{result.message}</p>
+              {result.state === 'unavailable' && routeId && (
+                <button
+                  type="button"
+                  onClick={() => setRetryToken((t) => t + 1)}
+                  className="mt-2 inline-flex items-center px-3.5 py-2 rounded-[10px] border border-amber-300 bg-white text-xs font-bold text-amber-900 hover:bg-amber-50 cursor-pointer"
+                >
+                  Try again
+                </button>
+              )}
             </div>
           </div>
 

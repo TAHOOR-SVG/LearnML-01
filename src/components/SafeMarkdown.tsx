@@ -125,7 +125,7 @@ function CodeFence({
 
 /**
  * Renders a safe subset of Markdown strictly via React elements (zero dangerouslySetInnerHTML).
- * Validates every internal link against the LearnML curriculum route allowlist.
+ * Validates every internal link against the Learnbit curriculum route allowlist.
  */
 export const SafeMarkdown: React.FC<SafeMarkdownProps> = ({
   content,

@@ -616,7 +616,7 @@ export const MODULE_08_EVALUATION: CurriculumModule = {
         }),
         makeCheck({
           id: 'm08-l10-q2', moduleId: M, lessonId: 'model-selection', concept: 'Engineering Trade-offs',
-          prompt: 'When selecting a model for client-side browser execution like LearnML, what matters alongside accuracy?',
+          prompt: 'When selecting a model for client-side browser execution like Learnbit, what matters alongside accuracy?',
           options: [
             'Compact model size and fast millisecond inference.',
             'Maximizing parameter count to several gigabytes.',

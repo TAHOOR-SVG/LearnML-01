@@ -297,7 +297,7 @@ export const MODULE_14_RL: CurriculumModule = {
       title: 'Q-Learning Intuition',
       durationMinutes: 7,
       difficulty: 'Intermediate',
-      objective: 'Trace Q(state, action) table updates interactively in LearnML’s Grid-World simulator.',
+      objective: 'Trace Q(state, action) table updates interactively in Learnbit’s Grid-World simulator.',
       openingQuestion: 'How does an agent update its notebook score for taking `"Right"` from tile `(1,1)` right after seeing what happens next?',
       explanation: [
         '**Q-Learning** keeps a scorecard **Q(state, action)** estimating expected total future reward if you take action `a` in state `s` and play well afterward.',

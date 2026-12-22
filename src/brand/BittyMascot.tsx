@@ -43,6 +43,14 @@ const ANIMATION_CLASS: Record<BittyAnimation, string> = {
   celebrate: 'bitty-anim-celebrate',
 };
 
+const NAMED_SIZE: Record<string, number> = {
+  xs: 24,
+  sm: 32,
+  md: 48,
+  lg: 64,
+  xl: 96,
+};
+
 export const BittyMascot: React.FC<BittyMascotProps> = ({
   expression = 'winking',
   animation = 'none',
@@ -52,7 +60,9 @@ export const BittyMascot: React.FC<BittyMascotProps> = ({
   useRasterDefault = false,
   label,
 }) => {
-  const numericSize = typeof size === 'number' ? size : undefined;
+  const numericSize =
+    typeof size === 'number' ? size : NAMED_SIZE[size];
+  const resolvedWidth = numericSize ?? size;
   const animClass = ANIMATION_CLASS[animation];
   const ariaProps = label
     ? { role: 'img' as const, 'aria-label': label }
@@ -65,7 +75,7 @@ export const BittyMascot: React.FC<BittyMascotProps> = ({
         alt={label ?? ''}
         width={numericSize}
         height={numericSize}
-        style={{ width: size, height: 'auto' }}
+        style={{ width: resolvedWidth, height: 'auto' }}
         className={`object-contain select-none ${className}`}
         draggable={false}
         {...(label ? {} : { 'aria-hidden': true })}

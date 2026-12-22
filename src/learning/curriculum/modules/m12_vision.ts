@@ -10,7 +10,7 @@ export const MODULE_12_VISION: CurriculumModule = {
   title: 'Computer Vision',
   shortTitle: 'Computer Vision',
   description:
-    'See how images become pixel grids and RGB channels, explore resizing and 3x3 edge-detection kernels, and contrast image classification, object detection, and CNNs with LearnML’s Digit Lab.',
+    'See how images become pixel grids and RGB channels, explore resizing and 3x3 edge-detection kernels, and contrast image classification, object detection, and CNNs with Learnbit’s Digit Lab.',
   difficulty: 'Intermediate',
   estimatedMinutes: 54,
   prerequisiteIds: ['m10-deep-learning'],
@@ -48,10 +48,10 @@ export const MODULE_12_VISION: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Beginner',
       objective: 'Bridge human visual perception ("a curved 7") with the computer’s 2D grid of numeric intensities.',
-      openingQuestion: 'When you draw a bright digit inside LearnML’s canvas, what does the neural network actually receive?',
+      openingQuestion: 'When you draw a bright digit inside Learnbit’s canvas, what does the neural network actually receive?',
       explanation: [
         'Computers do not "see" shapes the way eyes do—they see a rectangular grid of numbers called **pixels**. Every cell holds an intensity value (`0` for empty background, up to `255` or `1.0` for solid ink).',
-        'Draw anywhere inside our interactive Pixel Filter Playground below or open LearnML’s Digit Lab to see the exact `28 x 28` grid behind your stroke!',
+        'Draw anywhere inside our interactive Pixel Filter Playground below or open Learnbit’s Digit Lab to see the exact `28 x 28` grid behind your stroke!',
       ],
       analogy: {
         title: 'Mosaic Tile Grid Rated by Brightness',
@@ -66,7 +66,7 @@ export const MODULE_12_VISION: CurriculumModule = {
       commonMistake: {
         title: 'Forgetting image size invariance breaks raw dense inputs',
         mistake: 'Feeding an uncentered tiny digit into a 784-input Dense network trained on centered digits.',
-        correction: 'Center and rescale strokes cleanly—just like LearnML’s `DigitCanvas` bounding-box centering step!',
+        correction: 'Center and rescale strokes cleanly—just like Learnbit’s `DigitCanvas` bounding-box centering step!',
       },
       knowledgeChecks: [
         makeCheck({
@@ -157,10 +157,10 @@ export const MODULE_12_VISION: CurriculumModule = {
       durationMinutes: 6,
       difficulty: 'Beginner',
       objective: 'Convert dark-on-light canvas ink into MNIST’s white-on-black normalised grayscale representation.',
-      openingQuestion: 'Why does LearnML invert your dark-ink-on-white-paper drawing before sending pixels into `digits.json`?',
+      openingQuestion: 'Why does Learnbit invert your dark-ink-on-white-paper drawing before sending pixels into `digits.json`?',
       explanation: [
         'People enjoy drawing with dark ink on clean white paper (`pixel ≈ 0` ink, `255` paper). Yet the original MNIST dataset was recorded with **white ink on a black background** (`0.0` background, `1.0` ink)!',
-        'So LearnML’s `DigitCanvas` computes luminance `(255 - ink) / 255` so empty paper equals `0.0` and your pen stroke equals `1.0`—matching MNIST training data cleanly!',
+        'So Learnbit’s `DigitCanvas` computes luminance `(255 - ink) / 255` so empty paper equals `0.0` and your pen stroke equals `1.0`—matching MNIST training data cleanly!',
       ],
       analogy: {
         title: 'Matching Exam Sheet Polarity',
@@ -179,7 +179,7 @@ export const MODULE_12_VISION: CurriculumModule = {
       knowledgeChecks: [
         makeCheck({
           id: 'm12-l3-q1', moduleId: M, lessonId: 'grayscale-images', concept: 'MNIST Polarity',
-          prompt: 'In LearnML’s normalised MNIST input vector, what value represents empty white background paper?',
+          prompt: 'In Learnbit’s normalised MNIST input vector, what value represents empty white background paper?',
           options: ['0.0', '1.0', '255.0'],
           correctIndex: 0,
           explanation: 'Empty canvas maps to 0.0 so ReLU activations only fire where ink strokes exist.',
@@ -204,10 +204,10 @@ export const MODULE_12_VISION: CurriculumModule = {
       durationMinutes: 7,
       difficulty: 'Beginner',
       objective: 'Understand bounding-box cropping, aspect-preserving resizing, and center-of-mass padding in Digit Lab.',
-      openingQuestion: 'If one student draws a giant "3" filling the pad and another draws a tiny "3" in the top-left corner, how does LearnML make them comparable?',
+      openingQuestion: 'If one student draws a giant "3" filling the pad and another draws a tiny "3" in the top-left corner, how does Learnbit make them comparable?',
       explanation: [
         'Dense and CNN models expect fixed input dimensions (e.g. `28 x 28` or `224 x 224`). Naive squashing ruins proportions or leaves tiny corner drawings unrecognizable.',
-        'LearnML’s preprocessing mimics MNIST curation: (1) Find the tight bounding box around ink strokes; (2) Rescale proportionally inside `20 x 20`; (3) Place centered by center-of-mass inside a `28 x 28` frame with a clean 4-pixel margin!',
+        'Learnbit’s preprocessing mimics MNIST curation: (1) Find the tight bounding box around ink strokes; (2) Rescale proportionally inside `20 x 20`; (3) Place centered by center-of-mass inside a `28 x 28` frame with a clean 4-pixel margin!',
       ],
       analogy: {
         title: 'Framing Every Passport Photo Consistently',
@@ -226,7 +226,7 @@ export const MODULE_12_VISION: CurriculumModule = {
       knowledgeChecks: [
         makeCheck({
           id: 'm12-l4-q1', moduleId: M, lessonId: 'image-resizing', concept: 'Why Center Strokes',
-          prompt: 'Why does LearnML crop and center your drawing inside the `28 x 28` grid before neural scoring?',
+          prompt: 'Why does Learnbit crop and center your drawing inside the `28 x 28` grid before neural scoring?',
           options: [
             'MNIST digits sit centered in `20 x 20` inside `28 x 28`, so centering aligns off-center sketches.',
             'To turn digits upside down.',
@@ -327,7 +327,7 @@ export const MODULE_12_VISION: CurriculumModule = {
       objective: 'Trace whole-image classification (1 label per image) including closed-set limits and confusion matrices.',
       openingQuestion: 'If a camera sees BOTH an apple and an orange on a plate, what happens to a single-label image classifier?',
       explanation: [
-        '**Image Classification** assigns ONE primary category label (or probability distribution summing to 1.0) to an entire image—like digits `0–9` in LearnML’s Digit Lab.',
+        '**Image Classification** assigns ONE primary category label (or probability distribution summing to 1.0) to an entire image—like digits `0–9` in Learnbit’s Digit Lab.',
         'Because Softmax outputs always pick a top class among known labels, feeding non-digits (scribbles, letters, two digits side by side) forces a guess among `0..9`.',
       ],
       analogy: {
@@ -441,11 +441,11 @@ export const MODULE_12_VISION: CurriculumModule = {
       title: 'Convolutional Neural Networks',
       durationMinutes: 7,
       difficulty: 'Intermediate',
-      objective: 'Summarise full CNN vision blocks (Conv -> ReLU -> Pool -> Classifier) and accurately contrast against LearnML’s Dense Digit MLP.',
+      objective: 'Summarise full CNN vision blocks (Conv -> ReLU -> Pool -> Classifier) and accurately contrast against Learnbit’s Dense Digit MLP.',
       openingQuestion: 'When scaling up from tiny `28 x 28` digits to `224 x 224` colour photos, why do Dense layers explode while CNNs stay efficient?',
       explanation: [
         'A `224 x 224 x 3` photo has `150,528` inputs—connecting that densely to just 1,000 hidden neurons needs **150 MILLION weights** in Layer 1 alone! A **CNN** solves this cleanly by reusing tiny `3 x 3` spatial filters everywhere across the image.',
-        '**Crucial Accuracy Check:** LearnML’s existing Digit Lab uses a **Dense neural network (`784 -> 96 -> 48 -> 10`)**, NOT a CNN—because `28 x 28` is small enough for a crisp 80k-parameter dense network to hit `97.51%` test accuracy fast right in your browser!',
+        '**Crucial Accuracy Check:** Learnbit’s existing Digit Lab uses a **Dense neural network (`784 -> 96 -> 48 -> 10`)**, NOT a CNN—because `28 x 28` is small enough for a crisp 80k-parameter dense network to hit `97.51%` test accuracy fast right in your browser!',
       ],
       analogy: {
         title: 'Compact Reusable Stamp vs Bespoke Wiring per Pixel',
@@ -457,7 +457,7 @@ export const MODULE_12_VISION: CurriculumModule = {
         'Pooling shrinks spatial maps; final layers classify.',
       ],
       commonMistake: {
-        title: 'Claiming LearnML’s MNIST model uses Convolutional layers',
+        title: 'Claiming Learnbit’s MNIST model uses Convolutional layers',
         mistake: 'Misreporting `digits.json` as a CNN.',
         correction: '`digits.json` implements a 3-layer Dense MLP (`784 -> 96 -> 48 -> 10`) with ReLU hidden activations and Softmax output.',
       },
@@ -474,19 +474,19 @@ export const MODULE_12_VISION: CurriculumModule = {
         }),
         makeCheck({
           id: 'm12-l8-q2', moduleId: M, lessonId: 'cnn-vision', concept: 'Architecture Honesty',
-          prompt: 'Which statement accurately contrasts LearnML’s Digit model with a CNN?',
+          prompt: 'Which statement accurately contrasts Learnbit’s Digit model with a CNN?',
           options: [
-            'LearnML’s `digits.json` is a Dense MLP (`784 -> 96 -> 48 -> 10`), whereas CNNs use 2D spatial convolutional filters.',
+            'Learnbit’s `digits.json` is a Dense MLP (`784 -> 96 -> 48 -> 10`), whereas CNNs use 2D spatial convolutional filters.',
             'Dense MLPs and CNNs are identical architectures.',
           ],
           correctIndex: 0,
           explanation: 'Always describe implemented models accurately by their true architecture.',
         }),
       ],
-      keyTakeaway: 'CNNs scale gracefully to rich images via shared 2D filters—distinct from dense MLPs like LearnML’s compact MNIST classifier.',
+      keyTakeaway: 'CNNs scale gracefully to rich images via shared 2D filters—distinct from dense MLPs like Learnbit’s compact MNIST classifier.',
       glossaryTerms: ['neural-network', 'deep-learning', 'inference'],
       experimentLink: {
-        title: 'Test LearnML’s Dense MNIST Network Live',
+        title: 'Test Learnbit’s Dense MNIST Network Live',
         route: '/experiments/digit-recognition',
         description: 'Draw digits and inspect real test accuracy (97.51%) and confusion matrix.',
         ctaLabel: 'Try this in the lab',
@@ -511,7 +511,7 @@ export const MODULE_12_VISION: CurriculumModule = {
     }),
     makeCheck({
       id: 'm12-assess-3', moduleId: M, lessonId: 'cnn-vision', concept: 'Dense vs CNN',
-      prompt: 'Why is it inaccurate to label LearnML’s built-in MNIST classifier a CNN?',
+      prompt: 'Why is it inaccurate to label Learnbit’s built-in MNIST classifier a CNN?',
       options: [
         'It uses flattened 784-input Dense layers (`784 -> 96 -> 48 -> 10`), not 2D spatial convolutions.',
         'It runs unsupervised clustering.',

@@ -9,7 +9,7 @@ export interface RevisionInputState {
 }
 
 /**
- * Deterministic personalised revision planner using existing LearnML curriculum metadata
+ * Deterministic personalised revision planner using existing Learnbit curriculum metadata
  * and student quiz/lesson activity. Explains clearly why each topic is recommended.
  */
 export function buildPersonalisedRevisionPlan(
