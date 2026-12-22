@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth, type Auth } from 'firebase-admin/auth';
+import type { App } from 'firebase-admin/app';
+import type { Auth } from 'firebase-admin/auth';
 import bundledAppletConfig from '../../firebase-applet-config.json';
 
 export interface AppletFirebaseConfig {
@@ -96,7 +96,7 @@ export function getFirebaseConfigApiKey(): string | null {
  * Initializes Firebase Admin App strictly with `projectId` (zero IAM, zero service-account keys)
  * solely for cryptographic Firebase ID token verification (`verifyIdToken(token)`).
  */
-export function ensureProjectFirebaseApp(): App | null {
+export async function ensureProjectFirebaseApp(): Promise<App | null> {
   if (projectAppInitialized && projectApp) {
     return projectApp;
   }
@@ -110,6 +110,7 @@ export function ensureProjectFirebaseApp(): App | null {
   }
 
   try {
+    const { getApps, getApp, initializeApp } = await import('firebase-admin/app');
     projectApp = getApps().length > 0 ? getApp() : initializeApp({ projectId });
     lastInitErrorCode = null;
   } catch (err) {
@@ -126,12 +127,22 @@ export function ensureProjectFirebaseApp(): App | null {
  * Returns Firebase Auth instance for project-scoped ID token signature verification.
  * Requires no IAM credentials or service account JSON.
  */
-export function getProjectAuth(): Auth | null {
-  const app = ensureProjectFirebaseApp();
+export async function getProjectAuth(): Promise<Auth | null> {
+  // Lambda can disable require(ESM) even on Node 24. The pinned Admin SDK
+  // loads jwks-rsa (CJS), which requires jose (ESM). Avoid importing that
+  // chain on incompatible runtimes. authVerify still requires successful
+  // server-side Firebase accounts:lookup when the SDK is unavailable.
+  if (process.features.require_module === false) {
+    lastInitErrorCode = 'require_esm_disabled';
+    return null;
+  }
+  const app = await ensureProjectFirebaseApp();
   if (!app) return null;
   if (!cachedAuth) {
     try {
+      const { getAuth } = await import('firebase-admin/auth');
       cachedAuth = getAuth(app);
+      lastInitErrorCode = null;
     } catch (err) {
       const code = (err as { code?: string })?.code || 'get_auth_failed';
       lastInitErrorCode = code;
