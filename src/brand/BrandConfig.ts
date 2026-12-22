@@ -16,7 +16,7 @@ export const BRAND_CONFIG = {
   labsName: 'Learnbit Labs',
   certificationsName: 'Learnbit Certifications',
   verifyName: 'Learnbit Verify',
-  creatorName: 'Mulla Tahoor Irfan',
+  creatorName: 'Tahoor Mulla',
   creatorRole: 'Creator & Developer of Learnbit',
   certificateRole: 'Creator & Developer, Learnbit',
   creatorBio: 'Electronics & Computer Science Student',

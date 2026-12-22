@@ -331,7 +331,7 @@ test('minimalist certificate PDF + signature strokes + scannable QR code decode 
   const res = await generateCertificatePdfBuffer({
     certificateId: 'LML-2026-VERIFY01',
     verificationId: 'VRF-QRCODE99',
-    recipientName: 'Mulla Tahoor Irfan',
+    recipientName: 'Tahoor Mulla',
     courseTitle: 'Machine Learning Foundations and Applications',
     issuedAt: '2026-12-21T00:00:00.000Z',
     scorePercent: 94,

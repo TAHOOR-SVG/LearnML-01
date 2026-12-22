@@ -118,6 +118,9 @@ export function getFriendlyAuthError(err: unknown): string {
   }
 }
 
+// Share one in-flight request between Settings and Forgot Password.
+let recentReset: { email: string; until: number; promise: Promise<void> } | undefined;
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -365,7 +368,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const sendPasswordReset = async (email: string) => {
     const fbAuth = ensureAuthReady();
-    await sendPasswordResetEmail(fbAuth, email.trim());
+    const address = email.trim();
+    const key = address.toLowerCase();
+    if (recentReset?.email === key && recentReset.until > Date.now()) return recentReset.promise;
+    const request = sendPasswordResetEmail(fbAuth, address);
+    recentReset = {email: key, until: Date.now() + 60000, promise: request};
+    try {
+      await request;
+    } catch (error) {
+      if (recentReset?.promise === request) recentReset = undefined;
+      throw error;
+    }
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {

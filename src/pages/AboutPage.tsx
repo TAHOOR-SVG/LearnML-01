@@ -283,7 +283,7 @@ export const AboutPage: React.FC = () => {
         <div className="lg:col-span-6">
           <div className="rounded-[20px] border border-[#DCE4DF] bg-[#FCFAF6] p-4 sm:p-6 shadow-sm">
             <CertificatePreviewCard
-              recipientName="Mulla Tahoor Irfan"
+              recipientName="Tahoor Mulla"
               courseTitle="Machine Learning Foundations and Applications"
               issuedAt="2026-12-21T00:00:00.000Z"
               scorePercent={94}
@@ -344,7 +344,7 @@ export const AboutPage: React.FC = () => {
 
           <div className="space-y-4 flex-1 min-w-0">
             <div className="space-y-1">
-              <h3 className="text-2xl font-extrabold text-[#141329]">Mulla Tahoor Irfan</h3>
+              <h3 className="text-2xl font-extrabold text-[#141329]">Tahoor Mulla</h3>
               <p className="text-sm font-semibold text-[#6842FA]">
                 Creator &amp; Developer of Learnbit
               </p>

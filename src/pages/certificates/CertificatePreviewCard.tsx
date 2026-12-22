@@ -170,7 +170,7 @@ export const CertificatePreviewCard: React.FC<CertificatePreviewCardProps> = ({
                   compact ? 'text-[6.5px]' : 'text-[8px] sm:text-[9.5px]'
                 }`}
               >
-                Mulla Tahoor Irfan
+                Tahoor Mulla
               </p>
               <p
                 className={`font-medium text-[#6842FA] truncate ${

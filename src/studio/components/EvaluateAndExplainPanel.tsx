@@ -190,7 +190,7 @@ export const EvaluateAndExplainPanel: React.FC<EvaluateAndExplainPanelProps> = (
             <input
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
-              placeholder="e.g. Mulla Tahoor Irfan"
+              placeholder="e.g. Tahoor Mulla"
               className="w-full rounded-[9px] border border-[#BCD2C7] bg-white px-3 py-2"
             />
           </label>

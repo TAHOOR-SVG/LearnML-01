@@ -186,7 +186,7 @@ export function createOwnerReviewDevRouter(): express.Router {
         const generated = await generateCertificatePdfBuffer({
           certificateId: 'LBT-SAMPLE-PREVIEW-0001',
           verificationId: 'VRF-SAMPLE-PREVIEW-01',
-          recipientName: 'Mulla Tahoor Irfan',
+          recipientName: 'Tahoor Mulla',
           courseTitle: ML_FOUNDATIONS_PROGRAM.title,
           issuedAt: new Date().toISOString(),
           scorePercent: 96,

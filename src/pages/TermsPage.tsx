@@ -83,7 +83,7 @@ export const TermsPage: React.FC = () => {
             <Link to="/about" className="text-[#6842FA] font-semibold hover:underline">
               About Learnbit
             </Link>{' '}
-            for background on the platform created by Mulla Tahoor Irfan.
+            for background on the platform created by Tahoor Mulla.
           </p>
         </section>
       </div>

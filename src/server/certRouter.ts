@@ -504,7 +504,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       if (!cert) {
         return res.status(404).json({ error: 'Certificate not found.', code: 'not_found' });
       }
-      const sigToken = store.signCredentialToken(cert);
+      // Keep the printed QR compact. The public registry checks status by ID.
       const { buffer, filename } = await generateCertificatePdfBuffer({
         certificateId: cert.certificateId,
         verificationId: cert.verificationId,
@@ -514,13 +514,11 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         scorePercent: cert.scorePercent,
         showScoreOnPdf: cert.showScorePublicly,
         issuerName: cert.issuerName,
-        issuerSignatory: cert.issuerSignatory,
         issuerTitle: cert.issuerTitle,
         disclaimer: cert.disclaimer,
         templateVersion: cert.templateVersion,
         isSample: false,
         verificationBaseUrl: resolvePublicSiteUrl(),
-        signedToken: sigToken || undefined,
       });
 
       res.setHeader('Content-Type', 'application/pdf');

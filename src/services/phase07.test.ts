@@ -310,7 +310,7 @@ test('apiApp keeps /health public without leaking secrets and returns 401 when u
     const health = (await healthRes.json()) as { status: string; hasApiKey: boolean; model: string };
     assert.equal(health.status, 'unavailable');
     assert.equal(health.hasApiKey, false);
-    assert.equal(health.model, 'gemini-3.5-flash-lite');
+    assert.equal(health.model, 'gemini-3.1-flash-lite');
 
     const usageRes = await fetch(`${base}/api/tutor/usage`);
     assert.equal(usageRes.status, 401);

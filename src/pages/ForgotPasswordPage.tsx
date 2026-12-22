@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react';
 import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
+import { firebaseConfig } from '../services/firebase';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
 import { usePageTitle } from '../hooks/usePageTitle';
 
@@ -64,6 +65,28 @@ export const ForgotPasswordPage: React.FC = () => {
                 <p className="text-sm text-[#52615D] leading-relaxed">
                   If an account exists for <strong className="text-[#14213D]">{email}</strong>, a password reset link is on its way. Check your spam folder if you don&apos;t see it within a few minutes.
                 </p>
+                <p className="text-sm">Use only the newest email. Expand the latest message if your inbox groups emails together.</p>
+                <details className="text-sm">
+                  <summary className="cursor-pointer">Having trouble opening the link?</summary>
+                  <p className="mt-2">Copy the reset link from your newest email and paste it here to open it in Learnbit. Never share this link.</p>
+                  <form onSubmit={event => {
+                    event.preventDefault();
+                    try {
+                      const link = new URL(String(new FormData(event.currentTarget).get('link')).trim());
+                      const code = link.searchParams.get('oobCode');
+                      if (link.protocol !== 'https:' ||
+                        ![firebaseConfig.authDomain, window.location.host].includes(link.host) ||
+                        link.searchParams.get('mode') !== 'resetPassword' || !code) throw new Error();
+                      window.location.replace('/reset-password#' + new URLSearchParams({oobCode: code}));
+                    } catch {
+                      setError('Paste the complete Learnbit password reset link from your email.');
+                    }
+                  }}>
+                    <input type="password" name="link" aria-label="Password reset link" autoComplete="off" required className="border rounded p-2 w-full my-2"/>
+                    {error && <p role="alert">{error}</p>}
+                    <button type="submit" className="font-bold underline">Open securely</button>
+                  </form>
+                </details>
                 <Link
                   to="/login"
                   className="inline-flex items-center justify-center gap-2 w-full min-h-[46px] rounded-[10px] bg-[#14213D] hover:bg-[#086B57] text-white text-sm font-semibold transition-colors"

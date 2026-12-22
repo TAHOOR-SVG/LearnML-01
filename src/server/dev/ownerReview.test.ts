@@ -234,7 +234,7 @@ test('Dev Owner Review HTTP router serves Question Bank JSON/PDFs and completes 
     assert.equal(isValidPdfBytes(new Uint8Array(sampleCertBuf)), true);
     const sampleCertText = extractTextWithGs(sampleCertBuf, `learnbit-sample-cert-${Date.now()}.pdf`);
     assert.ok(sampleCertText.includes('C E R T I F I C A T E'));
-    assert.ok(sampleCertText.includes('Mulla Tahoor Irfan'));
+    assert.ok(sampleCertText.includes('Tahoor Mulla'));
     assert.ok(sampleCertText.includes('LBT-SAMPLE-PREVIEW-0001'));
 
     // Missing QA session returns JSON 404 instead of HTML/PDF

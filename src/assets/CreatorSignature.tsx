@@ -15,7 +15,7 @@ interface CreatorSignatureProps {
 export const CreatorSignature: React.FC<CreatorSignatureProps> = ({
   className = 'h-10 w-auto',
   strokeColor = '#14213D',
-  label = 'Signature of Mulla Tahoor Irfan',
+  label = 'Signature of Tahoor Mulla',
 }) => {
   return (
     <svg

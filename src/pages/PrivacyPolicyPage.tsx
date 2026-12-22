@@ -86,7 +86,7 @@ export const PrivacyPolicyPage: React.FC = () => {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#141329]">8. Stewardship &amp; Attribution</h2>
           <p>
-            Learnbit is independently created and maintained by Mulla Tahoor Irfan. Learn more about the platform&apos;s educational approach and dataset attributions on the{' '}
+            Learnbit is independently created and maintained by Tahoor Mulla. Learn more about the platform&apos;s educational approach and dataset attributions on the{' '}
             <Link to="/about" className="text-[#6842FA] font-semibold hover:underline">
               About Learnbit
             </Link>{' '}

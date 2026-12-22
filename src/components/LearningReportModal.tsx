@@ -148,7 +148,7 @@ export const LearningReportModal: React.FC<LearningReportModalProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#52615D]">
-              Project: Learnbit · Developed by Mulla Tahoor Irfan
+              Project: Learnbit · Developed by Tahoor Mulla
             </p>
           </div>
 

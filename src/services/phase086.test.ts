@@ -330,7 +330,7 @@ test('full lifecycle: active exam blocks tutor, duplicate submit idempotent, cer
 
 test('vector PDF generator handles short, Unicode, and long names cleanly', async () => {
   const names = [
-    'Mulla Tahoor Irfan',
+    'Tahoor Mulla',
     'José Álvarez Núñez',
     'Dr. Alexandrina Bartholomew-Montgomery de la Cruz Fernandez III',
   ];

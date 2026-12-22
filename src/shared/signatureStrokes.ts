@@ -1,5 +1,5 @@
 /**
- * Shared normalized calligraphy strokes for Mulla Tahoor Irfan's signature.
+ * Shared normalized calligraphy strokes for Tahoor Mulla's signature.
  * Coordinate space: 240 × 64. Rendered consistently across React SVG, PDF vector drawing,
  * and HTML5 Canvas PNG exports.
  */
@@ -12,63 +12,47 @@ export interface SignaturePolyline {
 }
 
 export const CREATOR_SIGNATURE_STROKES: readonly SignaturePolyline[] = [
-  // "M" flourish + Mulla loop
-  {
-    strokeWidth: 2.1,
-    points: [
-      [10, 44],
-      [18, 17],
-      [25, 36],
-      [34, 15],
-      [42, 41],
-      [49, 34],
-      [56, 39],
-      [63, 27],
-      [69, 39],
-      [75, 29],
-      [81, 38],
-      [90, 35],
-    ],
-  },
   // "T" vertical stem & crossbar -> "Tahoor"
   {
     strokeWidth: 2.1,
     points: [
-      [103, 18],
-      [98, 43],
-      [107, 34],
-      [115, 38],
-      [123, 26],
-      [128, 39],
-      [136, 33],
-      [143, 38],
-      [150, 32],
-      [157, 37],
-      [164, 33],
+      [29, 18],
+      [24, 43],
+      [33, 34],
+      [41, 38],
+      [49, 26],
+      [54, 39],
+      [62, 33],
+      [69, 38],
+      [76, 32],
+      [83, 37],
+      [90, 33],
     ],
   },
   {
     strokeWidth: 1.9,
     points: [
-      [91, 21],
-      [106, 17],
-      [122, 16],
+      [17, 21],
+      [32, 17],
+      [48, 16],
     ],
   },
-  // "Irfan" ascender & trailing underline flourish
+  // "M" flourish + Mulla loop
   {
-    strokeWidth: 2.0,
+    strokeWidth: 2.1,
     points: [
-      [174, 21],
-      [170, 42],
-      [178, 31],
-      [187, 38],
-      [196, 22],
-      [191, 46],
-      [201, 33],
-      [209, 38],
-      [218, 33],
-      [229, 35],
+      [105, 44],
+      [113, 17],
+      [120, 36],
+      [129, 15],
+      [137, 41],
+      [144, 34],
+      [151, 39],
+      [158, 27],
+      [164, 39],
+      [170, 29],
+      [176, 38],
+      [185, 35],
     ],
   },
   // Calm baseline underscore stroke

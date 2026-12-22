@@ -41,6 +41,7 @@ export const SettingsPage: React.FC = () => {
   const [aiCleared, setAiCleared] = useState(false);
   const navigate = useNavigate();
   const [exported, setExported] = useState(false);
+  const [resetError, setResetError] = useState('');
   const [resetSent, setResetSent] = useState(false);
   const [verifySent, setVerifySent] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -134,11 +135,12 @@ export const SettingsPage: React.FC = () => {
   const handlePasswordReset = async () => {
     if (!user?.email) return;
     try {
+      setResetError('');
       await sendPasswordReset(user.email);
       setResetSent(true);
-      setTimeout(() => setResetSent(false), 4000);
-    } catch {
-      // Ignore non-critical error
+      setTimeout(() => setResetSent(false), 60000);
+    } catch (err) {
+      setResetError(getFriendlyAuthError(err));
     }
   };
 
@@ -355,10 +357,11 @@ export const SettingsPage: React.FC = () => {
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Password Reset</p>
                 <p className="text-xs text-[#52615D]">Send a password recovery email to your address</p>
+                {resetError && <p role="alert" className="text-xs text-red-700">{resetError}</p>}
               </div>
               <button
                 type="button"
-                onClick={handlePasswordReset}
+                disabled={resetSent} onClick={handlePasswordReset}
                 className="px-3.5 py-2 rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-bold text-[#14213D] hover:bg-[#E8F6F0] transition-colors cursor-pointer"
               >
                 {resetSent ? 'Email Sent ✓' : 'Send Reset Link'}

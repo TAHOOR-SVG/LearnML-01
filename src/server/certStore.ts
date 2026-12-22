@@ -1613,7 +1613,7 @@ export class CertificationStore {
       courseTitle: cert.courseTitle,
       recipientName: cert.recipientName,
       issuerName: cert.issuerName,
-      issuerSignatory: cert.issuerSignatory,
+      issuerSignatory: CERT_ISSUER_SIGNATORY,
       issuerTitle: cert.issuerTitle,
       scorePercent: cert.scorePercent,
       totalMarks: cert.totalMarks,

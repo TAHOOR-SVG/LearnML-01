@@ -12,21 +12,17 @@ import {
   Share2,
   X,
 } from 'lucide-react';
-import QRCode from 'qrcode';
 import { useAuth } from '../../services/AuthContext';
 import {
   downloadCertificatePdfFile,
   fetchMyCertificates,
+  fetchCertificatePdf,
+  saveCertificate,
   requestCertificateCorrection,
   updateCertificateScoreVisibility,
 } from '../../services/certificationApi';
 import type { StudentCertificateRecord } from '../../shared/certificationTypes';
 import { CertificatePreviewCard } from './CertificatePreviewCard';
-
-import {
-  CREATOR_SIGNATURE_STROKES,
-  SIGNATURE_VIEWBOX_WIDTH,
-} from '../../shared/signatureStrokes';
 
 function buildLinkedInCertUrl(cert: StudentCertificateRecord): string {
   const dt = new Date(cert.issuedAt);
@@ -43,187 +39,6 @@ function buildLinkedInCertUrl(cert: StudentCertificateRecord): string {
   return url.toString();
 }
 
-/**
- * Renders a crisp high-resolution minimalist PNG certificate (1754 × 1240 px, A4 landscape aspect)
- * matching Learnbit's PDF design with shared calligraphy signature and genuine QR code.
- */
-async function exportCertificatePng(cert: StudentCertificateRecord) {
-  const W = 1754;
-  const H = 1240;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas unavailable.');
-
-  // Minimalist warm off-white surface
-  ctx.fillStyle = '#FCFCF9';
-  ctx.fillRect(0, 0, W, H);
-
-  // Hairline outer frame
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(64, 64, W - 128, H - 128);
-
-  // Soft emerald card wash border
-  ctx.fillStyle = '#EDF7F2';
-  ctx.fillRect(92, 92, W - 184, H - 184);
-
-  // Crisp inner paper sheet
-  ctx.fillStyle = '#FCFCF9';
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 2;
-  ctx.fillRect(116, 116, W - 232, H - 232);
-  ctx.strokeRect(116, 116, W - 232, H - 232);
-
-  // Header
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#14213D';
-  ctx.font = 'bold 52px sans-serif';
-  ctx.fillText('Learnbit', W / 2, 210);
-
-  ctx.fillStyle = '#6842FA';
-  ctx.font = 'bold 21px monospace';
-  ctx.fillText('CERTIFICATE OF ACHIEVEMENT', W / 2, 265);
-
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 220, 290);
-  ctx.lineTo(W / 2 + 220, 290);
-  ctx.stroke();
-
-  ctx.fillStyle = '#475569';
-  ctx.font = '400 32px sans-serif';
-  ctx.fillText('This certifies that', W / 2, 370);
-
-  // Auto-fit name
-  let fontSize = 92;
-  ctx.font = `bold ${fontSize}px Georgia, serif`;
-  while (ctx.measureText(cert.recipientName).width > W - 360 && fontSize > 48) {
-    fontSize -= 4;
-    ctx.font = `bold ${fontSize}px Georgia, serif`;
-  }
-  ctx.fillStyle = '#14213D';
-  ctx.fillText(cert.recipientName, W / 2, 475);
-
-  ctx.strokeStyle = '#086B5B';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(W / 2 - 240, 505);
-  ctx.lineTo(W / 2 + 240, 505);
-  ctx.stroke();
-
-  ctx.fillStyle = '#475569';
-  ctx.font = '400 29px sans-serif';
-  ctx.fillText(
-    'has successfully completed the assessment and demonstrated proficiency in',
-    W / 2,
-    575,
-  );
-
-  ctx.fillStyle = '#14213D';
-  ctx.font = 'bold 52px Georgia, serif';
-  ctx.fillText(cert.courseTitle, W / 2, 650);
-
-  const dateLabel = new Date(cert.issuedAt).toLocaleDateString('en-GB', {
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-  });
-  ctx.fillStyle = '#086B5B';
-  ctx.font = 'bold 27px sans-serif';
-  const scorePart = cert.showScorePublicly
-    ? `  ·  Assessment Score: ${cert.scorePercent.toFixed(0)}%`
-    : '';
-  ctx.fillText(`Awarded ${dateLabel}${scorePart}  ·  Issued by Learnbit`, W / 2, 712);
-
-  // Divider
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(175, 795);
-  ctx.lineTo(W - 175, 795);
-  ctx.stroke();
-
-  // Shared vector calligraphy signature left
-  const sigX = 185;
-  const sigY = 820;
-  const sigScale = 280 / SIGNATURE_VIEWBOX_WIDTH;
-  ctx.strokeStyle = '#14213D';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  for (const stroke of CREATOR_SIGNATURE_STROKES) {
-    ctx.lineWidth = stroke.strokeWidth * sigScale;
-    ctx.beginPath();
-    stroke.points.forEach(([px, py], idx) => {
-      const cx = sigX + px * sigScale;
-      const cy = sigY + py * sigScale;
-      if (idx === 0) ctx.moveTo(cx, cy);
-      else ctx.lineTo(cx, cy);
-    });
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(185, 912);
-  ctx.lineTo(540, 912);
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#14213D';
-  ctx.font = 'bold 34px sans-serif';
-  ctx.fillText(cert.issuerSignatory, 185, 954);
-
-  ctx.fillStyle = '#086B5B';
-  ctx.font = '500 24px sans-serif';
-  ctx.fillText(cert.issuerTitle, 185, 992);
-
-  ctx.fillStyle = '#475569';
-  ctx.font = '400 20px monospace';
-  ctx.fillText(`Certificate ID: ${cert.certificateId}`, 185, 1034);
-  ctx.fillText(`Verification ID: ${cert.verificationId}`, 185, 1064);
-
-  // Genuine QR right
-  const qrDataUrl = await QRCode.toDataURL(cert.verificationUrl, {
-    errorCorrectionLevel: 'H',
-    margin: 4,
-    width: 400,
-    color: { dark: '#000000', light: '#FFFFFF' },
-  });
-  const qrImg = new Image();
-  await new Promise<void>((resolve, reject) => {
-    qrImg.onload = () => resolve();
-    qrImg.onerror = reject;
-    qrImg.src = qrDataUrl;
-  });
-  ctx.fillStyle = '#FFFFFF';
-  ctx.strokeStyle = '#DCE7E2';
-  ctx.lineWidth = 2;
-  ctx.fillRect(W - 385, 830, 200, 200);
-  ctx.strokeRect(W - 385, 830, 200, 200);
-  ctx.drawImage(qrImg, W - 380, 835, 190, 190);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#14213D';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText('Scan to verify', W - 285, 1062);
-
-  // Disclaimer
-  ctx.fillStyle = '#475569';
-  ctx.font = '400 19px sans-serif';
-  ctx.fillText(cert.disclaimer, W / 2, H - 140);
-
-  const pngUrl = canvas.toDataURL('image/png');
-  const a = document.createElement('a');
-  a.href = pngUrl;
-  a.download = `Learnbit_Certificate_${cert.certificateId}.png`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
 export const MyCertificatesPage: React.FC = () => {
   const { user, loading: authLoading } = useAuth();
   const activeUid = user?.uid ?? null;
@@ -238,6 +53,27 @@ export const MyCertificatesPage: React.FC = () => {
   const [requestedName, setRequestedName] = useState('');
   const [correctionReason, setCorrectionReason] = useState('');
   const [notice, setNotice] = useState('');
+
+  const [exporting, setExporting] = useState('');
+  async function download(id: string, format: 'pdf' | 'png') {
+    if (exporting) return;
+    setExporting(id);
+    setNotice('');
+    try {
+      const filename = `Learnbit_Certificate_${id}`;
+      if (format === 'pdf') {
+        await downloadCertificatePdfFile(id, filename + '.pdf');
+      } else {
+        const { renderCertificate } = await import('./renderCertificate');
+        const { blob } = await fetchCertificatePdf(id, filename + '.pdf');
+        saveCertificate(await renderCertificate(blob), filename + '.png');
+      }
+    } catch {
+      setNotice('Download failed. Check your connection and try again.');
+    } finally {
+      setExporting('');
+    }
+  }
 
   const load = useCallback(async () => {
     if (authLoading) {
@@ -461,12 +297,8 @@ export const MyCertificatesPage: React.FC = () => {
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        void downloadCertificatePdfFile(
-                          cert.certificateId,
-                          `Learnbit_Certificate_${cert.certificateId}.pdf`,
-                        )
-                      }
+                      disabled={!!exporting}
+                      onClick={() => void download(cert.certificateId, 'pdf')}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] bg-[#6842FA] text-white text-xs font-bold hover:bg-[#522EE0] cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -474,7 +306,8 @@ export const MyCertificatesPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void exportCertificatePng(cert)}
+                      disabled={!!exporting}
+                      onClick={() => void download(cert.certificateId, 'png')}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[#DCE4DF] bg-white text-xs font-bold text-[#141329] hover:border-[#6842FA] cursor-pointer"
                     >
                       <ImageIcon className="w-3.5 h-3.5" />

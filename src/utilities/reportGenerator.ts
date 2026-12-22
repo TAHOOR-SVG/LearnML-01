@@ -91,7 +91,7 @@ export function downloadLearningReportPdf(data: LearningReportData): void {
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
   doc.text(
-    'Developed by Mulla Tahoor Irfan · AI & ML Internship (InAmigos Foundation — Task 02)',
+    'Developed by Tahoor Mulla · AI & ML Internship (InAmigos Foundation — Task 02)',
     margin,
     22,
   );

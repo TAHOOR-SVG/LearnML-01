@@ -100,13 +100,10 @@ export function generateSessionNonce(): string {
 export function buildSandboxSrcDoc(nonce: string): string {
   const escapedHarness = JSON.stringify(PYTHON_HARNESS_SOURCE);
   const escapedIndexUrl = JSON.stringify(PYODIDE_INDEX_URL);
-  const escapedNonce = JSON.stringify(nonce);
-  const escapedChannel = JSON.stringify(SANDBOX_CHANNEL);
-
   // Strict CSP: restricts network traffic to Pyodide CDN / PyPI, blocks frames/forms/objects.
   const csp = [
     "default-src 'none'",
-    `script-src 'unsafe-inline' 'unsafe-eval' blob: ${PYODIDE_INDEX_URL}`,
+    `script-src 'wasm-unsafe-eval' ${window.location.origin}/python-bridge.js ${PYODIDE_INDEX_URL}`,
     `worker-src blob:`,
     `connect-src ${PYODIDE_INDEX_URL} https://pypi.org/ https://files.pythonhosted.org/ blob:`,
     "img-src data: blob:",
@@ -211,7 +208,8 @@ self.onmessage = async (event) => {
 };
 `;
 
-  const escapedWorkerCode = JSON.stringify(workerCode);
+  const config = JSON.stringify({channel: SANDBOX_CHANNEL, nonce, source: workerCode})
+    .replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -221,52 +219,7 @@ self.onmessage = async (event) => {
 <title>Learnbit Python Sandbox</title>
 </head>
 <body>
-<script>
-(function() {
-  const CHANNEL = ${escapedChannel};
-  const NONCE = ${escapedNonce};
-  const WORKER_SOURCE = ${escapedWorkerCode};
-
-  let worker = null;
-
-  function sendToParent(payload) {
-    window.parent.postMessage(Object.assign({ channel: CHANNEL, nonce: NONCE }, payload), '*');
-  }
-
-  function ensureWorker() {
-    if (worker) return worker;
-    const blob = new Blob([WORKER_SOURCE], { type: 'application/javascript' });
-    const url = URL.createObjectURL(blob);
-    worker = new Worker(url);
-    worker.onmessage = function(ev) {
-      if (ev.data) sendToParent(ev.data);
-    };
-    worker.onerror = function(err) {
-      sendToParent({
-        type: 'error',
-        requestId: 'worker',
-        message: (err && err.message) ? err.message : 'Python worker failed to initialize.',
-      });
-    };
-    return worker;
-  }
-
-  window.addEventListener('message', function(ev) {
-    if (ev.source !== window.parent) return;
-    const data = ev.data;
-    if (!data || data.channel !== CHANNEL || data.nonce !== NONCE) return;
-    try {
-      ensureWorker().postMessage(data);
-    } catch (err) {
-      sendToParent({
-        type: 'error',
-        requestId: data.requestId || 'bridge',
-        message: (err && err.message) ? err.message : 'Could not send message to Python worker.',
-      });
-    }
-  });
-})();
-</script>
+<script src="/python-bridge.js" data-config="${config}"></script>
 </body>
 </html>`;
 }

@@ -311,7 +311,7 @@ test('importLegacySnapshot safely and idempotently migrates existing records wit
         courseTitle: 'Machine Learning Foundations and Applications',
         recipientName: 'Kabir Mehta',
         issuerName: 'Learnbit',
-        issuerSignatory: 'Mulla Tahoor Irfan',
+        issuerSignatory: 'Tahoor Mulla',
         issuerTitle: 'Creator & Developer, Learnbit',
         scorePercent: 88,
         marksEarned: 88,

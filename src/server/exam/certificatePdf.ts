@@ -211,7 +211,7 @@ export async function generateCertificatePdfBuffer(
   const safeName = toPdfSafeText(input.recipientName);
   const safeCourse = toPdfSafeText(input.courseTitle);
   const issuerName = toPdfSafeText(input.issuerName || CERT_ISSUER_NAME);
-  const issuerSignatory = toPdfSafeText(input.issuerSignatory || CERT_ISSUER_SIGNATORY);
+  const issuerSignatory = toPdfSafeText(CERT_ISSUER_SIGNATORY);
   const issuerTitle = toPdfSafeText(input.issuerTitle || CERT_ISSUER_TITLE);
   const disclaimer = toPdfSafeText(input.disclaimer || CERT_DISCLAIMER);
   const issueDateStr = formatIssueDate(input.issuedAt);
@@ -403,9 +403,9 @@ export async function generateCertificatePdfBuffer(
 
   const qrPngBuffer = await QRCode.toBuffer(qrVerificationUrl, {
     type: 'png',
-    errorCorrectionLevel: 'H',
+    errorCorrectionLevel: 'M',
     margin: 4,
-    width: 600,
+    scale: 12,
     color: {
       dark: '#141329',
       light: '#FFFFFF',

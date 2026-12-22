@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useLocation } from 'react-router-dom';
 import { confirmPasswordReset, verifyPasswordResetCode } from 'firebase/auth';
 import { CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { auth, hasConfig } from '../services/firebase';
@@ -8,7 +8,8 @@ import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
 
 export const ResetPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const oobCode = searchParams.get('oobCode') || '';
+  const {hash} = useLocation();
+  const oobCode = searchParams.get('oobCode') || new URLSearchParams(hash.slice(1)).get('oobCode') || '';
 
   const [checking, setChecking] = useState(Boolean(oobCode));
   const [email, setEmail] = useState('');
@@ -20,6 +21,12 @@ export const ResetPasswordPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    setEmail('');
+    setPassword('');
+    setConfirmPassword('');
+    setError('');
+    setDone(false);
+    setChecking(true);
     if (!oobCode) {
       setError('This reset link is missing a verification code. Request a new password reset email below.');
       setChecking(false);
@@ -49,6 +56,7 @@ export const ResetPasswordPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || !email) return;
     setError('');
     if (password.length < 6) {
       setError('Your new password should be at least 6 characters long.');
@@ -65,8 +73,11 @@ export const ResetPasswordPage: React.FC = () => {
     setSubmitting(true);
     try {
       await confirmPasswordReset(auth, oobCode, password);
+      window.history.replaceState(window.history.state, '', '/reset-password');
       setDone(true);
     } catch (err) {
+      const code = (err as {code?: string}).code;
+      if (code === 'auth/expired-action-code' || code === 'auth/invalid-action-code') setEmail('');
       setError(getFriendlyAuthError(err));
     } finally {
       setSubmitting(false);

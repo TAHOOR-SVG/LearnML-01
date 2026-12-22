@@ -24,7 +24,7 @@ export function canonicalizeCourseId(raw: string): string {
 }
 
 export const CERT_ISSUER_NAME = 'Learnbit';
-export const CERT_ISSUER_SIGNATORY = 'Mulla Tahoor Irfan';
+export const CERT_ISSUER_SIGNATORY = 'Tahoor Mulla';
 export const CERT_ISSUER_TITLE = 'Creator & Developer, Learnbit';
 export const CERT_DISCLAIMER =
   'Issued by Learnbit to recognise demonstrated proficiency through its final assessment.';
@@ -301,7 +301,7 @@ export function resolvePublicSiteUrl(): string {
       const host = parsed.hostname.toLowerCase();
       const isLocal =
         host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host.endsWith('.local');
-      if (isProd && isLocal) continue;
+      if (isProd && (isLocal || host === 'ml-learn.netlify.app')) continue;
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
       return parsed.origin;
     } catch {

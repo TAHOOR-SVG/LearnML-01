@@ -430,6 +430,14 @@ export async function downloadCertificatePdfFile(
   certificateId: string,
   fallbackFilename: string,
 ): Promise<void> {
+  const {blob, filename} = await fetchCertificatePdf(certificateId, fallbackFilename);
+  saveCertificate(blob, filename);
+}
+
+export async function fetchCertificatePdf(
+  certificateId: string,
+  fallbackFilename: string,
+) {
   const res = await safeAuthFetch(
     `/api/certificates/${encodeURIComponent(certificateId)}/pdf`,
     { method: 'GET' },
@@ -453,6 +461,10 @@ export async function downloadCertificatePdfFile(
   const match = disp.match(/filename="([^"]+)"/);
   const filename = match ? match[1] : fallbackFilename;
 
+  return {blob, filename};
+}
+
+export function saveCertificate(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

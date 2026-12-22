@@ -137,7 +137,7 @@ export const Footer: React.FC = () => {
         </div>
 
         <div className="mt-4 pt-4 border-t border-[#E4E0F0] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5C5A76]">
-          <p>© {year} Learnbit. Created by Mulla Tahoor Irfan.</p>
+          <p>© {year} Learnbit. Created by Tahoor Mulla.</p>
           <p className="font-mono text-[11px] text-[#5C5A76]">Independent educational project</p>
         </div>
       </div>
