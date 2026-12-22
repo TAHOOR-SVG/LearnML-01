@@ -12,23 +12,8 @@ async function startServer() {
   const app = createTutorApp();
 
   if (!isProduction) {
-    const allowedOwnerFiles = new Map<string, string>([
-      ['Learnbit-Certificate-Preview.pdf', 'application/pdf'],
-      ['Learnbit-Certificate-Preview.png', 'image/png'],
-      ['Learnbit-Owner-Review.zip', 'application/zip'],
-    ]);
-    const ownerDir = path.resolve(process.cwd(), 'owner-review');
-    app.get('/__dev/owner-review/:filename', (req, res) => {
-      const name = path.basename(String(req.params.filename || ''));
-      const mime = allowedOwnerFiles.get(name);
-      if (!mime) return res.status(404).type('text/plain').send('Not Found');
-      const target = path.join(ownerDir, name);
-      if (!fs.existsSync(target)) return res.status(404).type('text/plain').send('Asset missing');
-      res.setHeader('Content-Type', mime);
-      res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
-      res.setHeader('Cache-Control', 'no-store');
-      res.sendFile(target);
-    });
+    const { createOwnerReviewDevRouter } = await import('./src/server/dev/ownerReviewRouter');
+    app.use('/__dev/owner-review', createOwnerReviewDevRouter());
 
     const vite = await createViteServer({
       server: {

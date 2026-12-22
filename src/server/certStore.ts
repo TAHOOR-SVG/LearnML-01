@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import type {
   CertificateStatus,
@@ -17,6 +16,7 @@ import {
   CERT_ISSUER_TITLE,
   CERTIFICATE_TEMPLATE_VERSION,
   MAX_ATTEMPTS_PER_24H,
+  ML_FOUNDATIONS_COURSE_ID,
   UNPROCTORED_EXAM_NOTICE,
   buildVerificationUrl,
   canonicalizeCourseId,
@@ -34,6 +34,18 @@ import {
   validateCertificateDisplayName,
   type StoredExamAttempt,
 } from './exam/examEngine';
+import {
+  FileBlobBackend,
+  MemoryBlobBackend,
+  NetlifyBlobsBackend,
+  StorageUnavailableError,
+  hasExplicitNetlifyBlobsEnv,
+  isProductionDurableRequired,
+  resolveBlobStoreName,
+  type BlobBackend,
+  type LegacyPersistedShapeV1,
+  type StoragePersistenceMode,
+} from './blobAdapter';
 
 export interface StoredCertificate {
   certificateId: string;
@@ -63,6 +75,7 @@ export interface StoredCertificate {
   supersededByVerificationId: string | null;
   revocationReason: string | null;
   revokedAt: string | null;
+  correctionRequestPending?: boolean;
   isSample?: boolean;
 }
 
@@ -92,7 +105,8 @@ export interface CertificateAuditEvent {
     | 'score_visibility_updated'
     | 'correction_requested'
     | 'certificate_revoked'
-    | 'certificate_reissued';
+    | 'certificate_reissued'
+    | 'legacy_snapshot_migrated';
   uid: string | null;
   entityId: string;
   details: Record<string, string | number | boolean | null>;
@@ -106,55 +120,130 @@ export interface UserCourseProgress {
   nameUpdatedAt: string | null;
 }
 
-interface PersistedShape {
+export interface ExamAnswerUpdate {
+  questionId: string;
+  selectedIndex: number | null;
+  flagged?: boolean;
+}
+
+interface UserExamsBucket {
   version: 1;
-  progress: Record<string, UserCourseProgress>;
-  attempts: Record<string, StoredExamAttempt>;
-  certificates: Record<string, StoredCertificate>;
-  correctionRequests: StoredCorrectionRequest[];
-  auditLogs: CertificateAuditEvent[];
+  attempts: StoredExamAttempt[];
+}
+
+interface AttemptRefRecord {
+  uid: string;
+  courseId: string;
+}
+
+interface VerifyIndexRecord {
+  certificateId: string;
+  verificationId: string;
+}
+
+interface UserCertsIndex {
+  certificateIds: string[];
+}
+
+interface CertOwnerLockRecord {
+  version: 1;
+  uid: string;
+  courseId: string;
+  attemptId: string;
+  certificateId: string;
+  verificationId: string;
+  status: 'valid' | 'revoked';
+  finalized: boolean;
+  createdAt: string;
+  initialCertificate: StoredCertificate;
+}
+
+interface CorrectionListRecord {
+  requests: StoredCorrectionRequest[];
+}
+
+interface AuditRecentRecord {
+  events: CertificateAuditEvent[];
 }
 
 export const SAMPLE_VERIFICATION_ID = 'VRF-SAMPLE-PREVIEW-01';
-const DEFAULT_STORE_FILE = path.resolve(process.cwd(), '.learnml-cert-store.json');
-const SERVERLESS_TMP_STORE_FILE = path.join('/tmp', 'learnml-cert-store.json');
+const DEFAULT_DEV_STORE_FILE = path.resolve(process.cwd(), '.learnml-cert-store.json');
+const MAX_CAS_ATTEMPTS = 6;
+const KNOWN_COURSE_IDS = [ML_FOUNDATIONS_COURSE_ID] as const;
 
-function resolveDefaultFilePath(): string {
-  if (process.env.NETLIFY === 'true' || process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    return SERVERLESS_TMP_STORE_FILE;
+function emptyProgress(): UserCourseProgress {
+  return {
+    completedLessonKeys: [],
+    completedActivityIds: [],
+    legacyCheckpointSyncedAt: null,
+    confirmedCertificateName: null,
+    nameUpdatedAt: null,
+  };
+}
+
+function selectDefaultBackend(options?: {
+  filePath?: string | null;
+  blobBackend?: BlobBackend;
+}): BlobBackend {
+  if (options?.blobBackend) {
+    return options.blobBackend;
   }
-  return DEFAULT_STORE_FILE;
+
+  const prodRequired = isProductionDurableRequired();
+  if (options && 'filePath' in options) {
+    if (prodRequired) {
+      if (options.filePath === null || options.filePath) {
+        throw new StorageUnavailableError(
+          'Production certification storage requires Netlify Blobs; /tmp, local files, and memory fallback are disabled.',
+        );
+      }
+    }
+    if (options.filePath === null) {
+      return new MemoryBlobBackend({ mode: 'memory', storeName: 'learnbit-cert-dev' });
+    }
+    if (options.filePath) {
+      return new FileBlobBackend(options.filePath, resolveBlobStoreName());
+    }
+  }
+
+  if (prodRequired || hasExplicitNetlifyBlobsEnv()) {
+    return new NetlifyBlobsBackend({ storeName: resolveBlobStoreName() });
+  }
+
+  return new FileBlobBackend(DEFAULT_DEV_STORE_FILE, 'learnbit-cert-dev');
 }
 
 export class CertificationStore {
-  private progress = new Map<string, UserCourseProgress>();
-  private attempts = new Map<string, StoredExamAttempt>();
-  private certificates = new Map<string, StoredCertificate>();
-  private certByVerificationId = new Map<string, string>();
-  private correctionRequests: StoredCorrectionRequest[] = [];
-  private auditLogs: CertificateAuditEvent[] = [];
-  private verifyRateBuckets = new Map<string, number[]>();
-  private routeRateBuckets = new Map<string, number[]>();
-  private filePath: string | null;
-  private persistenceMode: 'file' | 'ephemeral_tmp' | 'memory' = 'memory';
-  private lock: Promise<void> = Promise.resolve();
-  private signingSecret: string;
-  private hasPersistentSigningSecret: boolean;
+  private readonly backend: BlobBackend;
+  private readonly persistenceMode: StoragePersistenceMode;
+  private readonly signingSecret: string;
+  private readonly hasPersistentSigningSecret: boolean;
 
-  constructor(options?: { filePath?: string | null; signingSecret?: string }) {
-    this.filePath =
-      options && 'filePath' in options ? options.filePath ?? null : resolveDefaultFilePath();
+  private readonly verifyRateBuckets = new Map<string, number[]>();
+  private readonly routeRateBuckets = new Map<string, number[]>();
+  private readonly activeAttemptHint = new Map<string, string | null>();
+  private auditCountHint = 0;
+
+  constructor(options?: {
+    filePath?: string | null;
+    signingSecret?: string;
+    blobBackend?: BlobBackend;
+  }) {
+    this.backend = selectDefaultBackend(options);
+    this.persistenceMode = this.backend.mode;
     const configuredSecret = (options?.signingSecret || process.env.CERT_SIGNING_SECRET || '').trim();
     this.hasPersistentSigningSecret = configuredSecret.length >= 16;
     this.signingSecret = this.hasPersistentSigningSecret
       ? configuredSecret
       : crypto.randomBytes(32).toString('hex');
-
-    this.loadFromDisk();
   }
 
-  getPersistenceMode(): 'file' | 'ephemeral_tmp' | 'memory' {
+  getPersistenceMode(): StoragePersistenceMode {
     return this.persistenceMode;
+  }
+
+  getStoreName(): string {
+    return this.backend.storeName;
   }
 
   hasConfiguredSigningSecret(): boolean {
@@ -162,88 +251,53 @@ export class CertificationStore {
   }
 
   private progressKey(uid: string, courseId: string): string {
-    return `${uid}::${canonicalizeCourseId(courseId)}`;
+    return `progress/${encodeURIComponent(uid)}/${encodeURIComponent(canonicalizeCourseId(courseId))}`;
   }
 
-  private loadFromDisk() {
-    if (!this.filePath) {
-      this.persistenceMode = 'memory';
-      return;
-    }
-    try {
-      const dir = path.dirname(this.filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      if (fs.existsSync(this.filePath)) {
-        const raw = fs.readFileSync(this.filePath, 'utf8');
-        const parsed = JSON.parse(raw) as PersistedShape;
-        if (parsed && parsed.version === 1) {
-          for (const [k, v] of Object.entries(parsed.progress || {})) {
-            this.progress.set(k, v);
-          }
-          for (const [k, v] of Object.entries(parsed.attempts || {})) {
-            this.attempts.set(k, v);
-          }
-          for (const [k, v] of Object.entries(parsed.certificates || {})) {
-            this.certificates.set(k, v);
-            this.certByVerificationId.set(v.verificationId.toUpperCase(), v.certificateId);
-          }
-          this.correctionRequests = Array.isArray(parsed.correctionRequests)
-            ? parsed.correctionRequests
-            : [];
-          this.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
-        }
-      }
-      this.persistenceMode =
-        this.filePath === SERVERLESS_TMP_STORE_FILE ? 'ephemeral_tmp' : 'file';
-    } catch {
-      this.persistenceMode = 'memory';
-    }
+  private userExamsKey(uid: string, courseId: string): string {
+    return `user-exams/${encodeURIComponent(uid)}/${encodeURIComponent(canonicalizeCourseId(courseId))}`;
   }
 
-  private persistToDisk() {
-    if (!this.filePath || (this.persistenceMode !== 'file' && this.persistenceMode !== 'ephemeral_tmp')) {
-      return;
-    }
-    try {
-      const shape: PersistedShape = {
-        version: 1,
-        progress: Object.fromEntries(this.progress.entries()),
-        attempts: Object.fromEntries(this.attempts.entries()),
-        certificates: Object.fromEntries(this.certificates.entries()),
-        correctionRequests: this.correctionRequests,
-        auditLogs: this.auditLogs.slice(-2000),
-      };
-      const tmp = `${this.filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(shape), { encoding: 'utf8', mode: 0o600 });
-      fs.renameSync(tmp, this.filePath);
-    } catch {
-      this.persistenceMode = 'memory';
-    }
+  private attemptRefKey(attemptId: string): string {
+    return `attempt-ref/${encodeURIComponent(attemptId)}`;
   }
 
-  private async serialized<T>(fn: () => Promise<T> | T): Promise<T> {
-    let release!: () => void;
-    const prev = this.lock;
-    this.lock = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
+  private certOwnerKey(uid: string, courseId: string): string {
+    return `cert-owner/${encodeURIComponent(uid)}/${encodeURIComponent(canonicalizeCourseId(courseId))}`;
   }
 
-  private logAudit(
+  private certKey(certificateId: string): string {
+    return `cert/${certificateId.trim().toUpperCase()}`;
+  }
+
+  private verifyKey(verificationId: string): string {
+    return `verify/${verificationId.trim().toUpperCase()}`;
+  }
+
+  private userCertsKey(uid: string): string {
+    return `user-certs/${encodeURIComponent(uid)}`;
+  }
+
+  private correctionKey(requestId: string): string {
+    return `correction/${requestId}`;
+  }
+
+  private certCorrectionsKey(certificateId: string): string {
+    return `cert-corrections/${certificateId.trim().toUpperCase()}`;
+  }
+
+  private migrationKey(sourceId: string): string {
+    const clean = sourceId.replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 64) || 'default';
+    return `migration/${clean}`;
+  }
+
+  private createAuditEvent(
     action: CertificateAuditEvent['action'],
     uid: string | null,
     entityId: string,
     details: Record<string, string | number | boolean | null>,
-  ) {
-    const evt: CertificateAuditEvent = {
+  ): CertificateAuditEvent {
+    return {
       eventId: `evt_${crypto.randomBytes(8).toString('hex')}`,
       timestamp: new Date().toISOString(),
       action,
@@ -251,7 +305,48 @@ export class CertificationStore {
       entityId,
       details,
     };
-    this.auditLogs.push(evt);
+  }
+
+  /**
+   * Optimistic compare-and-set helper built on Netlify Blobs ETags (`onlyIfNew` / `onlyIfMatch`).
+   */
+  private async updateWithCas<T, R = T>(
+    key: string,
+    updater: (current: T | null) => { next: T; value: R; changed: boolean },
+  ): Promise<R> {
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const existing = await this.backend.getWithETag<T>(key);
+      const { next, value, changed } = updater(existing ? existing.data : null);
+      if (!changed) {
+        return value;
+      }
+      const writeOpts = existing ? { onlyIfMatch: existing.etag } : { onlyIfNew: true };
+      const writeRes = await this.backend.setJSON(key, next, writeOpts);
+      if (writeRes.modified) {
+        return value;
+      }
+    }
+    throw new StorageUnavailableError(
+      'Storage update encountered concurrent modifications. Please retry.',
+    );
+  }
+
+  private async appendAuditEvents(events: CertificateAuditEvent[]): Promise<void> {
+    if (events.length === 0) return;
+    try {
+      await this.updateWithCas<AuditRecentRecord, void>('audit/recent', (cur) => {
+        const prev = Array.isArray(cur?.events) ? cur.events : [];
+        const combined = [...prev, ...events].slice(-500);
+        this.auditCountHint = combined.length;
+        return {
+          next: { events: combined },
+          value: undefined,
+          changed: true,
+        };
+      });
+    } catch {
+      // Non-critical audit trail append must not mask completed primary operations
+    }
   }
 
   private computeIntegritySeal(payload: {
@@ -326,7 +421,10 @@ export class CertificationStore {
       const provided = Buffer.from(sigB64, 'base64url');
       if (expected.length !== provided.length) return null;
       if (!crypto.timingSafeEqual(expected, provided)) return null;
-      const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as Record<string, unknown>;
+      const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as Record<
+        string,
+        unknown
+      >;
       if (
         parsed.v !== 1 ||
         typeof parsed.cid !== 'string' ||
@@ -356,26 +454,22 @@ export class CertificationStore {
     }
   }
 
-  private getOrCreateProgress(uid: string, courseId: string): UserCourseProgress {
-    const key = this.progressKey(uid, courseId);
-    let rec = this.progress.get(key);
-    if (!rec) {
-      rec = {
-        completedLessonKeys: [],
-        completedActivityIds: [],
-        legacyCheckpointSyncedAt: null,
-        confirmedCertificateName: null,
-        nameUpdatedAt: null,
-      };
-      this.progress.set(key, rec);
-    }
-    return rec;
-  }
-
-  private expireOverdueAttemptsForUser(uid: string, nowMs = Date.now()): boolean {
+  private expireAttemptsInBucket(
+    bucket: UserExamsBucket,
+    uid: string,
+    nowMs: number,
+  ): {
+    mutated: boolean;
+    auditEvents: CertificateAuditEvent[];
+    activeAttempt: StoredExamAttempt | null;
+  } {
     let mutated = false;
-    for (const attempt of this.attempts.values()) {
-      if (attempt.uid === uid && isAttemptExpired(attempt, nowMs)) {
+    const auditEvents: CertificateAuditEvent[] = [];
+    let activeAttempt: StoredExamAttempt | null = null;
+
+    for (const attempt of bucket.attempts) {
+      if (attempt.uid !== uid) continue;
+      if (isAttemptExpired(attempt, nowMs)) {
         const outcome = gradeAttempt(attempt, {
           submittedAtMs: Date.parse(attempt.expiresAt),
           expired: true,
@@ -390,51 +484,157 @@ export class CertificationStore {
         attempt.passed = outcome.passed;
         attempt.topicBreakdown = outcome.topicBreakdown;
         attempt.cooldownEndsAt = outcome.cooldownEndsAt;
-        this.logAudit('exam_expired_submitted', uid, attempt.attemptId, {
-          scorePercent: outcome.scorePercent,
-          passed: outcome.passed,
-        });
         mutated = true;
+        auditEvents.push(
+          this.createAuditEvent('exam_expired_submitted', uid, attempt.attemptId, {
+            scorePercent: outcome.scorePercent,
+            passed: outcome.passed,
+          }),
+        );
+      } else if (attempt.status === 'in_progress') {
+        activeAttempt = attempt;
       }
     }
-    if (mutated) this.persistToDisk();
-    return mutated;
+
+    return { mutated, auditEvents, activeAttempt };
+  }
+
+  private syncActiveHint(uid: string, activeAttempt: StoredExamAttempt | null) {
+    this.activeAttemptHint.set(uid, activeAttempt ? activeAttempt.expiresAt : null);
   }
 
   /**
-   * Synchronous fast check used by unit tests and Ask Bitty tutor endpoints
-   * to block AI help while an authenticated student has an active formal examination.
+   * Synchronous fast check backed by in-process hint for hot callers.
    */
   isExamActiveForUser(uid: string | null | undefined, nowMs = Date.now()): boolean {
     if (!uid) return false;
-    this.expireOverdueAttemptsForUser(uid, nowMs);
-    for (const attempt of this.attempts.values()) {
-      if (attempt.uid === uid && attempt.status === 'in_progress') {
-        return true;
-      }
+    const expiresAt = this.activeAttemptHint.get(uid);
+    if (!expiresAt) return false;
+    if (nowMs >= Date.parse(expiresAt)) {
+      this.activeAttemptHint.set(uid, null);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Authoritative async exam-lock check used by Ask Bitty routes across cold serverless containers.
+   * Propagates StorageUnavailableError (HTTP 503) so exam lock cannot be bypassed silently.
+   */
+  async isExamActiveForUserAsync(
+    uid: string | null | undefined,
+    nowMs = Date.now(),
+  ): Promise<boolean> {
+    if (!uid) return false;
+    for (const courseId of KNOWN_COURSE_IDS) {
+      const bucket = await this.updateWithCas<UserExamsBucket, UserExamsBucket>(
+        this.userExamsKey(uid, courseId),
+        (current) => {
+          if (!current) {
+            return { next: { version: 1, attempts: [] }, value: { version: 1, attempts: [] }, changed: false };
+          }
+          const clone = structuredClone(current);
+          const { mutated, auditEvents } = this.expireAttemptsInBucket(clone, uid, nowMs);
+          if (auditEvents.length > 0) {
+            void this.appendAuditEvents(auditEvents);
+          }
+          return { next: clone, value: clone, changed: mutated };
+        },
+      );
+      const active = bucket.attempts.find((a) => a.status === 'in_progress') || null;
+      this.syncActiveHint(uid, active);
+      if (active) return true;
     }
     return false;
   }
 
-  async isExamActiveForUserAsync(uid: string | null | undefined, nowMs = Date.now()): Promise<boolean> {
-    if (!uid) return false;
-    return this.serialized(() => this.isExamActiveForUser(uid, nowMs));
+  /**
+   * Reconciles `cert-owner/{uid}/{course}` lock against downstream indexes (`cert/`, `verify/`, `user-certs/`)
+   * so any interrupted multi-key write heals deterministically without ever minting a second certificate.
+   */
+  private async reconcileOwnerLock(
+    owner: CertOwnerLockRecord,
+    uid: string,
+    courseId: string,
+  ): Promise<{ owner: CertOwnerLockRecord; certificate: StoredCertificate }> {
+    const cKey = this.certKey(owner.certificateId);
+    let cert = await this.backend.getJSON<StoredCertificate>(cKey);
+
+    if (!cert) {
+      cert = structuredClone(owner.initialCertificate);
+      await this.backend.setJSON(cKey, cert, { onlyIfNew: true });
+      cert = (await this.backend.getJSON<StoredCertificate>(cKey)) || cert;
+    }
+
+    const vKey = this.verifyKey(cert.verificationId);
+    const existingVerify = await this.backend.getJSON<VerifyIndexRecord>(vKey);
+    if (!existingVerify || existingVerify.certificateId !== cert.certificateId) {
+      await this.backend.setJSON(vKey, {
+        certificateId: cert.certificateId,
+        verificationId: cert.verificationId,
+      });
+    }
+
+    await this.updateWithCas<UserCertsIndex, void>(this.userCertsKey(uid), (current) => {
+      const ids = new Set(current?.certificateIds || []);
+      if (ids.has(cert!.certificateId)) {
+        return {
+          next: current || { certificateIds: [cert!.certificateId] },
+          value: undefined,
+          changed: false,
+        };
+      }
+      ids.add(cert!.certificateId);
+      return {
+        next: { certificateIds: Array.from(ids) },
+        value: undefined,
+        changed: true,
+      };
+    });
+
+    const targetStatus: 'valid' | 'revoked' = cert.status === 'revoked' ? 'revoked' : 'valid';
+    if (!owner.finalized || owner.status !== targetStatus) {
+      const updated = await this.updateWithCas<CertOwnerLockRecord, CertOwnerLockRecord>(
+        this.certOwnerKey(uid, courseId),
+        (current) => {
+          const base = current ? structuredClone(current) : structuredClone(owner);
+          base.finalized = true;
+          base.status = targetStatus;
+          return { next: base, value: base, changed: true };
+        },
+      );
+      return { owner: updated, certificate: cert };
+    }
+
+    return { owner, certificate: cert };
+  }
+
+  private async getAccountCourseCertificate(
+    uid: string,
+    courseId: string,
+  ): Promise<StoredCertificate | null> {
+    const owner = await this.backend.getJSON<CertOwnerLockRecord>(
+      this.certOwnerKey(uid, courseId),
+    );
+    if (!owner) return null;
+    const { certificate } = await this.reconcileOwnerLock(owner, uid, courseId);
+    return certificate;
   }
 
   async deleteUserData(uid: string): Promise<void> {
-    return this.serialized(() => {
-      for (const [key] of this.progress.entries()) {
-        if (key.startsWith(`${uid}::`)) {
-          this.progress.delete(key);
+    this.activeAttemptHint.delete(uid);
+    for (const courseId of KNOWN_COURSE_IDS) {
+      const bucket = await this.backend.getJSON<UserExamsBucket>(this.userExamsKey(uid, courseId));
+      if (bucket) {
+        for (const att of bucket.attempts) {
+          await this.backend.delete(this.attemptRefKey(att.attemptId));
         }
       }
-      for (const [attemptId, attempt] of this.attempts.entries()) {
-        if (attempt.uid === uid) {
-          this.attempts.delete(attemptId);
-        }
-      }
-      this.persistToDisk();
-    });
+      await Promise.all([
+        this.backend.delete(this.progressKey(uid, courseId)),
+        this.backend.delete(this.userExamsKey(uid, courseId)),
+      ]);
+    }
   }
 
   async recordLessonCompletion(
@@ -443,119 +643,153 @@ export class CertificationStore {
     lessonKeys: string[],
     source: 'event' | 'legacy_checkpoint' = 'event',
   ) {
-    return this.serialized(() => {
-      const program = getProgramById(courseId);
-      if (!program) throw new Error('Unknown certification programme.');
-      const canonicalId = program.courseId;
+    const program = getProgramById(courseId);
+    if (!program) throw new Error('Unknown certification programme.');
+    const canonicalId = program.courseId;
+    const allowed = new Set(program.requiredLessonKeys);
 
-      const allowed = new Set(program.requiredLessonKeys);
-      const rec = this.getOrCreateProgress(uid, canonicalId);
-      const current = new Set(rec.completedLessonKeys);
+    return this.updateWithCas<
+      UserCourseProgress,
+      { added: number; completedLessonsCount: number; requiredLessonsCount: number }
+    >(this.progressKey(uid, canonicalId), (current) => {
+      const rec: UserCourseProgress = current ? structuredClone(current) : emptyProgress();
+      const set = new Set(rec.completedLessonKeys);
       let added = 0;
 
       for (const raw of lessonKeys.slice(0, 300)) {
         if (typeof raw !== 'string') continue;
         const normalized = normalizeLessonKey(raw);
-        if (allowed.has(normalized) && !current.has(normalized)) {
-          current.add(normalized);
+        if (allowed.has(normalized) && !set.has(normalized)) {
+          set.add(normalized);
           added += 1;
         }
       }
 
-      rec.completedLessonKeys = Array.from(current).sort();
+      rec.completedLessonKeys = Array.from(set).sort();
+      const shouldMarkLegacy = source === 'legacy_checkpoint' && !rec.legacyCheckpointSyncedAt;
       if (source === 'legacy_checkpoint') {
         rec.legacyCheckpointSyncedAt = new Date().toISOString();
-        this.logAudit('legacy_checkpoint_synced', uid, canonicalId, {
-          addedCount: added,
-          totalCompleted: rec.completedLessonKeys.length,
-        });
-      } else if (added > 0) {
-        this.logAudit('lesson_completed', uid, canonicalId, {
-          addedCount: added,
-          totalCompleted: rec.completedLessonKeys.length,
-        });
       }
-      this.persistToDisk();
+      const changed = added > 0 || shouldMarkLegacy || !current;
+
+      if (source === 'legacy_checkpoint') {
+        void this.appendAuditEvents([
+          this.createAuditEvent('legacy_checkpoint_synced', uid, canonicalId, {
+            addedCount: added,
+            totalCompleted: rec.completedLessonKeys.length,
+          }),
+        ]);
+      } else if (added > 0) {
+        void this.appendAuditEvents([
+          this.createAuditEvent('lesson_completed', uid, canonicalId, {
+            addedCount: added,
+            totalCompleted: rec.completedLessonKeys.length,
+          }),
+        ]);
+      }
+
       return {
-        added,
-        completedLessonsCount: rec.completedLessonKeys.length,
-        requiredLessonsCount: program.requiredLessonKeys.length,
+        next: rec,
+        changed,
+        value: {
+          added,
+          completedLessonsCount: rec.completedLessonKeys.length,
+          requiredLessonsCount: program.requiredLessonKeys.length,
+        },
       };
     });
   }
 
   async recordActivityCompletion(uid: string, courseId: string, activityIds: string[]) {
-    return this.serialized(() => {
-      const program = getProgramById(courseId);
-      if (!program) throw new Error('Unknown certification programme.');
-      const canonicalId = program.courseId;
+    const program = getProgramById(courseId);
+    if (!program) throw new Error('Unknown certification programme.');
+    const canonicalId = program.courseId;
+    const allowed = new Set(program.mandatoryActivities.map((a) => a.id));
 
-      const allowed = new Set(program.mandatoryActivities.map((a) => a.id));
-      const rec = this.getOrCreateProgress(uid, canonicalId);
-      const current = new Set(rec.completedActivityIds);
+    return this.updateWithCas<
+      UserCourseProgress,
+      { added: number; completedActivityIds: string[] }
+    >(this.progressKey(uid, canonicalId), (current) => {
+      const rec: UserCourseProgress = current ? structuredClone(current) : emptyProgress();
+      const set = new Set(rec.completedActivityIds);
       let added = 0;
 
       for (const raw of activityIds.slice(0, 20)) {
         if (typeof raw !== 'string') continue;
         const clean = raw.trim();
-        if (allowed.has(clean) && !current.has(clean)) {
-          current.add(clean);
+        if (allowed.has(clean) && !set.has(clean)) {
+          set.add(clean);
           added += 1;
         }
       }
 
-      rec.completedActivityIds = Array.from(current).sort();
+      rec.completedActivityIds = Array.from(set).sort();
       if (added > 0) {
-        this.logAudit('activity_completed', uid, canonicalId, {
-          addedCount: added,
-          totalActivities: rec.completedActivityIds.length,
-        });
-        this.persistToDisk();
+        void this.appendAuditEvents([
+          this.createAuditEvent('activity_completed', uid, canonicalId, {
+            addedCount: added,
+            totalActivities: rec.completedActivityIds.length,
+          }),
+        ]);
       }
+
       return {
-        added,
-        completedActivityIds: [...rec.completedActivityIds],
+        next: rec,
+        changed: added > 0,
+        value: {
+          added,
+          completedActivityIds: [...rec.completedActivityIds],
+        },
       };
     });
   }
 
   async confirmCertificateName(uid: string, courseId: string, rawName: unknown) {
-    return this.serialized(() => {
-      const program = getProgramById(courseId);
-      if (!program) throw new Error('Unknown certification programme.');
-      const canonicalId = program.courseId;
-
-      const check = validateCertificateDisplayName(rawName);
-      if (!check.valid) {
-        throw new Error(check.error || 'Invalid certificate name.');
-      }
-      const rec = this.getOrCreateProgress(uid, canonicalId);
-      rec.confirmedCertificateName = check.normalized;
-      rec.nameUpdatedAt = new Date().toISOString();
-      this.logAudit('name_confirmed', uid, canonicalId, {
-        nameLength: check.normalized.length,
-      });
-      this.persistToDisk();
-      return {
-        confirmedCertificateName: check.normalized,
-        updatedAt: rec.nameUpdatedAt,
-      };
-    });
-  }
-
-  private computeEligibilitySync(
-    uid: string,
-    emailVerified: boolean,
-    courseId: string,
-    nowMs = Date.now(),
-  ): EligibilityCheckResponse {
     const program = getProgramById(courseId);
     if (!program) throw new Error('Unknown certification programme.');
     const canonicalId = program.courseId;
 
-    this.expireOverdueAttemptsForUser(uid, nowMs);
+    const check = validateCertificateDisplayName(rawName);
+    if (!check.valid) {
+      throw new Error(check.error || 'Invalid certificate name.');
+    }
 
-    const rec = this.getOrCreateProgress(uid, canonicalId);
+    return this.updateWithCas<
+      UserCourseProgress,
+      { confirmedCertificateName: string; updatedAt: string }
+    >(this.progressKey(uid, canonicalId), (current) => {
+      const rec: UserCourseProgress = current ? structuredClone(current) : emptyProgress();
+      const updatedAt = new Date().toISOString();
+      rec.confirmedCertificateName = check.normalized;
+      rec.nameUpdatedAt = updatedAt;
+
+      void this.appendAuditEvents([
+        this.createAuditEvent('name_confirmed', uid, canonicalId, {
+          nameLength: check.normalized.length,
+        }),
+      ]);
+
+      return {
+        next: rec,
+        changed: true,
+        value: {
+          confirmedCertificateName: check.normalized,
+          updatedAt,
+        },
+      };
+    });
+  }
+
+  private buildEligibilityResponse(params: {
+    program: NonNullable<ReturnType<typeof getProgramById>>;
+    emailVerified: boolean;
+    progress: UserCourseProgress;
+    attempts: StoredExamAttempt[];
+    accountCert: StoredCertificate | null;
+    nowMs: number;
+  }): EligibilityCheckResponse {
+    const { program, emailVerified, progress: rec, attempts, accountCert, nowMs } = params;
+
     const completedSet = new Set(rec.completedLessonKeys);
     const missingLessonIds = program.requiredLessonKeys.filter((k) => !completedSet.has(k));
     const requiredLessonsCount = program.requiredLessonKeys.length;
@@ -566,11 +800,9 @@ export class CertificationStore {
         : 0;
 
     const requiredActivityIds = program.mandatoryActivities.map((a) => a.id);
-
-    const userAttempts = Array.from(this.attempts.values())
-      .filter((a) => a.uid === uid && canonicalizeCourseId(a.courseId) === canonicalId)
-      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-
+    const userAttempts = [...attempts].sort(
+      (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
+    );
     const activeAttempt = userAttempts.find((a) => a.status === 'in_progress') || null;
     const bestPassed =
       userAttempts
@@ -581,13 +813,9 @@ export class CertificationStore {
       return best === null || a.scorePercent > best ? a.scorePercent : best;
     }, null);
 
-    const accountCourseCerts = Array.from(this.certificates.values())
-      .filter((c) => c.uid === uid && canonicalizeCourseId(c.courseId) === canonicalId && !c.isSample)
-      .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
-    const validCert = accountCourseCerts.find((c) => c.status === 'valid') || null;
-    const revokedCert = !validCert
-      ? accountCourseCerts.find((c) => c.status === 'revoked') || null
-      : null;
+    const validCert = accountCert && accountCert.status === 'valid' ? accountCert : null;
+    const revokedCert =
+      !validCert && accountCert && accountCert.status === 'revoked' ? accountCert : null;
 
     const cooldownEndsAt =
       userAttempts
@@ -678,7 +906,37 @@ export class CertificationStore {
     courseId: string,
     nowMs = Date.now(),
   ): Promise<EligibilityCheckResponse> {
-    return this.serialized(() => this.computeEligibilitySync(uid, emailVerified, courseId, nowMs));
+    const program = getProgramById(courseId);
+    if (!program) throw new Error('Unknown certification programme.');
+    const canonicalId = program.courseId;
+
+    const [progress, bucket, accountCert] = await Promise.all([
+      this.backend.getJSON<UserCourseProgress>(this.progressKey(uid, canonicalId)),
+      this.updateWithCas<UserExamsBucket, UserExamsBucket>(
+        this.userExamsKey(uid, canonicalId),
+        (current) => {
+          const clone: UserExamsBucket = current
+            ? structuredClone(current)
+            : { version: 1, attempts: [] };
+          const { mutated, auditEvents } = this.expireAttemptsInBucket(clone, uid, nowMs);
+          if (auditEvents.length > 0) void this.appendAuditEvents(auditEvents);
+          return { next: clone, value: clone, changed: mutated };
+        },
+      ),
+      this.getAccountCourseCertificate(uid, canonicalId),
+    ]);
+
+    const active = bucket.attempts.find((a) => a.status === 'in_progress') || null;
+    this.syncActiveHint(uid, active);
+
+    return this.buildEligibilityResponse({
+      program,
+      emailVerified,
+      progress: progress || emptyProgress(),
+      attempts: bucket.attempts,
+      accountCert,
+      nowMs,
+    });
   }
 
   async startExamAttempt(
@@ -689,36 +947,91 @@ export class CertificationStore {
     nowMs = Date.now(),
     confirmedName?: string,
   ): Promise<{ attempt: StoredExamAttempt; resumed: boolean }> {
-    return this.serialized(() => {
-      if (!honourPledgeAccepted) {
-        throw new Error('Please accept the student honour pledge before starting.');
-      }
-      const eligibility = this.computeEligibilitySync(uid, emailVerified, courseId, nowMs);
-      if (eligibility.activeAttemptId) {
-        const existing = this.attempts.get(eligibility.activeAttemptId);
-        if (existing) return { attempt: existing, resumed: true };
-      }
-      if (!eligibility.eligible || eligibility.reasonCode !== 'eligible') {
-        throw new Error(eligibility.statusMessage);
-      }
-      const program = getProgramById(courseId)!;
-      const progRec = this.getOrCreateProgress(uid, program.courseId);
+    if (!honourPledgeAccepted) {
+      throw new Error('Please accept the student honour pledge before starting.');
+    }
+    const program = getProgramById(courseId);
+    if (!program) throw new Error('Unknown certification programme.');
+    const canonicalId = program.courseId;
 
-      let snapshotName: string | null = progRec.confirmedCertificateName;
-      let snapshotAt: string | null = progRec.nameUpdatedAt;
-      if (typeof confirmedName === 'string' && confirmedName.trim().length > 0) {
-        const check = validateCertificateDisplayName(confirmedName);
-        if (!check.valid) {
-          throw new Error(check.error || 'Please enter a valid full name for your certificate.');
-        }
-        snapshotName = check.normalized;
-        snapshotAt = new Date(nowMs).toISOString();
-        progRec.confirmedCertificateName = snapshotName;
-        progRec.nameUpdatedAt = snapshotAt;
-        this.logAudit('name_confirmed', uid, program.courseId, {
-          nameLength: snapshotName.length,
+    const accountCert = await this.getAccountCourseCertificate(uid, canonicalId);
+    if (accountCert && accountCert.status === 'valid') {
+      throw new Error(
+        'One certificate per account is allowed for this course. You have already earned your verified Learnbit certificate.',
+      );
+    }
+    if (accountCert && accountCert.status === 'revoked') {
+      throw new Error(
+        'A previous certificate for this account and course was revoked. Duplicate re-attempts or re-issuance are blocked.',
+      );
+    }
+
+    let snapshotName: string | null = null;
+    let snapshotAt: string | null = null;
+    if (typeof confirmedName === 'string' && confirmedName.trim().length > 0) {
+      const check = validateCertificateDisplayName(confirmedName);
+      if (!check.valid) {
+        throw new Error(check.error || 'Please enter a valid full name for your certificate.');
+      }
+      const saved = await this.updateWithCas<UserCourseProgress, UserCourseProgress>(
+        this.progressKey(uid, canonicalId),
+        (current) => {
+          const rec = current ? structuredClone(current) : emptyProgress();
+          rec.confirmedCertificateName = check.normalized;
+          rec.nameUpdatedAt = new Date(nowMs).toISOString();
+          return { next: rec, value: rec, changed: true };
+        },
+      );
+      snapshotName = saved.confirmedCertificateName;
+      snapshotAt = saved.nameUpdatedAt;
+      void this.appendAuditEvents([
+        this.createAuditEvent('name_confirmed', uid, canonicalId, {
+          nameLength: check.normalized.length,
           source: 'pre_exam_confirmation',
-        });
+        }),
+      ]);
+    } else {
+      const rec = await this.backend.getJSON<UserCourseProgress>(
+        this.progressKey(uid, canonicalId),
+      );
+      snapshotName = rec?.confirmedCertificateName ?? null;
+      snapshotAt = rec?.nameUpdatedAt ?? null;
+    }
+
+    const result = await this.updateWithCas<
+      UserExamsBucket,
+      { attempt: StoredExamAttempt; resumed: boolean }
+    >(this.userExamsKey(uid, canonicalId), (current) => {
+      const bucket: UserExamsBucket = current
+        ? structuredClone(current)
+        : { version: 1, attempts: [] };
+      const { mutated, auditEvents, activeAttempt } = this.expireAttemptsInBucket(
+        bucket,
+        uid,
+        nowMs,
+      );
+      if (auditEvents.length > 0) {
+        void this.appendAuditEvents(auditEvents);
+      }
+
+      if (activeAttempt) {
+        return {
+          next: bucket,
+          changed: mutated,
+          value: { attempt: activeAttempt, resumed: true },
+        };
+      }
+
+      const elig = this.buildEligibilityResponse({
+        program,
+        emailVerified,
+        progress: emptyProgress(),
+        attempts: bucket.attempts,
+        accountCert,
+        nowMs,
+      });
+      if (!elig.eligible || elig.reasonCode !== 'eligible') {
+        throw new Error(elig.statusMessage);
       }
 
       const attemptId = generateAttemptId();
@@ -757,30 +1070,115 @@ export class CertificationStore {
         nameConfirmedAt: snapshotAt,
       };
 
-      this.attempts.set(attemptId, attempt);
-      this.logAudit('exam_started', uid, attemptId, {
-        courseId: program.courseId,
-        totalQuestions: assignments.length,
-        expiresAt,
-        hasConfirmedName: Boolean(snapshotName),
-      });
-      this.persistToDisk();
-      return { attempt, resumed: false };
+      bucket.attempts.push(attempt);
+      void this.appendAuditEvents([
+        this.createAuditEvent('exam_started', uid, attemptId, {
+          courseId: program.courseId,
+          totalQuestions: assignments.length,
+          expiresAt,
+          hasConfirmedName: Boolean(snapshotName),
+        }),
+      ]);
+
+      return {
+        next: bucket,
+        changed: true,
+        value: { attempt, resumed: false },
+      };
     });
+
+    await this.backend.setJSON(this.attemptRefKey(result.attempt.attemptId), {
+      uid,
+      courseId: canonicalId,
+    } satisfies AttemptRefRecord);
+
+    this.syncActiveHint(uid, result.attempt);
+    return result;
+  }
+
+  private async resolveAttemptLocation(
+    uid: string,
+    attemptId: string,
+  ): Promise<{ uid: string; courseId: string }> {
+    const ref = await this.backend.getJSON<AttemptRefRecord>(this.attemptRefKey(attemptId));
+    if (ref) {
+      if (ref.uid !== uid) throw new Error('Examination attempt not found.');
+      return { uid: ref.uid, courseId: canonicalizeCourseId(ref.courseId) };
+    }
+    for (const courseId of KNOWN_COURSE_IDS) {
+      const bucket = await this.backend.getJSON<UserExamsBucket>(this.userExamsKey(uid, courseId));
+      if (bucket?.attempts.some((a) => a.attemptId === attemptId && a.uid === uid)) {
+        await this.backend.setJSON(this.attemptRefKey(attemptId), { uid, courseId });
+        return { uid, courseId };
+      }
+    }
+    throw new Error('Examination attempt not found.');
   }
 
   async getActiveAttempt(uid: string, courseId: string, nowMs = Date.now()) {
-    return this.serialized(() => {
-      const canonicalId = canonicalizeCourseId(courseId);
-      this.expireOverdueAttemptsForUser(uid, nowMs);
-      const active = Array.from(this.attempts.values()).find(
-        (a) =>
-          a.uid === uid &&
-          canonicalizeCourseId(a.courseId) === canonicalId &&
-          a.status === 'in_progress',
-      );
-      return active ?? null;
-    });
+    const canonicalId = canonicalizeCourseId(courseId);
+    const bucket = await this.updateWithCas<UserExamsBucket, UserExamsBucket>(
+      this.userExamsKey(uid, canonicalId),
+      (current) => {
+        if (!current) {
+          return { next: { version: 1, attempts: [] }, value: { version: 1, attempts: [] }, changed: false };
+        }
+        const clone = structuredClone(current);
+        const { mutated, auditEvents } = this.expireAttemptsInBucket(clone, uid, nowMs);
+        if (auditEvents.length > 0) void this.appendAuditEvents(auditEvents);
+        return { next: clone, value: clone, changed: mutated };
+      },
+    );
+    const active = bucket.attempts.find((a) => a.uid === uid && a.status === 'in_progress') || null;
+    this.syncActiveHint(uid, active);
+    return active;
+  }
+
+  private applyUpdatesToAttempt(
+    attempt: StoredExamAttempt,
+    updates: ExamAnswerUpdate[],
+  ): boolean {
+    const validIds = new Set(attempt.assignments.map((a) => a.questionId));
+    let changed = false;
+
+    for (const upd of updates.slice(0, 60)) {
+      if (!validIds.has(upd.questionId)) {
+        throw new Error('Question does not belong to this examination attempt.');
+      }
+      if (upd.selectedIndex === null) {
+        if (upd.questionId in attempt.answers) {
+          delete attempt.answers[upd.questionId];
+          changed = true;
+        }
+      } else if (
+        Number.isInteger(upd.selectedIndex) &&
+        upd.selectedIndex >= 0 &&
+        upd.selectedIndex <= 3
+      ) {
+        if (attempt.answers[upd.questionId] !== upd.selectedIndex) {
+          attempt.answers[upd.questionId] = upd.selectedIndex;
+          changed = true;
+        }
+      } else {
+        throw new Error('Invalid option selection.');
+      }
+
+      if (typeof upd.flagged === 'boolean') {
+        const flags = new Set(attempt.flaggedIds);
+        const had = flags.has(upd.questionId);
+        if (upd.flagged && !had) {
+          flags.add(upd.questionId);
+          attempt.flaggedIds = Array.from(flags);
+          changed = true;
+        } else if (!upd.flagged && had) {
+          flags.delete(upd.questionId);
+          attempt.flaggedIds = Array.from(flags);
+          changed = true;
+        }
+      }
+    }
+
+    return changed;
   }
 
   async saveAnswer(
@@ -791,51 +1189,90 @@ export class CertificationStore {
     flagged?: boolean,
     nowMs = Date.now(),
   ): Promise<{ saved: boolean; expired: boolean; attempt: StoredExamAttempt }> {
-    return this.serialized(() => {
-      this.expireOverdueAttemptsForUser(uid, nowMs);
-      const attempt = this.attempts.get(attemptId);
-      if (!attempt || attempt.uid !== uid) {
-        throw new Error('Examination attempt not found.');
-      }
+    return this.saveAnswersBatch(
+      uid,
+      attemptId,
+      [{ questionId, selectedIndex, flagged }],
+      nowMs,
+    );
+  }
+
+  async saveAnswersBatch(
+    uid: string,
+    attemptId: string,
+    updates: ExamAnswerUpdate[],
+    nowMs = Date.now(),
+  ): Promise<{ saved: boolean; expired: boolean; attempt: StoredExamAttempt }> {
+    const loc = await this.resolveAttemptLocation(uid, attemptId);
+
+    const res = await this.updateWithCas<
+      UserExamsBucket,
+      { saved: boolean; expired: boolean; attempt: StoredExamAttempt }
+    >(this.userExamsKey(uid, loc.courseId), (current) => {
+      if (!current) throw new Error('Examination attempt not found.');
+      const bucket = structuredClone(current);
+      const { mutated, auditEvents } = this.expireAttemptsInBucket(bucket, uid, nowMs);
+      if (auditEvents.length > 0) void this.appendAuditEvents(auditEvents);
+
+      const attempt = bucket.attempts.find((a) => a.attemptId === attemptId && a.uid === uid);
+      if (!attempt) throw new Error('Examination attempt not found.');
+
       if (attempt.status !== 'in_progress') {
-        return { saved: false, expired: attempt.status === 'expired_submitted', attempt };
+        return {
+          next: bucket,
+          changed: mutated,
+          value: {
+            saved: false,
+            expired: attempt.status === 'expired_submitted',
+            attempt,
+          },
+        };
       }
-      const validQ = attempt.assignments.some((a) => a.questionId === questionId);
-      if (!validQ) {
-        throw new Error('Question does not belong to this examination attempt.');
-      }
-      if (selectedIndex === null) {
-        delete attempt.answers[questionId];
-      } else if (Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex <= 3) {
-        attempt.answers[questionId] = selectedIndex;
-      } else {
-        throw new Error('Invalid option selection.');
-      }
-      if (typeof flagged === 'boolean') {
-        const flags = new Set(attempt.flaggedIds);
-        if (flagged) flags.add(questionId);
-        else flags.delete(questionId);
-        attempt.flaggedIds = Array.from(flags);
-      }
-      this.persistToDisk();
-      return { saved: true, expired: false, attempt };
+
+      const applied = this.applyUpdatesToAttempt(attempt, updates);
+      return {
+        next: bucket,
+        changed: mutated || applied,
+        value: { saved: true, expired: false, attempt },
+      };
     });
+
+    if (res.expired) {
+      this.syncActiveHint(uid, null);
+    }
+    return res;
   }
 
   async submitAttempt(
     uid: string,
     attemptId: string,
     nowMs = Date.now(),
+    finalUpdates?: ExamAnswerUpdate[],
   ): Promise<{ attempt: StoredExamAttempt; alreadySubmitted: boolean }> {
-    return this.serialized(() => {
-      const attempt = this.attempts.get(attemptId);
-      if (!attempt || attempt.uid !== uid) {
-        throw new Error('Examination attempt not found.');
-      }
+    const loc = await this.resolveAttemptLocation(uid, attemptId);
+
+    const result = await this.updateWithCas<
+      UserExamsBucket,
+      { attempt: StoredExamAttempt; alreadySubmitted: boolean }
+    >(this.userExamsKey(uid, loc.courseId), (current) => {
+      if (!current) throw new Error('Examination attempt not found.');
+      const bucket = structuredClone(current);
+      const attempt = bucket.attempts.find((a) => a.attemptId === attemptId && a.uid === uid);
+      if (!attempt) throw new Error('Examination attempt not found.');
+
       if (attempt.status !== 'in_progress') {
-        return { attempt, alreadySubmitted: true };
+        return {
+          next: bucket,
+          changed: false,
+          value: { attempt, alreadySubmitted: true },
+        };
       }
+
       const expired = nowMs >= Date.parse(attempt.expiresAt);
+      if (!expired && Array.isArray(finalUpdates) && finalUpdates.length > 0) {
+        this.applyUpdatesToAttempt(attempt, finalUpdates);
+      }
+
       const outcome = gradeAttempt(attempt, {
         submittedAtMs: expired ? Date.parse(attempt.expiresAt) : nowMs,
         expired,
@@ -852,45 +1289,111 @@ export class CertificationStore {
       attempt.topicBreakdown = outcome.topicBreakdown;
       attempt.cooldownEndsAt = outcome.cooldownEndsAt;
 
-      this.logAudit(expired ? 'exam_expired_submitted' : 'exam_submitted', uid, attemptId, {
-        scorePercent: outcome.scorePercent,
-        marksEarned: outcome.marksEarned,
-        passed: outcome.passed,
-      });
-      this.persistToDisk();
-      return { attempt, alreadySubmitted: false };
+      void this.appendAuditEvents([
+        this.createAuditEvent(
+          expired ? 'exam_expired_submitted' : 'exam_submitted',
+          uid,
+          attemptId,
+          {
+            scorePercent: outcome.scorePercent,
+            marksEarned: outcome.marksEarned,
+            passed: outcome.passed,
+          },
+        ),
+      ]);
+
+      return {
+        next: bucket,
+        changed: true,
+        value: { attempt, alreadySubmitted: false },
+      };
     });
+
+    this.syncActiveHint(uid, null);
+    return result;
   }
 
   async getAttemptResult(uid: string, attemptId: string, nowMs = Date.now()) {
-    return this.serialized(() => {
-      this.expireOverdueAttemptsForUser(uid, nowMs);
-      const attempt = this.attempts.get(attemptId);
-      if (!attempt || attempt.uid !== uid) return null;
-      if (attempt.status === 'in_progress') return null;
-      return attempt;
-    });
+    let loc: { uid: string; courseId: string };
+    try {
+      loc = await this.resolveAttemptLocation(uid, attemptId);
+    } catch {
+      return null;
+    }
+
+    const bucket = await this.updateWithCas<UserExamsBucket, UserExamsBucket>(
+      this.userExamsKey(uid, loc.courseId),
+      (current) => {
+        if (!current) {
+          return { next: { version: 1, attempts: [] }, value: { version: 1, attempts: [] }, changed: false };
+        }
+        const clone = structuredClone(current);
+        const { mutated, auditEvents } = this.expireAttemptsInBucket(clone, uid, nowMs);
+        if (auditEvents.length > 0) void this.appendAuditEvents(auditEvents);
+        return { next: clone, value: clone, changed: mutated };
+      },
+    );
+
+    const attempt = bucket.attempts.find((a) => a.attemptId === attemptId && a.uid === uid);
+    if (!attempt || attempt.status === 'in_progress') return null;
+    return attempt;
   }
 
   async getExamHistory(uid: string, courseId?: string): Promise<ExamHistoryEntry[]> {
-    return this.serialized(() => {
-      const canonicalId = courseId ? canonicalizeCourseId(courseId) : undefined;
-      this.expireOverdueAttemptsForUser(uid);
-      return Array.from(this.attempts.values())
-        .filter((a) => a.uid === uid && (!canonicalId || canonicalizeCourseId(a.courseId) === canonicalId))
-        .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
-        .map((a) => ({
-          attemptId: a.attemptId,
-          courseId: a.courseId,
-          status: a.status,
-          passed: Boolean(a.passed),
-          scorePercent: a.scorePercent,
-          marksEarned: a.marksEarned,
-          totalMarks: a.totalMarks,
-          startedAt: a.startedAt,
-          submittedAt: a.submittedAt,
-          certificateId: a.certificateId,
-        }));
+    const targetCourse = canonicalizeCourseId(courseId || ML_FOUNDATIONS_COURSE_ID);
+    const nowMs = Date.now();
+    const bucket = await this.updateWithCas<UserExamsBucket, UserExamsBucket>(
+      this.userExamsKey(uid, targetCourse),
+      (current) => {
+        if (!current) {
+          return { next: { version: 1, attempts: [] }, value: { version: 1, attempts: [] }, changed: false };
+        }
+        const clone = structuredClone(current);
+        const { mutated, auditEvents } = this.expireAttemptsInBucket(clone, uid, nowMs);
+        if (auditEvents.length > 0) void this.appendAuditEvents(auditEvents);
+        return { next: clone, value: clone, changed: mutated };
+      },
+    );
+
+    return bucket.attempts
+      .filter((a) => a.uid === uid && (!courseId || canonicalizeCourseId(a.courseId) === targetCourse))
+      .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))
+      .map((a) => ({
+        attemptId: a.attemptId,
+        courseId: a.courseId,
+        status: a.status,
+        passed: Boolean(a.passed),
+        scorePercent: a.scorePercent,
+        marksEarned: a.marksEarned,
+        totalMarks: a.totalMarks,
+        startedAt: a.startedAt,
+        submittedAt: a.submittedAt,
+        certificateId: a.certificateId,
+      }));
+  }
+
+  private async linkCertificateToAttempt(
+    uid: string,
+    courseId: string,
+    attemptId: string,
+    certificateId: string,
+    verificationId: string,
+  ): Promise<void> {
+    await this.updateWithCas<UserExamsBucket, void>(this.userExamsKey(uid, courseId), (current) => {
+      if (!current) {
+        return { next: { version: 1, attempts: [] }, value: undefined, changed: false };
+      }
+      const bucket = structuredClone(current);
+      const att = bucket.attempts.find((a) => a.attemptId === attemptId && a.uid === uid);
+      if (
+        !att ||
+        (att.certificateId === certificateId && att.verificationId === verificationId)
+      ) {
+        return { next: bucket, value: undefined, changed: false };
+      }
+      att.certificateId = certificateId;
+      att.verificationId = verificationId;
+      return { next: bucket, value: undefined, changed: true };
     });
   }
 
@@ -900,138 +1403,207 @@ export class CertificationStore {
     attemptId: string,
     options: { showScorePublicly?: boolean; confirmedName?: string; baseUrl?: string } = {},
   ): Promise<{ certificate: StoredCertificate; alreadyIssued: boolean }> {
-    return this.serialized(() => {
-      const attempt = this.attempts.get(attemptId);
-      if (!attempt || attempt.uid !== uid) {
-        throw new Error('Passed examination attempt not found.');
-      }
+    let loc: { uid: string; courseId: string };
+    try {
+      loc = await this.resolveAttemptLocation(uid, attemptId);
+    } catch {
+      throw new Error('Passed examination attempt not found.');
+    }
 
-      const program = getProgramById(attempt.courseId);
-      if (!program) throw new Error('Certification programme not found.');
-      const canonicalId = program.courseId;
+    const bucket = await this.backend.getJSON<UserExamsBucket>(this.userExamsKey(uid, loc.courseId));
+    const attempt = bucket?.attempts.find((a) => a.attemptId === attemptId && a.uid === uid);
+    if (!attempt) {
+      throw new Error('Passed examination attempt not found.');
+    }
 
-      const strictPass =
-        Boolean(attempt.passed) &&
-        attempt.marksEarned !== null &&
-        attempt.totalMarks > 0 &&
-        attempt.marksEarned * 100 >= attempt.totalMarks * program.passingScorePercent;
-      if (!strictPass) {
-        throw new Error('A passing score of at least 80% is required to earn a certificate.');
-      }
+    const program = getProgramById(attempt.courseId);
+    if (!program) throw new Error('Certification programme not found.');
+    const canonicalId = program.courseId;
 
-      // Strict One Account = One Certificate policy across ALL attempts & course aliases
-      const accountCourseCerts = Array.from(this.certificates.values())
-        .filter((c) => c.uid === uid && canonicalizeCourseId(c.courseId) === canonicalId && !c.isSample)
-        .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
-      const existingValid = accountCourseCerts.find((c) => c.status === 'valid') || null;
-      if (existingValid) {
-        attempt.certificateId = existingValid.certificateId;
-        attempt.verificationId = existingValid.verificationId;
-        return { certificate: existingValid, alreadyIssued: true };
-      }
-      const existingRevoked = accountCourseCerts.find((c) => c.status === 'revoked') || null;
-      if (existingRevoked) {
+    const strictPass =
+      Boolean(attempt.passed) &&
+      attempt.marksEarned !== null &&
+      attempt.totalMarks > 0 &&
+      attempt.marksEarned * 100 >= attempt.totalMarks * program.passingScorePercent;
+    if (!strictPass) {
+      throw new Error('A passing score of at least 80% is required to earn a certificate.');
+    }
+
+    const ownerKey = this.certOwnerKey(uid, canonicalId);
+    const existingLock = await this.backend.getJSON<CertOwnerLockRecord>(ownerKey);
+    if (existingLock) {
+      const { certificate } = await this.reconcileOwnerLock(existingLock, uid, canonicalId);
+      if (certificate.status === 'revoked') {
         throw new Error(
           'A certificate for this account and course was revoked. Duplicate certificate issuance is not permitted.',
         );
       }
-
-      if (attempt.certificateId) {
-        const existing = this.certificates.get(attempt.certificateId);
-        if (existing) return { certificate: existing, alreadyIssued: true };
-      }
-
-      const progRec = this.getOrCreateProgress(uid, canonicalId);
-      // Immutable pre-exam snapshot strictly takes precedence over post-exam edits
-      const nameSource =
-        attempt.confirmedCertificateName ??
-        options.confirmedName ??
-        progRec.confirmedCertificateName;
-      const nameCheck = validateCertificateDisplayName(nameSource);
-      if (!nameCheck.valid) {
-        throw new Error(nameCheck.error || 'Confirm your full certificate name first.');
-      }
-
-      if (!attempt.confirmedCertificateName) {
-        attempt.confirmedCertificateName = nameCheck.normalized;
-        attempt.nameConfirmedAt = new Date().toISOString();
-      }
-      progRec.confirmedCertificateName = nameCheck.normalized;
-      progRec.nameUpdatedAt = new Date().toISOString();
-
-      let certificateId = generateCertificateId();
-      while (this.certificates.has(certificateId)) {
-        certificateId = generateCertificateId();
-      }
-      let verificationId = generateVerificationId();
-      while (this.certByVerificationId.has(verificationId.toUpperCase())) {
-        verificationId = generateVerificationId();
-      }
-
-      const issuedAt = new Date().toISOString();
-      const scorePercent = attempt.scorePercent ?? 0;
-      const integritySeal = this.computeIntegritySeal({
-        certificateId,
-        verificationId,
-        recipientName: nameCheck.normalized,
-        courseId: attempt.courseId,
-        scorePercent,
-        issuedAt,
-      });
-
-      const cert: StoredCertificate = {
-        certificateId,
-        verificationId,
+      await this.linkCertificateToAttempt(
         uid,
-        attemptId: attempt.attemptId,
-        courseId: attempt.courseId,
-        courseTitle: attempt.courseTitle,
-        recipientName: nameCheck.normalized,
-        issuerName: CERT_ISSUER_NAME,
-        issuerSignatory: CERT_ISSUER_SIGNATORY,
-        issuerTitle: CERT_ISSUER_TITLE,
-        scorePercent,
-        marksEarned: attempt.marksEarned ?? 0,
-        totalMarks: attempt.totalMarks,
-        passingScorePercent: program.passingScorePercent,
-        issuedAt,
-        status: 'valid',
-        showScorePublicly: Boolean(options.showScorePublicly),
-        templateVersion: CERTIFICATE_TEMPLATE_VERSION,
-        examConfigVersion: attempt.examConfigVersion,
-        disclaimer: CERT_DISCLAIMER,
-        unproctoredNotice: UNPROCTORED_EXAM_NOTICE,
-        integritySeal,
-        reissuedFromCertificateId: null,
-        supersededByCertificateId: null,
-        supersededByVerificationId: null,
-        revocationReason: null,
-        revokedAt: null,
-      };
+        canonicalId,
+        attemptId,
+        certificate.certificateId,
+        certificate.verificationId,
+      );
+      return { certificate, alreadyIssued: true };
+    }
 
-      this.certificates.set(certificateId, cert);
-      this.certByVerificationId.set(verificationId.toUpperCase(), certificateId);
-      attempt.certificateId = certificateId;
-      attempt.verificationId = verificationId;
+    const progress =
+      (await this.backend.getJSON<UserCourseProgress>(this.progressKey(uid, canonicalId))) ||
+      emptyProgress();
 
-      this.logAudit('certificate_issued', uid, certificateId, {
-        courseId: cert.courseId,
-        verificationId,
-        scorePercent,
-        showScorePublicly: cert.showScorePublicly,
+    // Immutable pre-exam snapshot strictly takes precedence over post-exam edits
+    const nameSource =
+      attempt.confirmedCertificateName ??
+      options.confirmedName ??
+      progress.confirmedCertificateName;
+    const nameCheck = validateCertificateDisplayName(nameSource);
+    if (!nameCheck.valid) {
+      throw new Error(nameCheck.error || 'Confirm your full certificate name first.');
+    }
+
+    await this.updateWithCas<UserCourseProgress, void>(
+      this.progressKey(uid, canonicalId),
+      (current) => {
+        const rec = current ? structuredClone(current) : emptyProgress();
+        rec.confirmedCertificateName = nameCheck.normalized;
+        rec.nameUpdatedAt = new Date().toISOString();
+        return { next: rec, value: undefined, changed: true };
+      },
+    );
+
+    if (!attempt.confirmedCertificateName) {
+      await this.updateWithCas<UserExamsBucket, void>(this.userExamsKey(uid, canonicalId), (cur) => {
+        if (!cur) return { next: { version: 1, attempts: [] }, value: undefined, changed: false };
+        const clone = structuredClone(cur);
+        const att = clone.attempts.find((a) => a.attemptId === attemptId);
+        if (!att || att.confirmedCertificateName) {
+          return { next: clone, value: undefined, changed: false };
+        }
+        att.confirmedCertificateName = nameCheck.normalized;
+        att.nameConfirmedAt = new Date().toISOString();
+        return { next: clone, value: undefined, changed: true };
       });
-      this.persistToDisk();
-      return { certificate: cert, alreadyIssued: false };
+    }
+
+    let certificateId = generateCertificateId();
+    while (await this.backend.getJSON(this.certKey(certificateId))) {
+      certificateId = generateCertificateId();
+    }
+    let verificationId = generateVerificationId();
+    while (await this.backend.getJSON(this.verifyKey(verificationId))) {
+      verificationId = generateVerificationId();
+    }
+
+    const issuedAt = new Date().toISOString();
+    const scorePercent = attempt.scorePercent ?? 0;
+    const integritySeal = this.computeIntegritySeal({
+      certificateId,
+      verificationId,
+      recipientName: nameCheck.normalized,
+      courseId: attempt.courseId,
+      scorePercent,
+      issuedAt,
     });
+
+    const cert: StoredCertificate = {
+      certificateId,
+      verificationId,
+      uid,
+      attemptId: attempt.attemptId,
+      courseId: attempt.courseId,
+      courseTitle: attempt.courseTitle,
+      recipientName: nameCheck.normalized,
+      issuerName: CERT_ISSUER_NAME,
+      issuerSignatory: CERT_ISSUER_SIGNATORY,
+      issuerTitle: CERT_ISSUER_TITLE,
+      scorePercent,
+      marksEarned: attempt.marksEarned ?? 0,
+      totalMarks: attempt.totalMarks,
+      passingScorePercent: program.passingScorePercent,
+      issuedAt,
+      status: 'valid',
+      showScorePublicly: Boolean(options.showScorePublicly),
+      templateVersion: CERTIFICATE_TEMPLATE_VERSION,
+      examConfigVersion: attempt.examConfigVersion,
+      disclaimer: CERT_DISCLAIMER,
+      unproctoredNotice: UNPROCTORED_EXAM_NOTICE,
+      integritySeal,
+      reissuedFromCertificateId: null,
+      supersededByCertificateId: null,
+      supersededByVerificationId: null,
+      revocationReason: null,
+      revokedAt: null,
+      correctionRequestPending: false,
+    };
+
+    const ownerRecord: CertOwnerLockRecord = {
+      version: 1,
+      uid,
+      courseId: canonicalId,
+      attemptId: attempt.attemptId,
+      certificateId,
+      verificationId,
+      status: 'valid',
+      finalized: false,
+      createdAt: issuedAt,
+      initialCertificate: cert,
+    };
+
+    // Atomic conditional lock: enforces STRICTLY One Account = One Certificate under concurrency
+    const claim = await this.backend.setJSON(ownerKey, ownerRecord, { onlyIfNew: true });
+    if (!claim.modified) {
+      const winnerLock = await this.backend.getJSON<CertOwnerLockRecord>(ownerKey);
+      if (!winnerLock) {
+        throw new StorageUnavailableError(
+          'Unable to reconcile certificate ownership lock. Please retry.',
+        );
+      }
+      const { certificate: winnerCert } = await this.reconcileOwnerLock(
+        winnerLock,
+        uid,
+        canonicalId,
+      );
+      if (winnerCert.status === 'revoked') {
+        throw new Error(
+          'A certificate for this account and course was revoked. Duplicate certificate issuance is not permitted.',
+        );
+      }
+      await this.linkCertificateToAttempt(
+        uid,
+        canonicalId,
+        attemptId,
+        winnerCert.certificateId,
+        winnerCert.verificationId,
+      );
+      return { certificate: winnerCert, alreadyIssued: true };
+    }
+
+    const { certificate } = await this.reconcileOwnerLock(ownerRecord, uid, canonicalId);
+    await this.linkCertificateToAttempt(
+      uid,
+      canonicalId,
+      attemptId,
+      certificate.certificateId,
+      certificate.verificationId,
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('certificate_issued', uid, certificate.certificateId, {
+        courseId: certificate.courseId,
+        verificationId: certificate.verificationId,
+        scorePercent: certificate.scorePercent,
+        showScorePublicly: certificate.showScorePublicly,
+      }),
+    ]);
+
+    return { certificate, alreadyIssued: false };
   }
 
   toStudentCertificateRecord(
     cert: StoredCertificate,
     baseUrl?: string,
   ): StudentCertificateRecord {
-    const correctionPending = this.correctionRequests.some(
-      (r) => r.certificateId === cert.certificateId && r.status === 'pending',
-    );
     const baseVerificationUrl = buildVerificationUrl(cert.verificationId, baseUrl);
     const sigToken = this.signCredentialToken(cert);
     return {
@@ -1059,7 +1631,7 @@ export class CertificationStore {
       disclaimer: cert.disclaimer,
       unproctoredNotice: cert.unproctoredNotice,
       integritySealShort: cert.integritySeal.slice(0, 12).toUpperCase(),
-      correctionRequestPending: correctionPending,
+      correctionRequestPending: Boolean(cert.correctionRequestPending),
       reissuedFromCertificateId: cert.reissuedFromCertificateId,
       supersededByCertificateId: cert.supersededByCertificateId,
       revocationReason: cert.revocationReason,
@@ -1067,34 +1639,71 @@ export class CertificationStore {
   }
 
   async listUserCertificates(uid: string): Promise<StoredCertificate[]> {
-    return this.serialized(() => {
-      return Array.from(this.certificates.values())
-        .filter((c) => c.uid === uid && !c.isSample)
-        .sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
-    });
+    // Reconcile primary course ownership first in case multi-key finalization was interrupted
+    await this.getAccountCourseCertificate(uid, ML_FOUNDATIONS_COURSE_ID);
+
+    const index = await this.backend.getJSON<UserCertsIndex>(this.userCertsKey(uid));
+    if (!index || !Array.isArray(index.certificateIds) || index.certificateIds.length === 0) {
+      return [];
+    }
+
+    const certs = await Promise.all(
+      index.certificateIds.map((cid) => this.backend.getJSON<StoredCertificate>(this.certKey(cid))),
+    );
+
+    const validOwned = certs.filter(
+      (c): c is StoredCertificate => Boolean(c && c.uid === uid && !c.isSample),
+    );
+
+    await Promise.all(
+      validOwned.map(async (c) => {
+        if (typeof c.correctionRequestPending === 'boolean') return;
+        const list = await this.backend.getJSON<CorrectionListRecord>(
+          this.certCorrectionsKey(c.certificateId),
+        );
+        c.correctionRequestPending = Boolean(
+          list?.requests?.some((r) => r.status === 'pending'),
+        );
+      }),
+    );
+
+    return validOwned.sort((a, b) => Date.parse(b.issuedAt) - Date.parse(a.issuedAt));
   }
 
   async getUserCertificateById(uid: string, certificateId: string): Promise<StoredCertificate | null> {
-    return this.serialized(() => {
-      const cert = this.certificates.get(certificateId);
-      if (!cert || cert.uid !== uid || cert.isSample) return null;
-      return cert;
-    });
+    const cleanId = certificateId.trim().toUpperCase();
+    let cert = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId));
+    if (!cert) {
+      const recovered = await this.getAccountCourseCertificate(uid, ML_FOUNDATIONS_COURSE_ID);
+      if (recovered && recovered.certificateId === cleanId) {
+        cert = recovered;
+      }
+    }
+    if (!cert || cert.uid !== uid || cert.isSample) return null;
+    return cert;
   }
 
   async updateScoreVisibility(uid: string, certificateId: string, showScorePublicly: boolean) {
-    return this.serialized(() => {
-      const cert = this.certificates.get(certificateId);
-      if (!cert || cert.uid !== uid || cert.isSample) {
-        throw new Error('Certificate not found.');
-      }
-      cert.showScorePublicly = Boolean(showScorePublicly);
-      this.logAudit('score_visibility_updated', uid, certificateId, {
-        showScorePublicly: cert.showScorePublicly,
-      });
-      this.persistToDisk();
-      return cert;
-    });
+    const cleanId = certificateId.trim().toUpperCase();
+    const updated = await this.updateWithCas<StoredCertificate, StoredCertificate>(
+      this.certKey(cleanId),
+      (current) => {
+        if (!current || current.uid !== uid || current.isSample) {
+          throw new Error('Certificate not found.');
+        }
+        const next = structuredClone(current);
+        next.showScorePublicly = Boolean(showScorePublicly);
+        return { next, value: next, changed: true };
+      },
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('score_visibility_updated', uid, cleanId, {
+        showScorePublicly: updated.showScorePublicly,
+      }),
+    ]);
+
+    return updated;
   }
 
   async requestNameCorrection(
@@ -1102,110 +1711,390 @@ export class CertificationStore {
     certificateId: string,
     rawRequestedName: unknown,
     rawReason: unknown,
-  ) {
-    return this.serialized(() => {
-      const cert = this.certificates.get(certificateId);
-      if (!cert || cert.uid !== uid || cert.isSample) {
-        throw new Error('Certificate not found.');
-      }
-      const check = validateCertificateDisplayName(rawRequestedName);
-      if (!check.valid) throw new Error(check.error || 'Invalid requested name.');
-      const reason =
-        typeof rawReason === 'string'
-          ? rawReason.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 400)
-          : '';
-      if (reason.length < 5) {
-        throw new Error('Please explain the reason for the name correction (min 5 characters).');
-      }
+  ): Promise<StoredCorrectionRequest> {
+    const cleanId = certificateId.trim().toUpperCase();
+    const cert = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId));
+    if (!cert || cert.uid !== uid || cert.isSample) {
+      throw new Error('Certificate not found.');
+    }
+    const check = validateCertificateDisplayName(rawRequestedName);
+    if (!check.valid) throw new Error(check.error || 'Invalid requested name.');
+    const reason =
+      typeof rawReason === 'string'
+        ? rawReason.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 400)
+        : '';
+    if (reason.length < 5) {
+      throw new Error('Please explain the reason for the name correction (min 5 characters).');
+    }
 
-      const req: StoredCorrectionRequest = {
-        requestId: `cor_${crypto.randomBytes(8).toString('hex')}`,
-        certificateId,
-        uid,
-        currentName: cert.recipientName,
-        requestedName: check.normalized,
-        reason,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-      };
-      this.correctionRequests.push(req);
-      this.logAudit('correction_requested', uid, certificateId, {
-        requestId: req.requestId,
-      });
-      this.persistToDisk();
-      return req;
+    const req: StoredCorrectionRequest = {
+      requestId: `cor_${crypto.randomBytes(8).toString('hex')}`,
+      certificateId: cleanId,
+      uid,
+      currentName: cert.recipientName,
+      requestedName: check.normalized,
+      reason,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+
+    await this.backend.setJSON(this.correctionKey(req.requestId), req, { onlyIfNew: true });
+    await this.updateWithCas<CorrectionListRecord, void>(
+      this.certCorrectionsKey(cleanId),
+      (current) => {
+        const list = current?.requests ? [...current.requests] : [];
+        list.push(req);
+        return { next: { requests: list }, value: undefined, changed: true };
+      },
+    );
+    await this.updateWithCas<StoredCertificate, void>(this.certKey(cleanId), (current) => {
+      if (!current || current.correctionRequestPending) {
+        return { next: current!, value: undefined, changed: false };
+      }
+      const next = structuredClone(current);
+      next.correctionRequestPending = true;
+      return { next, value: undefined, changed: true };
     });
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('correction_requested', uid, cleanId, {
+        requestId: req.requestId,
+      }),
+    ]);
+    return req;
   }
 
   /**
-   * Backend-only protected lifecycle helper for future Super Admin use (Phase 09 ON HOLD).
+   * Backend-only protected lifecycle helper for certificate revocation.
+   * Updates both `cert/{certificateId}` and `cert-owner/{uid}/{course}` lock atomically across restarts.
    */
   async revokeCertificate(certificateId: string, reason: string, actor = 'system') {
-    return this.serialized(() => {
-      const cert = this.certificates.get(certificateId);
-      if (!cert) throw new Error('Certificate not found.');
-      cert.status = 'revoked';
-      cert.revocationReason = reason.slice(0, 240);
-      cert.revokedAt = new Date().toISOString();
-      this.logAudit('certificate_revoked', null, certificateId, {
+    const cleanId = certificateId.trim().toUpperCase();
+    const updated = await this.updateWithCas<StoredCertificate, StoredCertificate>(
+      this.certKey(cleanId),
+      (current) => {
+        if (!current) throw new Error('Certificate not found.');
+        const next = structuredClone(current);
+        next.status = 'revoked';
+        next.revocationReason = reason.slice(0, 240);
+        next.revokedAt = new Date().toISOString();
+        return { next, value: next, changed: true };
+      },
+    );
+
+    const canonicalId = canonicalizeCourseId(updated.courseId);
+    await this.updateWithCas<CertOwnerLockRecord, void>(
+      this.certOwnerKey(updated.uid, canonicalId),
+      (current) => {
+        if (!current) {
+          return { next: current!, value: undefined, changed: false };
+        }
+        const next = structuredClone(current);
+        next.status = 'revoked';
+        next.finalized = true;
+        return { next, value: undefined, changed: true };
+      },
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('certificate_revoked', null, cleanId, {
         actor,
-        reason: cert.revocationReason,
-      });
-      this.persistToDisk();
-      return cert;
-    });
+        reason: updated.revocationReason,
+      }),
+    ]);
+
+    return updated;
   }
 
   /**
-   * Backend-only protected lifecycle helper for future reissue/correction (Phase 09 ON HOLD).
+   * Backend-only protected lifecycle helper for reissue/correction.
    */
   async reissueCertificate(oldCertificateId: string, newRecipientName: string, actor = 'system') {
-    return this.serialized(() => {
-      const oldCert = this.certificates.get(oldCertificateId);
-      if (!oldCert) throw new Error('Original certificate not found.');
-      const check = validateCertificateDisplayName(newRecipientName);
-      if (!check.valid) throw new Error(check.error || 'Invalid replacement name.');
+    const oldCleanId = oldCertificateId.trim().toUpperCase();
+    const oldCert = await this.backend.getJSON<StoredCertificate>(this.certKey(oldCleanId));
+    if (!oldCert) throw new Error('Original certificate not found.');
 
-      const certificateId = generateCertificateId();
-      const verificationId = generateVerificationId();
-      const issuedAt = new Date().toISOString();
-      const integritySeal = this.computeIntegritySeal({
-        certificateId,
-        verificationId,
-        recipientName: check.normalized,
-        courseId: oldCert.courseId,
-        scorePercent: oldCert.scorePercent,
-        issuedAt,
-      });
+    const check = validateCertificateDisplayName(newRecipientName);
+    if (!check.valid) throw new Error(check.error || 'Invalid replacement name.');
 
-      const replacement: StoredCertificate = {
-        ...oldCert,
-        certificateId,
-        verificationId,
-        recipientName: check.normalized,
-        issuedAt,
-        status: 'valid',
-        integritySeal,
-        reissuedFromCertificateId: oldCert.certificateId,
-        supersededByCertificateId: null,
-        supersededByVerificationId: null,
-        revocationReason: null,
-        revokedAt: null,
-      };
+    let certificateId = generateCertificateId();
+    while (await this.backend.getJSON(this.certKey(certificateId))) {
+      certificateId = generateCertificateId();
+    }
+    let verificationId = generateVerificationId();
+    while (await this.backend.getJSON(this.verifyKey(verificationId))) {
+      verificationId = generateVerificationId();
+    }
 
-      oldCert.status = 'superseded';
-      oldCert.supersededByCertificateId = certificateId;
-      oldCert.supersededByVerificationId = verificationId;
+    const issuedAt = new Date().toISOString();
+    const integritySeal = this.computeIntegritySeal({
+      certificateId,
+      verificationId,
+      recipientName: check.normalized,
+      courseId: oldCert.courseId,
+      scorePercent: oldCert.scorePercent,
+      issuedAt,
+    });
 
-      this.certificates.set(certificateId, replacement);
-      this.certByVerificationId.set(verificationId.toUpperCase(), certificateId);
-      this.logAudit('certificate_reissued', oldCert.uid, certificateId, {
+    const replacement: StoredCertificate = {
+      ...oldCert,
+      certificateId,
+      verificationId,
+      recipientName: check.normalized,
+      issuedAt,
+      status: 'valid',
+      integritySeal,
+      reissuedFromCertificateId: oldCert.certificateId,
+      supersededByCertificateId: null,
+      supersededByVerificationId: null,
+      revocationReason: null,
+      revokedAt: null,
+      correctionRequestPending: false,
+    };
+
+    await this.backend.setJSON(this.certKey(certificateId), replacement, { onlyIfNew: true });
+    await this.backend.setJSON(this.verifyKey(verificationId), {
+      certificateId,
+      verificationId,
+    } satisfies VerifyIndexRecord);
+
+    await this.updateWithCas<StoredCertificate, void>(this.certKey(oldCleanId), (current) => {
+      if (!current) throw new Error('Original certificate not found.');
+      const next = structuredClone(current);
+      next.status = 'superseded';
+      next.supersededByCertificateId = certificateId;
+      next.supersededByVerificationId = verificationId;
+      return { next, value: undefined, changed: true };
+    });
+
+    const canonicalId = canonicalizeCourseId(oldCert.courseId);
+    await this.updateWithCas<CertOwnerLockRecord, void>(
+      this.certOwnerKey(oldCert.uid, canonicalId),
+      (current) => {
+        const next: CertOwnerLockRecord = current
+          ? structuredClone(current)
+          : {
+              version: 1,
+              uid: oldCert.uid,
+              courseId: canonicalId,
+              attemptId: oldCert.attemptId,
+              certificateId,
+              verificationId,
+              status: 'valid',
+              finalized: true,
+              createdAt: issuedAt,
+              initialCertificate: replacement,
+            };
+        next.certificateId = certificateId;
+        next.verificationId = verificationId;
+        next.status = 'valid';
+        next.finalized = true;
+        next.initialCertificate = replacement;
+        return { next, value: undefined, changed: true };
+      },
+    );
+
+    await this.updateWithCas<UserCertsIndex, void>(this.userCertsKey(oldCert.uid), (current) => {
+      const ids = new Set(current?.certificateIds || []);
+      ids.add(oldCleanId);
+      ids.add(certificateId);
+      return { next: { certificateIds: Array.from(ids) }, value: undefined, changed: true };
+    });
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('certificate_reissued', oldCert.uid, certificateId, {
         actor,
         reissuedFrom: oldCert.certificateId,
+      }),
+    ]);
+
+    return replacement;
+  }
+
+  /**
+   * Idempotent, non-fabricating migration helper for complete legacy v1 snapshots.
+   * Only imports complete, authentic records; never fabricates missing records or sample certificates.
+   */
+  async importLegacySnapshot(
+    snapshot: LegacyPersistedShapeV1,
+    sourceId = 'legacy-v1-snapshot',
+  ): Promise<{
+    alreadyMigrated: boolean;
+    importedProgress: number;
+    importedAttempts: number;
+    importedCertificates: number;
+    skippedIncomplete: number;
+  }> {
+    const markerKey = this.migrationKey(sourceId);
+    const existingMarker = await this.backend.getJSON<{ migratedAt: string }>(markerKey);
+    if (existingMarker) {
+      return {
+        alreadyMigrated: true,
+        importedProgress: 0,
+        importedAttempts: 0,
+        importedCertificates: 0,
+        skippedIncomplete: 0,
+      };
+    }
+
+    let importedProgress = 0;
+    let importedAttempts = 0;
+    let importedCertificates = 0;
+    let skippedIncomplete = 0;
+
+    for (const [rawKey, prog] of Object.entries(snapshot.progress || {})) {
+      const sep = rawKey.indexOf('::');
+      if (sep <= 0 || !prog) {
+        skippedIncomplete += 1;
+        continue;
+      }
+      const uid = rawKey.slice(0, sep);
+      const courseId = canonicalizeCourseId(rawKey.slice(sep + 2));
+      const res = await this.backend.setJSON(
+        this.progressKey(uid, courseId),
+        {
+          completedLessonKeys: Array.isArray(prog.completedLessonKeys) ? prog.completedLessonKeys : [],
+          completedActivityIds: Array.isArray(prog.completedActivityIds) ? prog.completedActivityIds : [],
+          legacyCheckpointSyncedAt: prog.legacyCheckpointSyncedAt ?? null,
+          confirmedCertificateName: prog.confirmedCertificateName ?? null,
+          nameUpdatedAt: prog.nameUpdatedAt ?? null,
+        } satisfies UserCourseProgress,
+        { onlyIfNew: true },
+      );
+      if (res.modified) importedProgress += 1;
+    }
+
+    const byUserCourse = new Map<string, { uid: string; courseId: string; list: StoredExamAttempt[] }>();
+    for (const att of Object.values(snapshot.attempts || {})) {
+      if (!att || typeof att.uid !== 'string' || typeof att.attemptId !== 'string') {
+        skippedIncomplete += 1;
+        continue;
+      }
+      const courseId = canonicalizeCourseId(String(att.courseId || ML_FOUNDATIONS_COURSE_ID));
+      const mapKey = `${att.uid}::${courseId}`;
+      const bucket = byUserCourse.get(mapKey) || { uid: att.uid, courseId, list: [] };
+      bucket.list.push(att as unknown as StoredExamAttempt);
+      byUserCourse.set(mapKey, bucket);
+    }
+
+    for (const entry of byUserCourse.values()) {
+      await this.updateWithCas<UserExamsBucket, void>(
+        this.userExamsKey(entry.uid, entry.courseId),
+        (current) => {
+          const existing = current?.attempts || [];
+          const seen = new Set(existing.map((a) => a.attemptId));
+          const merged = [...existing];
+          let changed = false;
+          for (const item of entry.list) {
+            if (!seen.has(item.attemptId)) {
+              merged.push(item);
+              seen.add(item.attemptId);
+              importedAttempts += 1;
+              changed = true;
+            }
+          }
+          return { next: { version: 1, attempts: merged }, value: undefined, changed };
+        },
+      );
+      for (const att of entry.list) {
+        await this.backend.setJSON(
+          this.attemptRefKey(att.attemptId),
+          { uid: entry.uid, courseId: entry.courseId },
+          { onlyIfNew: true },
+        );
+      }
+    }
+
+    for (const rawCert of Object.values(snapshot.certificates || {})) {
+      if (
+        !rawCert ||
+        rawCert.isSample ||
+        typeof rawCert.certificateId !== 'string' ||
+        typeof rawCert.verificationId !== 'string' ||
+        typeof rawCert.uid !== 'string' ||
+        typeof rawCert.recipientName !== 'string' ||
+        typeof rawCert.issuedAt !== 'string'
+      ) {
+        skippedIncomplete += 1;
+        continue;
+      }
+      const cid = rawCert.certificateId.trim().toUpperCase();
+      const vid = rawCert.verificationId.trim().toUpperCase();
+      if (vid === SAMPLE_VERIFICATION_ID) {
+        skippedIncomplete += 1;
+        continue;
+      }
+      const cert = structuredClone(rawCert) as unknown as StoredCertificate;
+      cert.certificateId = cid;
+      cert.verificationId = vid;
+      const canonicalCourse = canonicalizeCourseId(cert.courseId || ML_FOUNDATIONS_COURSE_ID);
+
+      const certWrite = await this.backend.setJSON(this.certKey(cid), cert, { onlyIfNew: true });
+      if (certWrite.modified) importedCertificates += 1;
+
+      await this.backend.setJSON(
+        this.verifyKey(vid),
+        { certificateId: cid, verificationId: vid } satisfies VerifyIndexRecord,
+        { onlyIfNew: true },
+      );
+
+      await this.updateWithCas<UserCertsIndex, void>(this.userCertsKey(cert.uid), (current) => {
+        const ids = new Set(current?.certificateIds || []);
+        if (ids.has(cid)) {
+          return { next: current!, value: undefined, changed: false };
+        }
+        ids.add(cid);
+        return { next: { certificateIds: Array.from(ids) }, value: undefined, changed: true };
       });
-      this.persistToDisk();
-      return replacement;
-    });
+
+      if (cert.status === 'valid' || cert.status === 'revoked') {
+        await this.backend.setJSON(
+          this.certOwnerKey(cert.uid, canonicalCourse),
+          {
+            version: 1,
+            uid: cert.uid,
+            courseId: canonicalCourse,
+            attemptId: cert.attemptId || '',
+            certificateId: cid,
+            verificationId: vid,
+            status: cert.status === 'revoked' ? 'revoked' : 'valid',
+            finalized: true,
+            createdAt: cert.issuedAt,
+            initialCertificate: cert,
+          } satisfies CertOwnerLockRecord,
+          { onlyIfNew: true },
+        );
+      }
+    }
+
+    await this.backend.setJSON(
+      markerKey,
+      {
+        migratedAt: new Date().toISOString(),
+        importedProgress,
+        importedAttempts,
+        importedCertificates,
+        skippedIncomplete,
+      },
+      { onlyIfNew: true },
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('legacy_snapshot_migrated', null, sourceId, {
+        importedProgress,
+        importedAttempts,
+        importedCertificates,
+        skippedIncomplete,
+      }),
+    ]);
+
+    return {
+      alreadyMigrated: false,
+      importedProgress,
+      importedAttempts,
+      importedCertificates,
+      skippedIncomplete,
+    };
   }
 
   /**
@@ -1257,130 +2146,150 @@ export class CertificationStore {
   }
 
   /**
-   * Public exact-ID verification lookup with strict allowlist.
+   * Public exact-ID verification lookup backed authoritatively by Netlify Blobs
+   * (`consistency: 'strong'`) with secondary HMAC signature verification.
    * NEVER exposes UID, email, attempt answers, or directory listings.
    */
   async verifyPublicById(
     rawVerificationId: string,
     sigToken?: string,
   ): Promise<PublicVerificationResponse> {
-    return this.serialized(() => {
-      const cleaned = String(rawVerificationId || '').trim().toUpperCase();
-      if (!/^[A-Z0-9-]{6,40}$/.test(cleaned)) {
-        return {
-          state: 'invalid',
-          verified: false,
-          message: 'No Learnbit certificate matched that verification ID format.',
-        };
-      }
-
-      if (cleaned === SAMPLE_VERIFICATION_ID) {
-        return {
-          state: 'sample',
-          verified: false,
-          verificationId: SAMPLE_VERIFICATION_ID,
-          recipientName: 'Aarav Sharma',
-          courseTitle: 'Machine Learning Foundations and Applications',
-          issuerName: CERT_ISSUER_NAME,
-          passingScorePercent: 80,
-          showScorePublicly: false,
-          scorePercent: null,
-          disclaimer: CERT_DISCLAIMER,
-          unproctoredNotice: UNPROCTORED_EXAM_NOTICE,
-          message:
-            'This is a sample certificate preview used for design and QR testing. It is NOT a valid issued credential.',
-        };
-      }
-
-      const certId =
-        this.certByVerificationId.get(cleaned) ||
-        (this.certificates.has(cleaned) ? cleaned : undefined);
-
-      const cert = certId ? this.certificates.get(certId) : undefined;
-
-      // If not found in store (e.g. cold serverless container), check optional HMAC-SHA256 token
-      if (!certId || !cert || cert.isSample) {
-        if (sigToken && typeof sigToken === 'string') {
-          const decoded = this.verifyCredentialToken(sigToken);
-          if (
-            decoded &&
-            (decoded.verificationId.toUpperCase() === cleaned ||
-              decoded.certificateId.toUpperCase() === cleaned)
-          ) {
-            return {
-              state: 'valid',
-              verified: true,
-              verificationId: decoded.verificationId,
-              certificateId: decoded.certificateId,
-              recipientName: decoded.recipientName,
-              courseTitle: decoded.courseTitle,
-              issuerName: decoded.issuerName,
-              issuedAt: decoded.issuedAt,
-              status: 'valid',
-              showScorePublicly: decoded.showScorePublicly,
-              scorePercent: decoded.showScorePublicly ? decoded.scorePercent : null,
-              passingScorePercent: decoded.passingScorePercent,
-              disclaimer: decoded.disclaimer,
-              unproctoredNotice: decoded.unproctoredNotice,
-              message:
-                'This certificate credential signature is cryptographically verified by Learnbit.',
-            };
-          }
-        }
-        return {
-          state: 'invalid',
-          verified: false,
-          message:
-            'No certificate record was found for this verification ID. Check the ID carefully and try again.',
-        };
-      }
-
-      const baseFields = {
-        verificationId: cert.verificationId,
-        certificateId: cert.certificateId,
-        recipientName: cert.recipientName,
-        courseTitle: cert.courseTitle,
-        issuerName: cert.issuerName,
-        issuedAt: cert.issuedAt,
-        status: cert.status,
-        showScorePublicly: cert.showScorePublicly,
-        scorePercent: cert.showScorePublicly ? cert.scorePercent : null,
-        passingScorePercent: cert.passingScorePercent,
-        disclaimer: cert.disclaimer,
-        unproctoredNotice: cert.unproctoredNotice,
+    const cleaned = String(rawVerificationId || '').trim().toUpperCase();
+    if (!/^[A-Z0-9-]{6,40}$/.test(cleaned)) {
+      return {
+        state: 'invalid',
+        verified: false,
+        message: 'No Learnbit certificate matched that verification ID format.',
       };
+    }
 
-      if (cert.status === 'revoked') {
-        return {
-          ...baseFields,
-          state: 'revoked',
-          verified: false,
-          revocationSummary: cert.revocationReason || 'This certificate has been revoked by Learnbit.',
-          message: 'This certificate was revoked and is no longer valid.',
-        };
+    if (cleaned === SAMPLE_VERIFICATION_ID) {
+      return {
+        state: 'sample',
+        verified: false,
+        verificationId: SAMPLE_VERIFICATION_ID,
+        recipientName: 'Aarav Sharma',
+        courseTitle: 'Machine Learning Foundations and Applications',
+        issuerName: CERT_ISSUER_NAME,
+        passingScorePercent: 80,
+        showScorePublicly: false,
+        scorePercent: null,
+        disclaimer: CERT_DISCLAIMER,
+        unproctoredNotice: UNPROCTORED_EXAM_NOTICE,
+        message:
+          'This is a sample certificate preview used for design and QR testing. It is NOT a valid issued credential.',
+      };
+    }
+
+    const vIdx = await this.backend.getJSON<VerifyIndexRecord>(this.verifyKey(cleaned));
+    const resolvedCertId = vIdx?.certificateId || cleaned;
+    const cert = await this.backend.getJSON<StoredCertificate>(this.certKey(resolvedCertId));
+
+    const notFoundInRegistry =
+      !cert ||
+      cert.isSample ||
+      (cert.verificationId.toUpperCase() !== cleaned && cert.certificateId.toUpperCase() !== cleaned);
+
+    if (notFoundInRegistry) {
+      // In durable production (`netlify_blobs`) and disk-backed modes (`file`),
+      // authoritative registry existence is strictly required across deployments:
+      // unrecorded certificates with or without `?sig=` never falsely verify.
+      if (this.persistenceMode === 'memory' && sigToken && typeof sigToken === 'string') {
+        const decoded = this.verifyCredentialToken(sigToken);
+        if (
+          decoded &&
+          (decoded.verificationId.toUpperCase() === cleaned ||
+            decoded.certificateId.toUpperCase() === cleaned)
+        ) {
+          return {
+            state: 'valid',
+            verified: true,
+            verificationId: decoded.verificationId,
+            certificateId: decoded.certificateId,
+            recipientName: decoded.recipientName,
+            courseTitle: decoded.courseTitle,
+            issuerName: decoded.issuerName,
+            issuedAt: decoded.issuedAt,
+            status: 'valid',
+            showScorePublicly: decoded.showScorePublicly,
+            scorePercent: decoded.showScorePublicly ? decoded.scorePercent : null,
+            passingScorePercent: decoded.passingScorePercent,
+            disclaimer: decoded.disclaimer,
+            unproctoredNotice: decoded.unproctoredNotice,
+            message:
+              'This certificate credential signature is cryptographically verified by Learnbit.',
+          };
+        }
       }
+      return {
+        state: 'invalid',
+        verified: false,
+        message:
+          'No certificate record was found for this verification ID. Check the ID carefully and try again.',
+      };
+    }
 
-      if (cert.status === 'superseded') {
-        return {
-          ...baseFields,
-          state: 'superseded',
-          verified: false,
-          supersededByVerificationId: cert.supersededByVerificationId,
-          message: 'This certificate has been replaced by a newer reissued version.',
-        };
-      }
+    const baseFields = {
+      verificationId: cert.verificationId,
+      certificateId: cert.certificateId,
+      recipientName: cert.recipientName,
+      courseTitle: cert.courseTitle,
+      issuerName: cert.issuerName,
+      issuedAt: cert.issuedAt,
+      status: cert.status,
+      showScorePublicly: cert.showScorePublicly,
+      scorePercent: cert.showScorePublicly ? cert.scorePercent : null,
+      passingScorePercent: cert.passingScorePercent,
+      disclaimer: cert.disclaimer,
+      unproctoredNotice: cert.unproctoredNotice,
+    };
 
+    if (cert.status === 'revoked') {
       return {
         ...baseFields,
-        state: 'valid',
-        verified: true,
-        message: 'This certificate is authentic and valid in the Learnbit verification registry.',
+        state: 'revoked',
+        verified: false,
+        revocationSummary: cert.revocationReason || 'This certificate has been revoked by Learnbit.',
+        message: 'This certificate was revoked and is no longer valid.',
       };
-    });
+    }
+
+    if (cert.status === 'superseded') {
+      return {
+        ...baseFields,
+        state: 'superseded',
+        verified: false,
+        supersededByVerificationId: cert.supersededByVerificationId,
+        message: 'This certificate has been replaced by a newer reissued version.',
+      };
+    }
+
+    if (sigToken && typeof sigToken === 'string' && this.hasPersistentSigningSecret) {
+      const decoded = this.verifyCredentialToken(sigToken);
+      if (
+        !decoded ||
+        decoded.verificationId.toUpperCase() !== cert.verificationId.toUpperCase() ||
+        decoded.certificateId.toUpperCase() !== cert.certificateId.toUpperCase()
+      ) {
+        return {
+          state: 'invalid',
+          verified: false,
+          message:
+            'The credential signature token on this verification link did not match the authentic registry record.',
+        };
+      }
+    }
+
+    return {
+      ...baseFields,
+      state: 'valid',
+      verified: true,
+      message: 'This certificate is authentic and valid in the Learnbit verification registry.',
+    };
   }
 
   getAuditLogCount(): number {
-    return this.auditLogs.length;
+    return this.auditCountHint;
   }
 }
 

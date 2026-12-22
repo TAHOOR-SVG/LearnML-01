@@ -1,38 +1,62 @@
 # Learnbit Final Release Report
 
-## Verdict: **HOLD** (Ready to Deploy for Owner Verification; Hold Public Launch Pending Live Auth & Storage Decisions)
+## 1. Verdict & Architecture Summary
 
-Code-level P0 repairs, sample verification, wording updates, academic checks, SEO landing pages, dev-only owner review downloads, dependency patches, and local unit/build/public-browser checks are **complete and verified**. Public launch remains on **HOLD** until:
-1. Authenticated student flows (`/certificates`, Ask Bitty, `/learn` reader `Outline` / `Notes` / `Preferences` drawers) are exercised in a signed-in browser session on the deployed Netlify site (**BLOCKED** in container due to no live test credentials).
-2. The owner accepts or resolves the permanent server-side certificate storage blocker on Starter Tier Firebase (documented in `CERTIFICATE_SYSTEM.md`).
+- **Verdict**: **READY TO DEPLOY TO NETLIFY** *(live production runtime verification against `https://learnbitofficial.netlify.app/` and authenticated student browser testing are marked `NOT RUN` until owner deployment because no live Netlify Blobs token or signed-in test credentials exist in this build container).*
+- **Resolution of Prior `HOLD` Blocker**: Replaced the ephemeral `/tmp/learnml-cert-store.json` production storage path with **site-wide Netlify Blobs** (`@netlify/blobs@11.1.15`, `consistency: 'strong'`) and upgraded `netlify/functions/tutor.ts` to **Netlify Functions v2** (`export default` Web `Request -> Response`) so native `NETLIFY_BLOBS_CONTEXT` (`uncachedEdgeURL`) operates cleanly in production without weakening Firebase security rules or requiring Firebase service accounts.
+
+### Files Changed / Created in Netlify Blobs Upgrade
+- `package.json` & `package-lock.json` — Added `@netlify/blobs@^11.1.15`; synced lockfile (`npm ci --dry-run` passes).
+- `src/shared/certificationTypes.ts` — Replaced `'ephemeral_tmp'` with `'netlify_blobs'` in `storagePersistenceMode`.
+- `src/server/blobAdapter.ts` *(new)* — Added `NetlifyBlobsBackend`, `FileBlobBackend` (dev/test only), `MemoryBlobBackend` (test harness), `StorageUnavailableError` (`503`), `resolveBlobStoreName()`, and `isProductionDurableRequired()`.
+- `src/server/certStore.ts` — Partitioned durable Blob keys, optimistic CAS (`onlyIfMatch`), atomic `onlyIfNew` **One Account — One Certificate** locking, `reconcileOwnerLock()` self-healing, `saveAnswersBatch()`, authoritative Blobs verification (`verifyPublicById`), and `importLegacySnapshot()`.
+- `src/server/certRouter.ts` & `src/server/apiApp.ts` — Added `POST /api/exam/save-answers`, optional `finalUpdates` on `POST /api/exam/submit`, fail-closed HTTP `503` handling across storage endpoints and Ask Bitty exam lock checks, and `storagePersistenceMode` reporting on `/api/tutor/health`.
+- `netlify/functions/tutor.ts` — Converted to Netlify Functions v2 `Request -> Response` via `createWebRequestBridge()` (with binary PDF preservation).
+- `src/services/certificationApi.ts` & `src/pages/certificates/FinalExamPage.tsx` — Added 1200ms debounced autosave batching queue with lifecycle/visibility/reconnect flushes and final un-flushed edit handoff on submit.
+- `src/services/netlifyBlobsPersistence.test.ts` *(new)* — Added 7 end-to-end persistence, concurrency, crash-recovery, isolation, and fail-closed tests.
 
 ---
 
-## Completed Work Summary
+## 2. Netlify Blobs Configuration & Environment Isolation
 
-### 1. P0 Production Authentication Repairs (`AUTH_SESSION_REPORT.md`)
-- Bundled `firebase-applet-config.json` directly into server modules (`src/server/firebaseAdmin.ts`, `netlify.toml` `[functions] included_files`) instead of brittle `process.cwd()` disk reads in Netlify Functions.
-- Added structured error classification in `src/server/authVerify.ts` returning HTTP `503` (`server_config_error`, `auth_provider_unreachable`) instead of misleading HTTP `401` sign-in prompts, with Identity Toolkit `accounts:lookup` fallback.
-- Created `src/services/authFetch.ts` (`waitForAuthUser`, `fetchWithAuthRetry`) and wired it into `certificationApi.ts` and `AskLearnMLContext.tsx` to await `authStateReady()` and perform a single forced `getIdToken(true)` retry on `401` (excluding `token_revoked`).
-- Separated `loading`, `signed-out`, `error`, and `loaded` states in `CertificatesPage.tsx` and `MyCertificatesPage.tsx`.
+- **Site-Wide Store Only**: Uses `getStore({ name, consistency: 'strong' })`. `getDeployStore()` is never used so issued certificates, exam attempts, and revocations survive redeployments.
+- **Environment Isolation**:
+  - `production` → `learnbit-cert-production`
+  - `deploy-preview` → `learnbit-cert-preview-<pr-slug>`
+  - `branch-deploy` → `learnbit-cert-branch-<branch-slug>`
+  - Local dev/tests → `learnbit-cert-dev` / `.learnml-cert-store.json`
+- **Production Fail-Closed Guarantee**: When `isProductionDurableRequired()` evaluates true (`NETLIFY=true`, `CONTEXT` in `['production','deploy-preview','branch-deploy']`, `AWS_LAMBDA_FUNCTION_NAME`, or `NODE_ENV=production`), refusing `/tmp`, local JSON files, and silent memory fallback; storage errors propagate cleanly as HTTP `503` (`code: 'storage_unavailable'`, public verify `state: 'unavailable'`).
 
-### 2. P0 Lesson Reader Controls & Polish (`AUTH_SESSION_REPORT.md`)
-- Resolved CSS `transform` fixed-positioning trap by switching `.anim-sheet-up` / `.anim-fade-lift` from `both` to `backwards` (`src/index.css`) and portaling `BottomSheet` (`z-[120]`) and `GlossaryTermPopover` (`z-[130]`) to `document.body`.
-- Created `src/learning/components/ReaderPanels.tsx` and wired all **16 curriculum modules** into `FullCurriculumOutline`, UID-isolated `ReaderNotesPanel` (debounced autosave + Saved/Saving/Failed badge + `# Learnbit Personal Study Notes` Markdown export), and `ReaderPreferencesControls`.
+---
 
-### 3. Sample Verification & Accurate Wording (`CERTIFICATE_SYSTEM.md`)
-- Added dedicated, clearly watermarked **Sample Certificate Preview** state exclusively for `VRF-SAMPLE-PREVIEW-01` (always `verified: false`, never valid).
-- Standardized **Certificate of Achievement** and *"Issued by Learnbit to recognise demonstrated proficiency through its final assessment."* across `programs.ts`, `VerifyCertificatePage.tsx`, `CertificatePreviewCard.tsx`, `TermsPage.tsx`, and `MyCertificatesPage.tsx`.
-- Corrected MovieLens description in `src/pages/AboutPage.tsx` to **content-based cosine similarity over genre vectors** matching `src/models/live.ts`.
+## 3. Data Schema, Atomic Writes & Authoritative Verification
 
-### 4. Academic & Exam Audits (`CURRICULUM_AUDIT.md`, `QUESTION_BANK_AUDIT.md`)
-- Verified `16` modules, `136` lessons, `23/23` `pythonExample` syntax checks, `13/13` standard-library runtime `expectedOutput` matches (`10` third-party ML snippets syntax-verified, runtime `BLOCKED` in container).
-- Verified `208` formal exam questions (`52/52/52/52` balanced distribution, `0` duplicates, `24/24` analytical/inline math checks, `5/5` stdlib code runs).
+- **Partitioned Keys**: `progress/{uid}/{course}`, `user-exams/{uid}/{course}`, `attempt-ref/{attemptId}`, `cert-owner/{uid}/{course}`, `cert/{certificateId}`, `verify/{verificationId}`, `user-certs/{uid}`, `correction/{requestId}`, `cert-corrections/{cid}`, `migration/{sourceId}`, `audit/recent`.
+- **One Account = One Certificate**: `cert-owner/{uid}/{course}` uses conditional creation `{ onlyIfNew: true }`. Concurrent issuance calls race cleanly on the lock, and `reconcileOwnerLock()` guarantees deterministic convergence preserving the original `certificateId`, `verificationId`, recipient name, score, and issuance timestamp even if a previous write crashed mid-flight.
+- **Verification Authority Across Deployments**:
+  - `VRF-SAMPLE-PREVIEW-01` strictly returns `{ state: 'sample', verified: false }`.
+  - Blobs is the source of truth for credential existence and revocation status; unrecorded `?sig=` tokens fail with `404` `{ state: 'invalid', verified: false }`, and revoked credentials reject `?sig=` tokens with `{ state: 'revoked', verified: false }`.
 
-### 5. Public SEO & Clean Sitemap (`SEO_AUDIT.md`)
-- Added 6 public educational pages (`/machine-learning`, `/machine-learning-syllabus`, `/machine-learning-experiments`, `/machine-learning-certification`, `/python-for-machine-learning`, `/ai-and-machine-learning`) with `SeoHead.tsx` and footer internal links.
-- Cleaned `public/sitemap.xml` to list **only** 10 public `200 OK` indexable URLs; preserved `public/google010f1391b082e7a5.html` and `public/robots.txt`.
+---
 
-### 6. Dev-Only Owner Downloads & Security Patches
-- Added dev-only `/owner-review` page (`import.meta.env.DEV`) and `/__dev/owner-review/:filename` (`NODE_ENV !== 'production'`) serving `owner-review/*` assets outside `dist/`.
-- Upgraded `react-router-dom` to `7.18.8` and `vite` to `7.3.8`; remaining `npm audit --omit=dev` finding is `xlsx` (no upstream npm fix available).
+## 4. Legacy Record Migration & Remaining Blockers
+
+- **Migration Policy**: `importLegacySnapshot(snapshot, sourceId)` provides idempotent (`migration/{sourceId}`, `{ onlyIfNew: true }`), non-fabricating migration from complete v1 snapshots while ignoring sample or incomplete objects. Historical ephemeral `/tmp` container files cannot be scraped remotely and no fake credentials are generated.
+- **Remaining Pre-Launch Items (External to Container)**:
+  1. Owner post-deploy confirmation of `storagePersistenceMode: "netlify_blobs"` and cross-redeploy verification survival on live `https://learnbitofficial.netlify.app/`.
+  2. Owner signed-in browser check of `/certificates`, live exam autosave, Ask Bitty, and `/learn` reader drawers (`NOT RUN` in container due to absence of student credentials).
+
+---
+
+## 5. Exam, Auth, Security & Verification Results
+
+- **Exam Rules Preserved**: 50 randomized questions (208-question bank), 60-minute timer, 100 marks (`80%` pass threshold: `78%` fails, `80%` passes), 30m cooldown, 3 attempts per rolling 24h window, Step-1 pre-exam name confirmation consuming zero attempts, Ask Bitty lock during active attempts, and 1200ms debounced autosave batching.
+- **Firebase & Env Audit**: `quadratic-expanse-z3zd3` and Firestore database `ai-studio-learnml-f3841504-6597-4aa5-a0ce-c538f6b09006` preserved intact; `FIREBASE_SERVICE_ACCOUNT_JSON` and `VITE_FIREBASE_APP_CHECK_SITE_KEY` remain unnecessary; zero secrets or Blobs credentials leaked to client bundles or unauthenticated responses; exam answer keys (`correctOptionIndex`, `explanation`) and internal `uid`/`email`/`integritySeal` remain stripped from client/public payloads.
+- **Verified Commands**:
+  - `npm ci --dry-run`: **PASS** (exit `0`)
+  - `npm run lint` (`tsc --noEmit`): **PASS** (`0` errors)
+  - `npm test`: **PASS** (**156 / 156** tests passing, `0` failures)
+  - `npm run build` (`vite build` + `verify-production-build.mjs`): **PASS** (`192` precache entries, `dist/owner-review` absent)
+  - `npx esbuild netlify/functions/tutor.ts --bundle --platform=node --format=esm --target=node24`: **PASS**
+  - Local Browser QA (`playwright-cli` on `http://localhost:3000`): **PASS** for `/verify/VRF-SAMPLE-PREVIEW-01`, `/verify/VRF-UNKNOWNTEST`, unauthenticated `/certificates` redirect, and `/api/tutor/health`.
+  - Live Netlify Blobs & Authenticated Student Browser E2E (`https://learnbitofficial.netlify.app/`): **NOT RUN** (to be confirmed by owner immediately after deploying to Netlify).

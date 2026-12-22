@@ -290,12 +290,61 @@ export async function saveExamAnswer(payload: {
   return parseJsonOrThrow(res);
 }
 
+export interface ExamAnswerPatch {
+  questionId: string;
+  selectedIndex: number | null;
+  flagged?: boolean;
+}
+
+export async function saveExamAnswersBatch(payload: {
+  attemptId: string;
+  updates: ExamAnswerPatch[];
+}): Promise<{
+  saved: boolean;
+  expired: boolean;
+  answeredCount?: number;
+  serverNow?: string;
+  expiresAt?: string;
+  result?: ExamResultSummary;
+}> {
+  const res = await safeAuthFetch('/api/exam/save-answers', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 409) {
+    const text = await res.text();
+    try {
+      const data = JSON.parse(text);
+      if (isRecord(data)) return data as {
+        saved: boolean;
+        expired: boolean;
+        answeredCount?: number;
+        serverNow?: string;
+        expiresAt?: string;
+        result?: ExamResultSummary;
+      };
+    } catch {
+      // Fall through to error handling below
+    }
+    throw new CertificationApiError(
+      'Unable to confirm exam save response. Please check your connection.',
+      'malformed_json',
+      { status: 409 },
+    );
+  }
+  return parseJsonOrThrow(res);
+}
+
 export async function submitFinalExam(
   attemptId: string,
+  finalUpdates?: ExamAnswerPatch[],
 ): Promise<{ alreadySubmitted: boolean; result: ExamResultSummary }> {
   const res = await safeAuthFetch('/api/exam/submit', {
     method: 'POST',
-    body: JSON.stringify({ attemptId }),
+    body: JSON.stringify({
+      attemptId,
+      ...(Array.isArray(finalUpdates) && finalUpdates.length > 0 ? { finalUpdates } : {}),
+    }),
   });
   return parseJsonOrThrow(
     res,

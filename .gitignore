@@ -14,4 +14,7 @@ offline.js
 .learnml-quota.json.*.tmp
 .learnml-cert-store.json
 .learnml-cert-store.json.*.tmp
-
+owner-review/Learnbit-Complete-Question-Bank.pdf
+owner-review/Learnbit-Answer-Key.pdf
+owner-review/Learnbit-QA-Exam-Answer-Key*.pdf
+owner-review/screenshots/*.png

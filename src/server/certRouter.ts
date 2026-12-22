@@ -4,7 +4,12 @@ import {
   verifyRequestPrincipal,
   type VerifiedPrincipal,
 } from './authVerify';
-import { defaultCertStore, type CertificationStore } from './certStore';
+import { isStorageUnavailableError } from './blobAdapter';
+import {
+  defaultCertStore,
+  type CertificationStore,
+  type ExamAnswerUpdate,
+} from './certStore';
 import {
   ML_FOUNDATIONS_COURSE_ID,
   getProgramById,
@@ -44,6 +49,48 @@ function rejectUnauthenticated(
   return sendAuthFailureResponse(res, principal, fallbackMsg);
 }
 
+function sendRouteError(
+  res: Response,
+  err: unknown,
+  statusCode: number,
+  fallbackMsg: string,
+  code: string,
+) {
+  if (isStorageUnavailableError(err)) {
+    return res.status(503).json({
+      error: err.message,
+      code: 'storage_unavailable',
+    });
+  }
+  return res.status(statusCode).json({
+    error: err instanceof Error ? err.message : fallbackMsg,
+    code,
+  });
+}
+
+function parseAnswerUpdates(raw: unknown): ExamAnswerUpdate[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExamAnswerUpdate[] = [];
+  for (const item of raw.slice(0, 60)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const questionId = typeof obj.questionId === 'string' ? obj.questionId.trim() : '';
+    const selectedIndex =
+      obj.selectedIndex === null
+        ? null
+        : typeof obj.selectedIndex === 'number'
+          ? obj.selectedIndex
+          : undefined;
+    if (!questionId || selectedIndex === undefined) continue;
+    out.push({
+      questionId,
+      selectedIndex,
+      ...(typeof obj.flagged === 'boolean' ? { flagged: obj.flagged } : {}),
+    });
+  }
+  return out;
+}
+
 export function createExamRouter(store: CertificationStore = defaultCertStore): Router {
   const router = express.Router();
 
@@ -69,10 +116,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       const data = await store.checkEligibility(principal.uid, principal.emailVerified, courseId);
       res.json(data);
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not check eligibility.',
-        code: 'eligibility_error',
-      });
+      sendRouteError(res, err, 400, 'Could not check eligibility.', 'eligibility_error');
     }
   });
 
@@ -123,10 +167,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       );
       res.json({ lessonResult, activityResult, eligibility });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not record completion.',
-        code: 'record_error',
-      });
+      sendRouteError(res, err, 400, 'Could not record completion.', 'record_error');
     }
   });
 
@@ -144,10 +185,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       const saved = await store.confirmCertificateName(principal.uid, courseId, req.body?.fullName);
       res.json(saved);
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Invalid certificate name.',
-        code: 'invalid_name',
-      });
+      sendRouteError(res, err, 400, 'Invalid certificate name.', 'invalid_name');
     }
   });
 
@@ -185,10 +223,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
         exam: toActiveExamPayload(attempt),
       });
     } catch (err) {
-      res.status(403).json({
-        error: err instanceof Error ? err.message : 'Cannot start examination.',
-        code: 'cannot_start',
-      });
+      sendRouteError(res, err, 403, 'Cannot start examination.', 'cannot_start');
     }
   });
 
@@ -209,10 +244,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       }
       res.json({ exam: toActiveExamPayload(active) });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not resume attempt.',
-        code: 'resume_error',
-      });
+      sendRouteError(res, err, 400, 'Could not resume attempt.', 'resume_error');
     }
   });
 
@@ -263,10 +295,44 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
         expiresAt: result.attempt.expiresAt,
       });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not save answer.',
-        code: 'save_error',
+      sendRouteError(res, err, 400, 'Could not save answer.', 'save_error');
+    }
+  });
+
+  /**
+   * POST /api/exam/save-answers
+   * Persists a debounced batch of question selections and flags in one atomic write.
+   */
+  router.post('/save-answers', async (req: Request, res: Response) => {
+    try {
+      const principal = await verifyRequestPrincipal(req);
+      if (!principal.isAuthenticated || !principal.uid) {
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
+      }
+      const attemptId = typeof req.body?.attemptId === 'string' ? req.body.attemptId.trim() : '';
+      const updates = parseAnswerUpdates(req.body?.updates);
+      if (!attemptId || updates.length === 0) {
+        return res.status(400).json({ error: 'Missing required answer updates.', code: 'invalid_input' });
+      }
+
+      const result = await store.saveAnswersBatch(principal.uid, attemptId, updates);
+      if (result.expired) {
+        return res.status(409).json({
+          saved: false,
+          expired: true,
+          error: 'Time expired. Your attempt has been submitted automatically.',
+          result: toExamResultSummary(result.attempt, resolvePublicSiteUrl()),
+        });
+      }
+      res.json({
+        saved: result.saved,
+        expired: false,
+        answeredCount: Object.keys(result.attempt.answers).length,
+        serverNow: new Date().toISOString(),
+        expiresAt: result.attempt.expiresAt,
       });
+    } catch (err) {
+      sendRouteError(res, err, 400, 'Could not save answers.', 'save_error');
     }
   });
 
@@ -285,16 +351,19 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       if (!attemptId) {
         return res.status(400).json({ error: 'Attempt ID is required.', code: 'invalid_input' });
       }
-      const { attempt, alreadySubmitted } = await store.submitAttempt(principal.uid, attemptId);
+      const finalUpdates = parseAnswerUpdates(req.body?.finalUpdates);
+      const { attempt, alreadySubmitted } = await store.submitAttempt(
+        principal.uid,
+        attemptId,
+        Date.now(),
+        finalUpdates,
+      );
       res.json({
         alreadySubmitted,
         result: toExamResultSummary(attempt, resolvePublicSiteUrl()),
       });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not submit examination.',
-        code: 'submit_error',
-      });
+      sendRouteError(res, err, 400, 'Could not submit examination.', 'submit_error');
     }
   });
 
@@ -317,10 +386,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       }
       res.json({ result: toExamResultSummary(attempt, resolvePublicSiteUrl()) });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not load exam result.',
-        code: 'result_error',
-      });
+      sendRouteError(res, err, 400, 'Could not load exam result.', 'result_error');
     }
   });
 
@@ -340,10 +406,7 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       const history = await store.getExamHistory(principal.uid, courseId);
       res.json({ history });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not load examination history.',
-        code: 'history_error',
-      });
+      sendRouteError(res, err, 400, 'Could not load examination history.', 'history_error');
     }
   });
 
@@ -374,10 +437,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         certificates: certs.map((c) => store.toStudentCertificateRecord(c, baseUrl)),
       });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not load certificates.',
-        code: 'cert_list_error',
-      });
+      sendRouteError(res, err, 400, 'Could not load certificates.', 'cert_list_error');
     }
   });
 
@@ -419,10 +479,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         certificate: store.toStudentCertificateRecord(certificate, baseUrl),
       });
     } catch (err) {
-      res.status(403).json({
-        error: err instanceof Error ? err.message : 'Could not issue certificate.',
-        code: 'issue_error',
-      });
+      sendRouteError(res, err, 403, 'Could not issue certificate.', 'issue_error');
     }
   });
 
@@ -471,10 +528,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.send(buffer);
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Could not generate certificate PDF.',
-        code: 'pdf_error',
-      });
+      sendRouteError(res, err, 500, 'Could not generate certificate PDF.', 'pdf_error');
     }
   });
 
@@ -495,10 +549,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         certificate: store.toStudentCertificateRecord(updated, resolvePublicSiteUrl()),
       });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not update visibility preference.',
-        code: 'update_error',
-      });
+      sendRouteError(res, err, 400, 'Could not update visibility preference.', 'update_error');
     }
   });
 
@@ -521,10 +572,7 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       );
       res.status(201).json({ request });
     } catch (err) {
-      res.status(400).json({
-        error: err instanceof Error ? err.message : 'Could not submit correction request.',
-        code: 'correction_error',
-      });
+      sendRouteError(res, err, 400, 'Could not submit correction request.', 'correction_error');
     }
   });
 

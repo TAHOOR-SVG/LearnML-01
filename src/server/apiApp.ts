@@ -18,6 +18,7 @@ import {
   type HistoryTurn,
   type ServerTutorContext,
 } from './geminiTutor';
+import { isStorageUnavailableError } from './blobAdapter';
 import { defaultCertStore, type CertificationStore } from './certStore';
 import {
   createCertificatesRouter,
@@ -185,14 +186,27 @@ export function createAuthRouter(certStore: CertificationStore = defaultCertStor
   });
 
   router.post('/delete-user-data', async (req: Request, res: Response) => {
-    const principal = await verifyRequestPrincipal(req);
-    if (!principal.isAuthenticated || !principal.uid) {
-      return sendAuthFailureResponse(res, principal, 'Please sign in to remove account records.');
-    }
+    try {
+      const principal = await verifyRequestPrincipal(req);
+      if (!principal.isAuthenticated || !principal.uid) {
+        return sendAuthFailureResponse(res, principal, 'Please sign in to remove account records.');
+      }
 
-    markUidTokensRevokedLocally(principal.uid);
-    await certStore.deleteUserData(principal.uid);
-    return res.json({ ok: true });
+      markUidTokensRevokedLocally(principal.uid);
+      await certStore.deleteUserData(principal.uid);
+      return res.json({ ok: true });
+    } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({
+          error: err.message,
+          code: 'storage_unavailable',
+        });
+      }
+      return res.status(500).json({
+        error: 'Unable to delete account certification records.',
+        code: 'delete_failed',
+      });
+    }
   });
 
   return router;
@@ -214,6 +228,7 @@ export function createTutorRouter(
     const cfg = getTutorConfig();
     const authDiag = getFirebaseAdminDiagnostic();
     res.json({
+      ok: true,
       status: cfg.available ? 'ready' : 'unavailable',
       aiEnabled: cfg.aiEnabled,
       hasApiKey: cfg.hasApiKey,
@@ -221,6 +236,7 @@ export function createTutorRouter(
       maxInputLength: cfg.maxInputLength,
       maxOutputTokens: cfg.maxOutputTokens,
       authConfigured: authDiag.hasProjectId || authDiag.hasApiKey,
+      storagePersistenceMode: certStore.getPersistenceMode(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -231,14 +247,27 @@ export function createTutorRouter(
       sendAuthFailureResponse(res, principal, 'Please sign in to use Ask Bitty.');
       return null;
     }
-    if (blockDuringExam && (await certStore.isExamActiveForUserAsync(principal.uid))) {
-      res.status(403).json({
-        error:
-          'Ask Bitty is paused while your formal final examination is in progress. Submit your exam to resume tutoring.',
-        code: 'exam_active',
-        examActive: true,
-      });
-      return null;
+    if (blockDuringExam) {
+      try {
+        if (await certStore.isExamActiveForUserAsync(principal.uid)) {
+          res.status(403).json({
+            error:
+              'Ask Bitty is paused while your formal final examination is in progress. Submit your exam to resume tutoring.',
+            code: 'exam_active',
+            examActive: true,
+          });
+          return null;
+        }
+      } catch (err) {
+        if (isStorageUnavailableError(err)) {
+          res.status(503).json({
+            error: err.message,
+            code: 'storage_unavailable',
+          });
+          return null;
+        }
+        throw err;
+      }
     }
     return principal;
   }

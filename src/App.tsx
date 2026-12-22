@@ -325,6 +325,20 @@ const OwnerReviewPage = import.meta.env.DEV
       })),
     )
   : null;
+const QaFinalExamPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('./pages/dev/qaExamClient').then((m) => ({
+        default: m.QaFinalExamPage,
+      })),
+    )
+  : null;
+const QaExamResultPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('./pages/dev/qaExamClient').then((m) => ({
+        default: m.QaExamResultPage,
+      })),
+    )
+  : null;
 
 const BrowserRouter = location.protocol === 'file:' ? HashRouter : WebRouter;
 
@@ -378,6 +392,12 @@ export default function App() {
                 <Route path="/ai-and-machine-learning" element={<AiAndMlGuidePage />} />
                 {import.meta.env.DEV && OwnerReviewPage && (
                   <Route path="/owner-review" element={<OwnerReviewPage />} />
+                )}
+                {import.meta.env.DEV && QaFinalExamPage && (
+                  <Route path="/owner-review/qa-exam" element={<QaFinalExamPage />} />
+                )}
+                {import.meta.env.DEV && QaExamResultPage && (
+                  <Route path="/owner-review/qa-results/:attemptId" element={<QaExamResultPage />} />
                 )}
 
                 {/* Protected Student Routes */}

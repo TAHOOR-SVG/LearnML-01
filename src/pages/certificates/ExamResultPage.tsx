@@ -53,7 +53,31 @@ function buildLinkedInCertUrl(params: {
   return url.toString();
 }
 
-export const ExamResultPage: React.FC = () => {
+export interface ExamResultTransport {
+  fetchExamResult: typeof fetchExamResult;
+  issueCertificate: typeof issueCertificate;
+  downloadCertificatePdfFile: typeof downloadCertificatePdfFile;
+}
+
+export interface ExamResultPageProps {
+  transport?: ExamResultTransport;
+  backToHubPath?: string;
+  myCertificatesPath?: string;
+  qaModeLabel?: string;
+}
+
+const DEFAULT_RESULT_TRANSPORT: ExamResultTransport = {
+  fetchExamResult,
+  issueCertificate,
+  downloadCertificatePdfFile,
+};
+
+export const ExamResultPage: React.FC<ExamResultPageProps> = ({
+  transport = DEFAULT_RESULT_TRANSPORT,
+  backToHubPath = '/certificates',
+  myCertificatesPath = '/certificates/my-certificates',
+  qaModeLabel,
+}) => {
   const { attemptId = '' } = useParams<{ attemptId: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -76,7 +100,8 @@ export const ExamResultPage: React.FC = () => {
     let cancelled = false;
     setLoading(true);
     setError('');
-    void fetchExamResult(attemptId)
+    void transport
+      .fetchExamResult(attemptId)
       .then((res) => {
         if (!cancelled) setResult(res.result);
       })
@@ -91,7 +116,7 @@ export const ExamResultPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [attemptId]);
+  }, [attemptId, transport]);
 
   const handleIssue = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +124,7 @@ export const ExamResultPage: React.FC = () => {
     setIssuing(true);
     setIssueError('');
     try {
-      const res = await issueCertificate({
+      const res = await transport.issueCertificate({
         attemptId: result.attemptId,
         confirmedName: confirmName,
         showScorePublicly,
@@ -122,7 +147,7 @@ export const ExamResultPage: React.FC = () => {
     if (!result?.certificateId) return;
     setDownloading(true);
     try {
-      await downloadCertificatePdfFile(
+      await transport.downloadCertificatePdfFile(
         result.certificateId,
         `Learnbit_Certificate_${result.certificateId}.pdf`,
       );
@@ -148,8 +173,8 @@ export const ExamResultPage: React.FC = () => {
           <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
           <p>{error || 'Result not found.'}</p>
         </div>
-        <Link to="/certificates" className="text-xs font-bold text-[#086B57] hover:underline">
-          ← Back to Certification Centre
+        <Link to={backToHubPath} className="text-xs font-bold text-[#086B57] hover:underline">
+          ← Back to {qaModeLabel ? 'Owner Review' : 'Certification Centre'}
         </Link>
       </div>
     );
@@ -161,12 +186,18 @@ export const ExamResultPage: React.FC = () => {
   return (
     <div className="max-w-[900px] mx-auto py-4 sm:py-10 space-y-6">
       <Link
-        to="/certificates"
+        to={backToHubPath}
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B57] hover:underline"
       >
         <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Back to Certification Centre</span>
+        <span>Back to {qaModeLabel ? 'Owner Review' : 'Certification Centre'}</span>
       </Link>
+
+      {qaModeLabel && (
+        <div className="rounded-[14px] border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-900">
+          {qaModeLabel}
+        </div>
+      )}
 
       {/* Main Outcome Card */}
       <section
@@ -320,13 +351,23 @@ export const ExamResultPage: React.FC = () => {
                 <span>Add to LinkedIn</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
-              <button
-                type="button"
-                onClick={() => navigate('/certificates/my-certificates')}
-                className="px-4 py-2.5 rounded-[10px] border border-[#086B5B]/30 bg-white text-[#086B5B] text-xs font-bold cursor-pointer"
-              >
-                My Certificates
-              </button>
+              {result.verificationId && (
+                <Link
+                  to={`/verify/${encodeURIComponent(result.verificationId)}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[10px] border border-[#086B5B]/30 bg-white text-[#086B5B] text-xs font-bold"
+                >
+                  <span>Verify QR Record</span>
+                </Link>
+              )}
+              {!qaModeLabel && (
+                <button
+                  type="button"
+                  onClick={() => navigate(myCertificatesPath)}
+                  className="px-4 py-2.5 rounded-[10px] border border-[#086B5B]/30 bg-white text-[#086B5B] text-xs font-bold cursor-pointer"
+                >
+                  My Certificates
+                </button>
+              )}
             </div>
           </div>
         )}

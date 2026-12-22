@@ -19,9 +19,10 @@ import {
   confirmCertificateName,
   fetchEligibility,
   resumeFinalExam,
-  saveExamAnswer,
+  saveExamAnswersBatch,
   startFinalExam,
   submitFinalExam,
+  type ExamAnswerPatch,
 } from '../../services/certificationApi';
 import { auth } from '../../services/firebase';
 import { CertificatePreviewCard } from './CertificatePreviewCard';
@@ -36,7 +37,49 @@ function formatTimer(ms: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-export const FinalExamPage: React.FC = () => {
+export interface FinalExamTransport {
+  fetchEligibility: typeof fetchEligibility;
+  confirmCertificateName: typeof confirmCertificateName;
+  resumeFinalExam: typeof resumeFinalExam;
+  startFinalExam: typeof startFinalExam;
+  saveExamAnswersBatch: typeof saveExamAnswersBatch;
+  submitFinalExam: typeof submitFinalExam;
+}
+
+export interface FinalExamPageProps {
+  transport?: FinalExamTransport;
+  resultRouteForAttempt?: (attemptId: string) => string;
+  backToHubPath?: string;
+  auxiliaryToolLink?: {
+    label: string;
+    href: (attemptId: string) => string;
+    downloadName: string;
+  };
+  auxiliaryActions?: Array<{
+    id: string;
+    label: string;
+    onClick: (attemptId: string) => void;
+  }>;
+  qaModeLabel?: string;
+}
+
+const DEFAULT_TRANSPORT: FinalExamTransport = {
+  fetchEligibility,
+  confirmCertificateName,
+  resumeFinalExam,
+  startFinalExam,
+  saveExamAnswersBatch,
+  submitFinalExam,
+};
+
+export const FinalExamPage: React.FC<FinalExamPageProps> = ({
+  transport = DEFAULT_TRANSPORT,
+  resultRouteForAttempt = (id: string) => `/certificates/results/${id}`,
+  backToHubPath = '/certificates',
+  auxiliaryToolLink,
+  auxiliaryActions,
+  qaModeLabel,
+}) => {
   const { courseId = DEFAULT_COURSE_ID } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
   const { setFullscreenOverlay } = useMobileUI();
@@ -63,9 +106,9 @@ export const FinalExamPage: React.FC = () => {
 
   const serverOffsetMsRef = useRef(0);
   const [remainingMs, setRemainingMs] = useState(60 * 60 * 1000);
-  const pendingQueueRef = useRef<
-    Array<{ questionId: string; selectedIndex: number | null; flagged?: boolean }>
-  >([]);
+  const pendingMapRef = useRef<Map<string, ExamAnswerPatch>>(new Map());
+  const flushTimerRef = useRef<number | null>(null);
+  const inflightFlushRef = useRef<Promise<void> | null>(null);
   const autoSubmittedRef = useRef(false);
 
   // Hide global bottom nav & treat as focused fullscreen session
@@ -87,7 +130,10 @@ export const FinalExamPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     setChecking(true);
-    void Promise.allSettled([resumeFinalExam(courseId), fetchEligibility(courseId)])
+    void Promise.allSettled([
+      transport.resumeFinalExam(courseId),
+      transport.fetchEligibility(courseId),
+    ])
       .then(([resumeRes, eligRes]) => {
         if (cancelled) return;
         if (eligRes.status === 'fulfilled') {
@@ -111,19 +157,84 @@ export const FinalExamPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [courseId, applyExamPayload]);
+  }, [courseId, applyExamPayload, transport]);
+
+  // Flush pending deduplicated exam updates in one batched request
+  const flushQueue = useCallback(async () => {
+    if (flushTimerRef.current !== null) {
+      window.clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+    }
+    if (!exam) return;
+    if (inflightFlushRef.current) {
+      await inflightFlushRef.current;
+    }
+    if (pendingMapRef.current.size === 0) return;
+    if (!navigator.onLine) {
+      setSyncState('offline');
+      return;
+    }
+
+    const batch = Array.from(pendingMapRef.current.values());
+    pendingMapRef.current.clear();
+    setSyncState('saving');
+
+    const run = (async () => {
+      try {
+        const res = await transport.saveExamAnswersBatch({
+          attemptId: exam.attemptId,
+          updates: batch,
+        });
+        if (res.expired && res.result) {
+          navigate(resultRouteForAttempt(res.result.attemptId), { replace: true });
+          return;
+        }
+        if (res.serverNow) {
+          serverOffsetMsRef.current = Date.parse(res.serverNow) - Date.now();
+        }
+        if (pendingMapRef.current.size > 0) {
+          setSyncState('pending');
+        } else {
+          setSyncState('saved');
+        }
+      } catch {
+        for (const item of batch) {
+          if (!pendingMapRef.current.has(item.questionId)) {
+            pendingMapRef.current.set(item.questionId, item);
+          }
+        }
+        setSyncState(navigator.onLine ? 'error' : 'offline');
+      }
+    })();
+
+    inflightFlushRef.current = run;
+    try {
+      await run;
+    } finally {
+      inflightFlushRef.current = null;
+    }
+  }, [exam, navigate, transport, resultRouteForAttempt]);
 
   const handleFinalSubmit = useCallback(async () => {
     if (!exam || submitting) return;
     setSubmitting(true);
     try {
-      const res = await submitFinalExam(exam.attemptId);
-      navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+      if (inflightFlushRef.current) {
+        await inflightFlushRef.current;
+      }
+      const unsubmittedEdits = Array.from(pendingMapRef.current.values());
+      pendingMapRef.current.clear();
+      const res = await transport.submitFinalExam(exam.attemptId, unsubmittedEdits);
+      navigate(resultRouteForAttempt(res.result.attemptId), { replace: true });
     } catch (err) {
       setStartError(err instanceof Error ? err.message : 'Could not submit exam. Please retry.');
       setSubmitting(false);
     }
-  }, [exam, submitting, navigate]);
+  }, [exam, submitting, navigate, transport, resultRouteForAttempt]);
 
   // Countdown tick synced to server clock
   useEffect(() => {
@@ -141,48 +252,25 @@ export const FinalExamPage: React.FC = () => {
     return () => window.clearInterval(interval);
   }, [exam, handleFinalSubmit]);
 
-  // Flush pending offline saves when back online
-  const flushQueue = useCallback(async () => {
-    if (!exam || pendingQueueRef.current.length === 0) return;
-    if (!navigator.onLine) {
-      setSyncState('offline');
-      return;
-    }
-    setSyncState('saving');
-    const batch = [...pendingQueueRef.current];
-    pendingQueueRef.current = [];
-    for (const item of batch) {
-      try {
-        const res = await saveExamAnswer({
-          attemptId: exam.attemptId,
-          questionId: item.questionId,
-          selectedIndex: item.selectedIndex,
-          flagged: item.flagged,
-        });
-        if (res.expired && res.result) {
-          navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
-          return;
-        }
-        if (res.serverNow) {
-          serverOffsetMsRef.current = Date.parse(res.serverNow) - Date.now();
-        }
-      } catch {
-        pendingQueueRef.current.push(item);
-        setSyncState('pending');
-        return;
-      }
-    }
-    setSyncState('saved');
-  }, [exam, navigate]);
-
   useEffect(() => {
     const onOnline = () => void flushQueue();
     const onOffline = () => setSyncState('offline');
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushQueue();
+      }
+    };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
     };
   }, [flushQueue]);
 
@@ -212,7 +300,7 @@ export const FinalExamPage: React.FC = () => {
     setSavingName(true);
     setNameError('');
     try {
-      const saved = await confirmCertificateName(trimmed, courseId);
+      const saved = await transport.confirmCertificateName(trimmed, courseId);
       setFullNameInput(saved.confirmedCertificateName);
       setPreExamStep('instructions');
     } catch (err) {
@@ -229,7 +317,7 @@ export const FinalExamPage: React.FC = () => {
     setStarting(true);
     setStartError('');
     try {
-      const res = await startFinalExam(true, courseId, fullNameInput.trim() || undefined);
+      const res = await transport.startFinalExam(true, courseId, fullNameInput.trim() || undefined);
       applyExamPayload(res.exam);
     } catch (err) {
       setStartError(err instanceof Error ? err.message : 'Unable to start the final examination.');
@@ -239,35 +327,23 @@ export const FinalExamPage: React.FC = () => {
   };
 
   const persistUpdate = useCallback(
-    async (questionId: string, selectedIndex: number | null, isFlagged?: boolean) => {
+    (questionId: string, selectedIndex: number | null, isFlagged?: boolean) => {
       if (!exam) return;
+      pendingMapRef.current.set(questionId, { questionId, selectedIndex, flagged: isFlagged });
       if (!navigator.onLine) {
-        pendingQueueRef.current.push({ questionId, selectedIndex, flagged: isFlagged });
         setSyncState('offline');
         return;
       }
-      setSyncState('saving');
-      try {
-        const res = await saveExamAnswer({
-          attemptId: exam.attemptId,
-          questionId,
-          selectedIndex,
-          flagged: isFlagged,
-        });
-        if (res.expired && res.result) {
-          navigate(`/certificates/results/${res.result.attemptId}`, { replace: true });
-          return;
-        }
-        if (res.serverNow) {
-          serverOffsetMsRef.current = Date.parse(res.serverNow) - Date.now();
-        }
-        setSyncState('saved');
-      } catch {
-        pendingQueueRef.current.push({ questionId, selectedIndex, flagged: isFlagged });
-        setSyncState('error');
+      setSyncState('pending');
+      if (flushTimerRef.current !== null) {
+        window.clearTimeout(flushTimerRef.current);
       }
+      flushTimerRef.current = window.setTimeout(() => {
+        flushTimerRef.current = null;
+        void flushQueue();
+      }, 1200);
     },
-    [exam, navigate],
+    [exam, flushQueue],
   );
 
   const handleSelectOption = (questionId: string, optIdx: number) => {
@@ -414,7 +490,7 @@ export const FinalExamPage: React.FC = () => {
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <Link
-              to="/certificates"
+              to={backToHubPath}
               className="px-4 py-2.5 rounded-[12px] border border-[#E5E2EE] text-xs font-semibold text-[#4B4962] hover:text-[#141329]"
             >
               Go Back
@@ -529,7 +605,7 @@ export const FinalExamPage: React.FC = () => {
         <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-mono uppercase tracking-wider text-[#086B57] font-bold truncate">
-              Formal Examination
+              {qaModeLabel || 'Formal Examination'}
             </p>
             <p className="text-xs sm:text-sm font-bold text-[#14213D] truncate">
               Question {currentIdx + 1} of {exam.totalQuestions}
@@ -537,6 +613,26 @@ export const FinalExamPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {auxiliaryActions &&
+              auxiliaryActions.map((act) => (
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => act.onClick(exam.attemptId)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 transition-colors cursor-pointer"
+                >
+                  <span>{act.label}</span>
+                </button>
+              ))}
+            {!auxiliaryActions && auxiliaryToolLink && (
+              <a
+                href={auxiliaryToolLink.href(exam.attemptId)}
+                download={auxiliaryToolLink.downloadName}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-bold hover:bg-amber-100 transition-colors"
+              >
+                <span>{auxiliaryToolLink.label}</span>
+              </a>
+            )}
             <span
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10.5px] font-mono font-bold ${
                 syncState === 'saved'
@@ -667,7 +763,10 @@ export const FinalExamPage: React.FC = () => {
               ) : (
                 <button
                   type="button"
-                  onClick={() => setSubmitModalOpen(true)}
+                  onClick={() => {
+                    void flushQueue();
+                    setSubmitModalOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[10px] bg-[#086B57] text-white text-xs font-bold hover:bg-[#065444] cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
@@ -715,7 +814,10 @@ export const FinalExamPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => setSubmitModalOpen(true)}
+            onClick={() => {
+              void flushQueue();
+              setSubmitModalOpen(true);
+            }}
             className="w-full min-h-[44px] rounded-[12px] bg-[#086B57] text-white text-sm font-bold hover:bg-[#065444] transition-colors cursor-pointer"
           >
             Review &amp; Submit Exam
@@ -754,7 +856,10 @@ export const FinalExamPage: React.FC = () => {
         ) : (
           <button
             type="button"
-            onClick={() => setSubmitModalOpen(true)}
+            onClick={() => {
+              void flushQueue();
+              setSubmitModalOpen(true);
+            }}
             className="h-11 px-4 rounded-[10px] bg-[#086B57] text-white text-xs font-bold"
           >
             Submit
@@ -798,6 +903,7 @@ export const FinalExamPage: React.FC = () => {
             type="button"
             onClick={() => {
               setNavSheetOpen(false);
+              void flushQueue();
               setSubmitModalOpen(true);
             }}
             className="w-full min-h-[46px] rounded-[12px] bg-[#086B57] text-white text-sm font-bold"

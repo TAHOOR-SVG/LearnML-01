@@ -49,7 +49,15 @@ export const VerifyCertificatePage: React.FC = () => {
     setInputId(routeId);
     let cancelled = false;
     setLoading(true);
-    void verifyCertificatePublic(routeId, sigParam)
+    const lookupPromise: Promise<PublicVerificationResponse> =
+      import.meta.env.DEV && routeId.trim().toUpperCase().startsWith('VRF-QA-')
+        ? fetch(
+            `/__dev/owner-review/qa/verify/${encodeURIComponent(routeId.trim().toUpperCase())}`,
+            { headers: { Accept: 'application/json' } },
+          ).then((r) => r.json() as Promise<PublicVerificationResponse>)
+        : verifyCertificatePublic(routeId, sigParam);
+
+    void lookupPromise
       .then((res) => {
         if (!cancelled) setResult(res);
       })
@@ -201,6 +209,11 @@ export const VerifyCertificatePage: React.FC = () => {
             )}
 
             <div className="space-y-1 flex-1">
+              {import.meta.env.DEV && result.verificationId?.startsWith('VRF-QA-') && (
+                <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-amber-900 font-mono text-[10px] font-bold uppercase tracking-wider">
+                  <span>Isolated QA Verification · Development Mode Only</span>
+                </div>
+              )}
               <p className="font-mono text-[11px] uppercase tracking-wider font-bold text-[#6842FA]">
                 {result.state === 'valid'
                   ? 'Official Learnbit Registry'

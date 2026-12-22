@@ -116,7 +116,7 @@ export interface EligibilityCheckResponse {
   issuedCertificateId: string | null;
   issuedCertificateStatus?: CertificateStatus | null;
   attemptCount: number;
-  storagePersistenceMode: 'firestore' | 'file' | 'ephemeral_tmp' | 'memory';
+  storagePersistenceMode: 'netlify_blobs' | 'firestore' | 'file' | 'memory';
 }
 
 /**

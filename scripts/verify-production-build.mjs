@@ -118,11 +118,35 @@ if (fs.existsSync(swPath)) {
 }
 
 // Safety: ensure no private/temporary/review files leaked into dist/
-for (const forbidden of ['.env', '.learnml-cert-store.json', 'owner-review', '.qa-artifacts']) {
+for (const forbidden of ['.env', '.learnml-cert-store.json', 'owner-review', '.qa-artifacts', 'Learnbit-Complete-Question-Bank.pdf', 'Learnbit-Answer-Key.pdf']) {
   if (fs.existsSync(path.join(DIST_DIR, forbidden))) {
     console.error(`❌ ERROR: Forbidden file/folder leaked into dist/: ${forbidden}`);
     hasError = true;
   }
+}
+
+// Safety: ensure zero dev owner-review routes or exam answer keys leaked into dist/assets JS chunks
+const assetsDir = path.join(DIST_DIR, 'assets');
+if (fs.existsSync(assetsDir)) {
+  const jsFiles = fs.readdirSync(assetsDir).filter((f) => f.endsWith('.js'));
+  const forbiddenBundleStrings = [
+    '__dev/owner-review',
+    'Learnbit-Complete-Question-Bank',
+    'Learnbit-Answer-Key',
+    'Learnbit-QA-Exam-Answer-Key',
+    'FE-FUN-B01',
+    'correctOptionIndex',
+  ];
+  for (const jf of jsFiles) {
+    const content = fs.readFileSync(path.join(assetsDir, jf), 'utf8');
+    for (const needle of forbiddenBundleStrings) {
+      if (content.includes(needle)) {
+        console.error(`❌ ERROR: Private owner-review / answer-key token "${needle}" found in production bundle dist/assets/${jf}`);
+        hasError = true;
+      }
+    }
+  }
+  console.log(`  ✓ Verified ${jsFiles.length} production JS bundle(s) contain zero owner-review / answer-key leaks.`);
 }
 
 if (hasError) {

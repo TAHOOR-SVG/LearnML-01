@@ -5,28 +5,71 @@
 - **Title**: Certificate of Achievement
 - **Official Disclaimer**: *"Issued by Learnbit to recognise demonstrated proficiency through its final assessment."*
 - **Unproctored Notice**: *"Online unproctored examination completed under the Learnbit student honour pledge."*
-- **Assessment Rules**: 50 randomized questions (from a 208-question bank), 60-minute timer, 100 marks, no negative marking, **80% pass threshold**, 30-minute cooldown, max 3 attempts per rolling 24-hour window.
-- **One Certificate Policy**: One valid certificate per account per canonical `courseId`. Revoked accounts cannot re-attempt or re-issue.
-- **Immutable Pre-Exam Name**: Display name is confirmed in Step 1 before starting the exam and snapshotted onto the attempt.
+- **Assessment Rules**: 50 randomized questions (from a 208-question bank), 60-minute timer, 100 marks (`2` marks each), no negative marking, **80% pass threshold** (`78%` = 39/50 fails, `80%` = 40/50 passes), 30-minute retest cooldown after failure, max 3 attempts per rolling 24-hour window.
+- **One Certificate Policy**: Strictly **One Account = One Certificate** per canonical `courseId`. Revoked accounts cannot re-attempt or re-issue.
+- **Immutable Pre-Exam Name**: Display name is confirmed in Step 1 before starting the exam (consuming zero exam attempts) and snapshotted onto the attempt; post-exam edits cannot override the locked snapshot.
+- **Active Exam Lock**: While an attempt is `in_progress` and unsubmitted/unexpired, Ask Bitty refuses answers (fail-closed HTTP `503` if storage lookup is unavailable).
 
-## Sample Preview Verification (`VRF-SAMPLE-PREVIEW-01`)
+---
 
-- The reserved ID `VRF-SAMPLE-PREVIEW-01` (case-insensitive) renders a dedicated, clearly watermarked **Sample Certificate Preview** card on `/verify/VRF-SAMPLE-PREVIEW-01`.
-- Backend (`src/server/certStore.ts`) strictly returns `{ state: 'sample', verified: false }` before any registry lookup or HMAC signature check—it can **never** verify as a real credential.
-- Any other unknown ID (`VRF-UNKNOWNTEST`, etc.) continues to return `{ state: 'invalid', verified: false }` (**Record Not Found**).
+## Durable Server-Side Storage: Netlify Blobs
+
+Production and Netlify preview/branch environments persist all certification and examination state in **site-wide Netlify Blobs** via `@netlify/blobs` (`getStore({ name, consistency: 'strong' })`) implemented in `src/server/blobAdapter.ts` and `src/server/certStore.ts`.
+
+### Environment Isolation & Consistency
+
+| Environment | Store Name Pattern | Backend Class | Fallback Policy |
+|---|---|---|---|
+| Netlify `production` | `learnbit-cert-production` | `NetlifyBlobsBackend` (`consistency: 'strong'`) | **Fail closed HTTP `503`** (`StorageUnavailableError`) |
+| Netlify `deploy-preview` | `learnbit-cert-preview-<slug>` | `NetlifyBlobsBackend` (`consistency: 'strong'`) | **Fail closed HTTP `503`** |
+| Netlify `branch-deploy` | `learnbit-cert-branch-<slug>` | `NetlifyBlobsBackend` (`consistency: 'strong'`) | **Fail closed HTTP `503`** |
+| Netlify Dev / Local Node | `learnbit-cert-dev` / `.learnml-cert-store.json` | `FileBlobBackend` (or `MemoryBlobBackend` in tests) | Local dev/test only |
+
+- **No deploy-scoped stores**: `getDeployStore()` is never used, so records persist across production redeployments and rollbacks.
+- **No `/tmp` or silent memory fallback in production**: The legacy `/tmp/learnml-cert-store.json` path is completely removed. When `isProductionDurableRequired()` is true, `FileBlobBackend` and in-memory fallback throw `StorageUnavailableError` (`503`).
+- **Functions v2 Native Blobs Context**: `netlify/functions/tutor.ts` uses the Netlify Functions v2 `export default` Web `Request -> Response` handler so Netlify injects native `NETLIFY_BLOBS_CONTEXT` (`uncachedEdgeURL`) required for `consistency: 'strong'`.
+
+### Key Schema & Atomic Concurrency Guarantees
+
+| Blob Key Pattern | Purpose | Concurrency / Atomicity |
+|---|---|---|
+| `progress/{uid}/{course}` | Completed lessons, activities, confirmed certificate name | CAS retry loop via `onlyIfMatch` ETag (`updateWithCas`) |
+| `user-exams/{uid}/{course}` | Per-user course exam attempts (`in_progress`, `submitted`, `expired`) | CAS retry loop via `onlyIfMatch` ETag |
+| `attempt-ref/{attemptId}` | Reverse lookup `{ uid, courseId }` for active/submitted attempts | Written on attempt start |
+| `cert-owner/{uid}/{course}` | **One Account = One Certificate** canonical ownership lock + `initialCertificate` payload | Atomic creation via `{ onlyIfNew: true }` |
+| `cert/{certificateId}` | Canonical certificate record (`LBT-` / legacy `LML-`) | Conditional update on issuance/revocation/name-correction |
+| `verify/{verificationId}` | Public lookup index `{ certificateId, verificationId }` | Paired with canonical `cert/{certificateId}` |
+| `user-certs/{uid}` | Per-user list of owned certificate IDs | Reconciled by `reconcileOwnerLock()` |
+| `correction/{requestId}` & `cert-corrections/{cid}` | Name correction / reissue review queue | CAS update |
+| `migration/{sourceId}` | Idempotent import marker for `importLegacySnapshot` | Created with `{ onlyIfNew: true }` |
+| `audit/recent` | Bounded recent server audit trail | CAS append |
+
+- **Idempotent Issuance & Crash Self-Healing**: `issueCertificateForAttempt()` first claims `cert-owner/{uid}/{course}` using `{ onlyIfNew: true }` with the full `initialCertificate` embedded in the lock. Under concurrent requests, only one request wins the lock; all others reconcile and return `{ alreadyIssued: true }` with the exact original `certificateId`, `verificationId`, score, recipient name, and date. If a crash interrupts downstream index writes (`cert/`, `verify/`, `user-certs/`), `reconcileOwnerLock()` idempotently repairs missing keys without minting a second certificate.
+
+### Authoritative Verification & Secondary Signing
+
+- **Sample Preview (`VRF-SAMPLE-PREVIEW-01`)**: Case-insensitive reserved ID strictly returns `{ state: 'sample', verified: false }` before any Blobs read or HMAC check.
+- **Netlify Blobs Authoritative Registry**: In durable `netlify_blobs` (and `file`) mode, public `/api/verify/:verificationId` resolves the live record from Blobs first:
+  - Missing verification/certificate records always return `404` `{ state: 'invalid', verified: false }`, even if a `?sig=` HMAC token is attached.
+  - Revoked records always return `{ state: 'revoked', verified: false }`, overriding any `?sig=` token across deployments.
+  - Valid records perform optional `CERT_SIGNING_SECRET` HMAC signature verification when `?sig=` is provided.
+- **Autosave Batching**: `FinalExamPage.tsx` batches answer & flag changes via a 1200ms debounced queue (`POST /api/exam/save-answers`), flushes on tab hide, Review modal open, online reconnect, and attaches any remaining unsaved edits (`finalUpdates`) onto `POST /api/exam/submit`.
+
+---
+
+## Safe Legacy Migration Strategy
+
+- `CertificationStore.importLegacySnapshot(snapshot, sourceId)` imports records from legacy v1 snapshots idempotently (`migration/{sourceId}` guarded by `{ onlyIfNew: true }`).
+- Only complete, verifiable records (valid `certificateId`, `verificationId`, `uid`, `courseId`, non-sample) are imported; missing or sample entries are never fabricated.
+- Because the prior `/tmp/learnml-cert-store.json` path on serverless containers was container-ephemeral with no central export endpoint, no synthetic certificate recovery is attempted. Legacy students signing in with existing accounts can resync completion checkpoints without fabricating unstored credentials.
+
+---
 
 ## Owner Review Preview Assets (Outside `dist/`)
 
-Generated assets live in `owner-review/` (outside `dist/` so they are never bundled into production):
+Preview files live in `owner-review/` (never bundled into `dist/`):
 - `owner-review/Learnbit-Certificate-Preview.pdf`
 - `owner-review/Learnbit-Certificate-Preview.png`
 - `owner-review/Learnbit-Owner-Review.zip`
 
-A **development-only** page (`/owner-review`, strictly guarded by `import.meta.env.DEV` in `src/App.tsx` and `NODE_ENV !== 'production'` in `server.ts`) provides download buttons locally without exposing assets in production builds.
-
-## Permanent Certificate Storage Blocker (Starter Tier IAM Limitation)
-
-- **Current server persistence on Netlify**: `ephemeral_tmp` (`/tmp/learnml-cert-store.json`) with optional HMAC-SHA256 signed verification tokens when `CERT_SIGNING_SECRET` is configured.
-- **Why server-side Firestore persistence is blocked**: Starter Tier Google-hosted Firebase projects do **not** grant server-side Firestore IAM access to the runtime default account without a user-owned/upgraded Firebase project or service account credentials.
-- **Deliberate security stance**: Learnbit does **not** weaken `firestore.rules`, does **not** make `FIREBASE_SERVICE_ACCOUNT_JSON` or `VITE_FIREBASE_APP_CHECK_SITE_KEY` mandatory, and continues to verify Firebase ID tokens without needing Firestore IAM.
-- **Launch implication**: Until a persistent server-side database (e.g., upgraded/user-owned Firestore with service account or hosted SQL/KV store) is connected, server-issued certificate records on serverless functions remain ephemeral across cold containers (unless accompanied by a valid HMAC-signed `?sig=` verification link).
+Served locally on development only via `/owner-review` (`import.meta.env.DEV`) and `/__dev/owner-review/:filename` (`NODE_ENV !== 'production'`).
