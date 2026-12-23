@@ -8,6 +8,7 @@ import {
   Cpu,
   FileText,
   Info,
+  LifeBuoy,
   LogOut,
   Settings,
   User,
@@ -20,6 +21,7 @@ import { useAskLearnML } from '../services/AskLearnMLContext';
 import { ProgressIndicator } from './ui/DesignSystem';
 import { ExperienceModeToggle } from './ui/GuidedWalkthrough';
 import { LearningReportModal } from './LearningReportModal';
+import { StudentNotificationBell } from './StudentNotificationBell';
 import { getMobileHeaderMeta } from './mobile/mobileRoutes';
 import { useMobileUI } from './mobile/MobileUIContext';
 
@@ -154,6 +156,7 @@ export function Navbar() {
 
               {user ? (
                 <div className="flex items-center gap-2 shrink-0">
+                  <StudentNotificationBell />
                   <ProgressIndicator
                     completed={completedCount}
                     total={totalSteps}
@@ -254,6 +257,7 @@ export function Navbar() {
           <div className="flex items-center gap-2 shrink-0">
             {user ? (
               <>
+                <StudentNotificationBell />
                 <ProgressIndicator
                   completed={completedCount}
                   total={totalSteps}
@@ -351,6 +355,15 @@ export function Navbar() {
                       >
                         <Settings className="w-4 h-4 text-[#6842FA]" aria-hidden="true" />
                         <span>Account Settings</span>
+                      </Link>
+                      <Link
+                        to="/support"
+                        role="menuitem"
+                        onClick={() => setMoreOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] text-xs font-semibold text-[#141329] hover:bg-[#F1EDFF] hover:text-[#6842FA]"
+                      >
+                        <LifeBuoy className="w-4 h-4 text-[#6842FA]" aria-hidden="true" />
+                        <span>Help &amp; Support</span>
                       </Link>
                       <Link
                         to="/about"

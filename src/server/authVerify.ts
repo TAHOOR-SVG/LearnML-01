@@ -14,6 +14,10 @@ export interface VerifiedPrincipal {
   isAuthenticated: boolean;
   uid: string | null;
   emailVerified: boolean;
+  email?: string | null;
+  displayName?: string | null;
+  authTimeSec?: number | null;
+  expMs?: number | null;
   clientKey: string;
   tier: 'unauthenticated' | 'authenticated';
   revoked?: boolean;
@@ -25,7 +29,10 @@ export interface VerifiedPrincipal {
 interface CachedToken {
   uid: string;
   emailVerified: boolean;
+  email: string | null;
+  displayName: string | null;
   expiresAt: number;
+  expMs: number | null;
   authTimeSec: number | null;
 }
 
@@ -230,6 +237,8 @@ async function lookupCallerAccountState(
 ): Promise<{
   status: 'ok' | 'expired' | 'invalid' | 'disabled' | 'network_error';
   emailVerified?: boolean;
+  email?: string | null;
+  displayName?: string | null;
   validSince?: string | number;
   uid?: string;
 }> {
@@ -267,6 +276,8 @@ async function lookupCallerAccountState(
     const data = (await res.json()) as {
       users?: Array<{
         localId?: string;
+        email?: string;
+        displayName?: string;
         emailVerified?: boolean;
         validSince?: string | number;
         disabled?: boolean;
@@ -278,6 +289,8 @@ async function lookupCallerAccountState(
     return {
       status: 'ok',
       uid: user.localId,
+      email: typeof user.email === 'string' ? user.email : null,
+      displayName: typeof user.displayName === 'string' ? user.displayName : null,
       emailVerified: Boolean(user.emailVerified),
       validSince: user.validSince,
     };
@@ -328,6 +341,10 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
       isAuthenticated: true,
       uid: cached.uid,
       emailVerified: cached.emailVerified,
+      email: cached.email,
+      displayName: cached.displayName,
+      authTimeSec: cached.authTimeSec,
+      expMs: cached.expMs,
       clientKey: `user_${cached.uid}`,
       tier: 'authenticated',
     };
@@ -349,6 +366,12 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
       }
 
       let emailVerified = Boolean(decoded.email_verified);
+      let email: string | null = typeof decoded.email === 'string' ? decoded.email : null;
+      let displayName: string | null =
+        typeof (decoded as unknown as { name?: unknown }).name === 'string'
+          ? ((decoded as unknown as { name: string }).name)
+          : null;
+
       if (apiKey) {
         const lookup = await lookupCallerAccountState(idToken, apiKey);
         if (lookup.status === 'disabled') {
@@ -367,15 +390,21 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
           if (typeof lookup.emailVerified === 'boolean') {
             emailVerified = lookup.emailVerified;
           }
+          if (lookup.email) email = lookup.email;
+          if (lookup.displayName) displayName = lookup.displayName;
         }
       }
 
-      const ttlEnd = expMs ? Math.min(expMs, now + CACHE_TTL_MS) : now + CACHE_TTL_MS;
+      const tokenExpMs = typeof decoded.exp === 'number' ? decoded.exp * 1000 : expMs;
+      const ttlEnd = tokenExpMs ? Math.min(tokenExpMs, now + CACHE_TTL_MS) : now + CACHE_TTL_MS;
       pruneTokenCache(now);
       tokenCache.set(cacheKey, {
         uid: decoded.uid,
         emailVerified,
+        email,
+        displayName,
         expiresAt: ttlEnd,
+        expMs: tokenExpMs,
         authTimeSec: tokenAuthTime,
       });
 
@@ -383,6 +412,10 @@ export async function verifyRequestPrincipal(req: Request): Promise<VerifiedPrin
         isAuthenticated: true,
         uid: decoded.uid,
         emailVerified,
+        email,
+        displayName,
+        authTimeSec: tokenAuthTime,
+        expMs: tokenExpMs,
         clientKey: `user_${decoded.uid}`,
         tier: 'authenticated',
       };
@@ -442,12 +475,17 @@ async function verifyViaIdentityToolkit(
     return failedPrincipal('token_revoked', { revoked: true });
   }
 
+  const email = lookup.email ?? null;
+  const displayName = lookup.displayName ?? null;
   const ttlEnd = expMs ? Math.min(expMs, now + CACHE_TTL_MS) : now + CACHE_TTL_MS;
   pruneTokenCache(now);
   tokenCache.set(cacheKey, {
     uid: lookup.uid,
     emailVerified: Boolean(lookup.emailVerified),
+    email,
+    displayName,
     expiresAt: ttlEnd,
+    expMs,
     authTimeSec,
   });
 
@@ -455,6 +493,10 @@ async function verifyViaIdentityToolkit(
     isAuthenticated: true,
     uid: lookup.uid,
     emailVerified: Boolean(lookup.emailVerified),
+    email,
+    displayName,
+    authTimeSec,
+    expMs,
     clientKey: `user_${lookup.uid}`,
     tier: 'authenticated',
   };

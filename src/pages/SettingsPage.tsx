@@ -396,6 +396,22 @@ export const SettingsPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#334155]">Help &amp; Support</p>
+              <p className="text-xs text-[#52615D]">
+                Need assistance with your account, lessons, exams, or certificates?
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/support')}
+              className="px-3.5 py-2 rounded-[10px] border border-[#BCD2C7] bg-[#F4F9F6] text-xs font-bold text-[#14213D] hover:bg-[#E8F6F0] transition-colors cursor-pointer"
+            >
+              Open Support Desk →
+            </button>
+          </div>
         </div>
       </div>
 

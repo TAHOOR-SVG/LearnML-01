@@ -4,6 +4,7 @@ import { Navbar } from '../components/Navbar';
 import { MobileBottomNav } from '../components/MobileBottomNav';
 import { Footer } from '../components/Footer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { PlatformBanner } from '../components/PlatformBanner';
 import { useAuth } from '../services/AuthContext';
 import { useMobileUI } from '../components/mobile/MobileUIContext';
 import { shouldShowMobileBottomNav } from '../components/mobile/mobileRoutes';
@@ -27,6 +28,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
     fullscreenOverlay,
   );
 
+  if (pathname.startsWith('/admin')) {
+    return <ErrorBoundary>{children}</ErrorBoundary>;
+  }
+
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#FCFAF6] text-[#141329]">
       <a
@@ -36,6 +41,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         Skip to main content
       </a>
       <Navbar />
+      <PlatformBanner />
       <main
         id="main-content"
         className={`flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 md:pt-8 ${

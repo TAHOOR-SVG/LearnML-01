@@ -221,6 +221,8 @@ export interface StudentCertificateRecord {
   marksEarned: number;
   passingScorePercent: number;
   issuedAt: string;
+  originalIssuedAt?: string;
+  reissuedAt?: string | null;
   status: CertificateStatus;
   showScorePublicly: boolean;
   verificationUrl: string;
@@ -249,6 +251,8 @@ export interface PublicVerificationResponse {
   courseTitle?: string;
   issuerName?: string;
   issuedAt?: string;
+  originalIssuedAt?: string;
+  reissuedAt?: string | null;
   status?: CertificateStatus;
   scorePercent?: number | null;
   passingScorePercent?: number;
@@ -263,6 +267,41 @@ export interface PublicVerificationResponse {
 export interface NameConfirmationResponse {
   confirmedCertificateName: string;
   updatedAt: string;
+}
+
+export type CorrectionRequestStatus =
+  | 'pending'
+  | 'in_review'
+  | 'information_required'
+  | 'approved'
+  | 'rejected'
+  | 'withdrawn'
+  | 'processing'
+  | 'failed_retryable';
+
+export interface CorrectionTimelineEntry {
+  at: string;
+  actorRole: 'student' | 'admin' | 'system';
+  action: string;
+  message?: string;
+}
+
+export interface StudentCorrectionRequestRecord {
+  requestId: string;
+  certificateId: string;
+  currentName: string;
+  requestedName: string;
+  reason: string;
+  status: CorrectionRequestStatus;
+  createdAt: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  infoRequestMessage?: string;
+  studentReply?: string;
+  studentRepliedAt?: string;
+  newCertificateId?: string;
+  newVerificationId?: string;
+  timeline?: CorrectionTimelineEntry[];
 }
 
 export interface CertificateCorrectionRequestInput {

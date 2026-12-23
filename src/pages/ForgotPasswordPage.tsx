@@ -5,6 +5,7 @@ import { useAuth, getFriendlyAuthError } from '../services/AuthContext';
 import { firebaseConfig } from '../services/firebase';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { PublicRecoveryModal } from '../components/PublicRecoveryModal';
 
 export const ForgotPasswordPage: React.FC = () => {
   usePageTitle('Reset Password', 'Request a password reset link for your Learnbit student account.');
@@ -14,6 +15,7 @@ export const ForgotPasswordPage: React.FC = () => {
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,7 +142,7 @@ export const ForgotPasswordPage: React.FC = () => {
                   </button>
                 </form>
 
-                <div className="pt-4 border-t border-[#DCE4DF]">
+                <div className="pt-4 border-t border-[#DCE4DF] flex flex-wrap items-center justify-between gap-2">
                   <Link
                     to="/login"
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#086B57] hover:underline"
@@ -148,12 +150,20 @@ export const ForgotPasswordPage: React.FC = () => {
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Back to Sign In</span>
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() => setHelpOpen(true)}
+                    className="text-xs font-medium text-[#5C5A76] hover:text-[#6842FA] hover:underline cursor-pointer"
+                  >
+                    Need Help?
+                  </button>
                 </div>
               </>
             )}
           </div>
         </div>
       </div>
+      <PublicRecoveryModal open={helpOpen} onClose={() => setHelpOpen(false)} defaultEmail={email} />
     </div>
   );
 };

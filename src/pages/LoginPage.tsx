@@ -7,6 +7,7 @@ import { AUTH_REVOKED_NOTICE_KEY } from '../services/sessionCleanup';
 import { AuthNotebookIllustration } from '../assets/AuthNotebookIllustration';
 import { BrandIcon } from '../brand/BrandIcon';
 import { usePageTitle } from '../hooks/usePageTitle';
+import { PublicRecoveryModal } from '../components/PublicRecoveryModal';
 
 function GoogleIcon() {
   return (
@@ -54,6 +55,7 @@ export const LoginPage: React.FC = () => {
   const [revokedNotice, setRevokedNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [googleSubmitting, setGoogleSubmitting] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -255,19 +257,29 @@ export const LoginPage: React.FC = () => {
               </button>
             </form>
 
-            <div className="pt-4 border-t border-[#DCE4DF] text-center text-sm text-[#52615D]">
-              New to Learnbit?{' '}
-              <Link
-                to="/signup"
-                state={rawFrom ? { from: destination } : undefined}
-                className="font-semibold text-[#6842FA] hover:underline"
+            <div className="pt-4 border-t border-[#DCE4DF] space-y-2 text-center text-sm text-[#52615D]">
+              <div>
+                New to Learnbit?{' '}
+                <Link
+                  to="/signup"
+                  state={rawFrom ? { from: destination } : undefined}
+                  className="font-semibold text-[#6842FA] hover:underline"
+                >
+                  Create an Account
+                </Link>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(true)}
+                className="text-xs font-medium text-[#5C5A76] hover:text-[#6842FA] hover:underline cursor-pointer"
               >
-                Create an Account
-              </Link>
+                Need help signing in?
+              </button>
             </div>
           </div>
         </div>
       </div>
+      <PublicRecoveryModal open={helpOpen} onClose={() => setHelpOpen(false)} defaultEmail={email} />
     </div>
   );
 };

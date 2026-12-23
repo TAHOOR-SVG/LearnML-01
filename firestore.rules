@@ -21,6 +21,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -365,5 +369,117 @@ service cloud.firestore {
     match /certificateAuditLogs/{eventId} {
       allow read, write: if false;
     }
+
+    function isValidAdminPreferences() {
+      return incoming().keys().hasOnly([
+          'sidebarCollapsed',
+          'defaultDateRange',
+          'defaultPageSize',
+          'compactTables',
+          'updatedAt'
+        ]) &&
+        (!('sidebarCollapsed' in incoming()) || incoming().sidebarCollapsed is bool) &&
+        (!('compactTables' in incoming()) || incoming().compactTables is bool) &&
+        (!('defaultDateRange' in incoming()) || incoming().defaultDateRange in ['today', 'yesterday', '7d', '30d', '90d']) &&
+        (!('defaultPageSize' in incoming()) || incoming().defaultPageSize in [10, 25, 50, 100]) &&
+        isValidOptionalString('updatedAt', 64);
+    }
+
+    // Phase 01: Super Admin Infrastructure & Platform Governance
+    // Admin Memberships: Verified users can only read their own record; never client-writable
+    match /adminMemberships/{userId} {
+      allow get: if isOwner(userId) && isEmailVerified() && isValidId(userId);
+      allow list, write: if false;
+    }
+
+    // Isolated Admin UI Preferences: Strictly scoped to verified owner with allowlist validator
+    match /adminPreferences/{userId} {
+      allow get: if isOwner(userId) && isEmailVerified() && isValidId(userId);
+      allow create, update: if isOwner(userId) && isEmailVerified() && isValidId(userId) && isValidAdminPreferences();
+      allow list, delete: if false;
+    }
+
+    // Server-only immutable admin collections (never directly accessible to clients)
+    match /adminAuditEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /adminActivityEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /adminSystemStatus/{statusId} {
+      allow read, write: if false;
+    }
+
+    match /adminAnalyticsDaily/{dateKey} {
+      allow read, write: if false;
+    }
+
+    match /adminUserSummaries/{userId} {
+      allow read, write: if false;
+    }
+
+    match /adminOperationalEvents/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /platformConfiguration/{configId} {
+      allow read, write: if false;
+    }
+
+    match /userRestrictions/{userId} {
+      allow read, write: if false;
+    }
+
+    // Compatibility rules for existing collection names
+    match /admin_memberships/{userId} {
+      allow get: if isOwner(userId) && isEmailVerified() && isValidId(userId);
+      allow list, write: if false;
+    }
+
+    match /admin_audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    // Platform Settings: Publicly readable for active announcements and maintenance, server-write only
+    match /platform_settings/{settingId} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Phase 02: Operational collections (server-only via verified backend APIs)
+    match /supportTickets/{ticketId} {
+      allow read, write: if false;
+    }
+
+    match /studentNotifications/{notificationId} {
+      allow read, write: if false;
+    }
+
+    match /globalAnnouncements/{announcementId} {
+      allow read, write: if false;
+    }
+
+    match /accountRestrictions/{restrictionId} {
+      allow read, write: if false;
+    }
+
+    match /accountRecoveryRequests/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /contentOverrides/{lessonId} {
+      allow read, write: if false;
+    }
+
+    match /platformConfigVersions/{versionId} {
+      allow read, write: if false;
+    }
+
+    match /adminOperationLocks/{lockId} {
+      allow read, write: if false;
+    }
   }
 }
+

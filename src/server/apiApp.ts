@@ -25,6 +25,10 @@ import {
   createExamRouter,
   createVerifyRouter,
 } from './certRouter';
+import { createAdminRouter } from './admin/adminRouter';
+import { defaultAdminStore, type AdminStore } from './admin/adminStore';
+import { createStudentOperationalRouter } from './studentRouter';
+import { AdminPhase03Store, type AiErrorCategory, type AiFeatureBucket } from './admin/adminPhase03Store';
 
 function sanitizeFlatRecord(
   input: unknown,
@@ -215,8 +219,34 @@ export function createAuthRouter(certStore: CertificationStore = defaultCertStor
 export function createTutorRouter(
   quotaStore: QuotaStore = defaultQuotaStore,
   certStore: CertificationStore = defaultCertStore,
+  adminStore: AdminStore = defaultAdminStore,
+  phase03Store?: AdminPhase03Store,
 ): Router {
   const router = express.Router();
+  const mapTutorErrorCode = (err: unknown): AiErrorCategory => {
+    if (!(err instanceof TutorError)) return 'upstream_error';
+    if (err.code === 'ai_unavailable') return 'unavailable';
+    if (err.code === 'rate_limited') return 'rate_limited';
+    if (err.code === 'timeout') return 'timeout';
+    if (err.code === 'invalid_input') return 'invalid_input';
+    return 'upstream_error';
+  };
+  const trackAi = (
+    feature: AiFeatureBucket,
+    startedAt: number,
+    success: boolean,
+    errorCategory?: AiErrorCategory,
+    dedupeKey?: string,
+  ) => {
+    if (!phase03Store) return;
+    void phase03Store.recordAiRequestMetric({
+      feature,
+      success,
+      latencyMs: Date.now() - startedAt,
+      errorCategory,
+      dedupeKey,
+    });
+  };
 
   router.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -241,10 +271,57 @@ export function createTutorRouter(
     });
   });
 
-  async function requireAuth(req: Request, res: Response, blockDuringExam = true) {
+  async function requireAuth(
+    req: Request,
+    res: Response,
+    blockDuringExam = true,
+    feature: 'chat' | 'practice' | 'interview' = 'chat',
+  ) {
     const principal = await verifyRequestPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
       sendAuthFailureResponse(res, principal, 'Please sign in to use Ask Bitty.');
+      return null;
+    }
+    const settings = await adminStore.getPlatformSettings();
+    if (settings.maintenanceMode || !settings.allowAiTutor) {
+      res.status(503).json({
+        error: settings.maintenanceMessage || 'Ask Bitty live tutoring is temporarily paused.',
+        code: 'ai_paused',
+        unavailable: true,
+      });
+      return null;
+    }
+    if (feature === 'practice' && !settings.allowPracticeGeneration) {
+      res.status(503).json({
+        error: 'AI practice generation is temporarily paused. Switch to curated Learnbit questions.',
+        code: 'practice_paused',
+        unavailable: true,
+      });
+      return null;
+    }
+    if (feature === 'interview' && !settings.allowMockInterviews) {
+      res.status(503).json({
+        error: 'AI mock interviews are temporarily paused.',
+        code: 'interview_paused',
+        unavailable: true,
+      });
+      return null;
+    }
+    const aiRestricted = await adminStore.isUserFeatureRestricted(principal.uid, 'ai_restriction');
+    if (aiRestricted.restricted) {
+      res.status(403).json({
+        error: aiRestricted.studentReason || 'AI tutoring access is currently restricted for this account.',
+        code: 'account_restricted',
+        studentReason: aiRestricted.studentReason,
+        expiresAt: aiRestricted.expiresAt ?? null,
+      });
+      return null;
+    }
+    if (await adminStore.isUserAiRestricted(principal.uid)) {
+      res.status(403).json({
+        error: 'AI tutoring access is currently restricted for this account.',
+        code: 'ai_restricted',
+      });
       return null;
     }
     if (blockDuringExam) {
@@ -326,13 +403,16 @@ export function createTutorRouter(
         });
       }
 
+      const startedAt = Date.now();
       try {
         const context = sanitizeContext(req.body?.context);
         const history = sanitizeHistory(req.body?.chatHistory);
         const reply = await generateChatReply(prompt, context, history);
+        trackAi('chat', startedAt, true, 'none', requestId);
         res.json({ reply, usage: quota.usage, model: cfg.model });
       } catch (err) {
         quota.rollback();
+        trackAi('chat', startedAt, false, mapTutorErrorCode(err), requestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -358,10 +438,11 @@ export function createTutorRouter(
         });
       }
 
+      const explainRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined;
       const quota = await quotaStore.reserve(
         principal.clientKey,
         'chat',
-        typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
+        explainRequestId,
       );
       if (!quota.allowed) {
         return res.status(quota.duplicate ? 409 : 429).json({
@@ -371,6 +452,7 @@ export function createTutorRouter(
         });
       }
 
+      const startedAt = Date.now();
       try {
         const context = sanitizeContext(req.body?.context);
         if (req.body?.language === 'hinglish') context.language = 'hinglish';
@@ -379,9 +461,11 @@ export function createTutorRouter(
           context,
           [],
         );
+        trackAi('explain', startedAt, true, 'none', explainRequestId);
         res.json({ reply, usage: quota.usage });
       } catch (err) {
         quota.rollback();
+        trackAi('explain', startedAt, false, mapTutorErrorCode(err), explainRequestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -411,10 +495,11 @@ export function createTutorRouter(
         });
       }
 
+      const hintRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined;
       const quota = await quotaStore.reserve(
         principal.clientKey,
         'chat',
-        typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
+        hintRequestId,
       );
       if (!quota.allowed) {
         return res.status(quota.duplicate ? 409 : 429).json({
@@ -424,6 +509,7 @@ export function createTutorRouter(
         });
       }
 
+      const startedAt = Date.now();
       try {
         const reply = await generateProgressiveHint({
           taskDescription,
@@ -436,9 +522,11 @@ export function createTutorRouter(
               ? req.body.experienceLevel
               : 'beginner',
         });
+        trackAi('hint', startedAt, true, 'none', hintRequestId);
         res.json({ reply, hintLevel, usage: quota.usage });
       } catch (err) {
         quota.rollback();
+        trackAi('hint', startedAt, false, mapTutorErrorCode(err), hintRequestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -478,10 +566,11 @@ export function createTutorRouter(
         });
       }
 
+      const reviewRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined;
       const quota = await quotaStore.reserve(
         principal.clientKey,
         'chat',
-        typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
+        reviewRequestId,
       );
       if (!quota.allowed) {
         return res.status(quota.duplicate ? 409 : 429).json({
@@ -491,6 +580,7 @@ export function createTutorRouter(
         });
       }
 
+      const startedAt = Date.now();
       try {
         const reply = await generateCodeReview({
           mode,
@@ -505,9 +595,11 @@ export function createTutorRouter(
               ? req.body.experienceLevel
               : 'beginner',
         });
+        trackAi('code_review', startedAt, true, 'none', reviewRequestId);
         res.json({ reply, mode, usage: quota.usage });
       } catch (err) {
         quota.rollback();
+        trackAi('code_review', startedAt, false, mapTutorErrorCode(err), reviewRequestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -517,7 +609,7 @@ export function createTutorRouter(
 
   router.post('/generate-practice', async (req: Request, res: Response) => {
     try {
-      const principal = await requireAuth(req, res);
+      const principal = await requireAuth(req, res, true, 'practice');
       if (!principal) return;
 
       const cfg = getTutorConfig();
@@ -550,10 +642,11 @@ export function createTutorRouter(
         });
       }
 
+      const practiceRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined;
       const quota = await quotaStore.reserve(
         principal.clientKey,
         'practice',
-        typeof req.body?.requestId === 'string' ? req.body.requestId : undefined,
+        practiceRequestId,
       );
       if (!quota.allowed) {
         return res.status(quota.duplicate ? 409 : 429).json({
@@ -563,6 +656,7 @@ export function createTutorRouter(
         });
       }
 
+      const startedAt = Date.now();
       try {
         const questions = await generatePracticeQuestions({
           topic,
@@ -571,6 +665,7 @@ export function createTutorRouter(
           questionType,
           language: req.body?.language === 'hinglish' ? 'hinglish' : 'english',
         });
+        trackAi('practice', startedAt, true, 'none', practiceRequestId);
         res.json({
           questions,
           label: 'AI-generated practice',
@@ -578,6 +673,7 @@ export function createTutorRouter(
         });
       } catch (err) {
         quota.rollback();
+        trackAi('practice', startedAt, false, mapTutorErrorCode(err), practiceRequestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -587,7 +683,7 @@ export function createTutorRouter(
 
   router.post('/interview', async (req: Request, res: Response) => {
     try {
-      const principal = await requireAuth(req, res);
+      const principal = await requireAuth(req, res, true, 'interview');
       if (!principal) return;
 
       const cfg = getTutorConfig();
@@ -642,6 +738,8 @@ export function createTutorRouter(
         }
       }
 
+      const interviewRequestId = typeof req.body?.requestId === 'string' ? req.body.requestId : undefined;
+      const startedAt = Date.now();
       try {
         const result = await generateInterviewResponse({
           action,
@@ -661,9 +759,11 @@ export function createTutorRouter(
             ? req.body.transcriptSummary.slice(0, 10)
             : undefined,
         });
+        trackAi('interview', startedAt, true, 'none', interviewRequestId);
         res.json({ ...result, usage, guidanceLabel: 'Educational practice guidance' });
       } catch (err) {
         if (rollback) rollback();
+        trackAi('interview', startedAt, false, mapTutorErrorCode(err), interviewRequestId);
         sendError(res, err);
       }
     } catch (err) {
@@ -677,6 +777,7 @@ export function createTutorRouter(
 export function createTutorApp(
   quotaStore: QuotaStore = defaultQuotaStore,
   certStore: CertificationStore = defaultCertStore,
+  adminStore: AdminStore = defaultAdminStore,
 ) {
   const app = express();
   const allowedOrigins = buildAllowedOrigins();
@@ -712,17 +813,25 @@ export function createTutorApp(
       },
       credentials: false,
       allowedHeaders: ['Content-Type', 'Authorization'],
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
 
   app.use(express.json({ limit: '100kb' }));
 
-  const tutorRouter = createTutorRouter(quotaStore, certStore);
-  const examRouter = createExamRouter(certStore);
-  const certificatesRouter = createCertificatesRouter(certStore);
+  const phase03Store = new AdminPhase03Store({
+    backend: adminStore.getBackend(),
+    adminStore,
+    certStore,
+  });
+
+  const tutorRouter = createTutorRouter(quotaStore, certStore, adminStore, phase03Store);
+  const examRouter = createExamRouter(certStore, adminStore);
+  const certificatesRouter = createCertificatesRouter(certStore, adminStore);
   const verifyRouter = createVerifyRouter(certStore);
   const authRouter = createAuthRouter(certStore);
+  const adminRouter = createAdminRouter(adminStore, certStore, quotaStore, undefined, phase03Store);
+  const studentRouter = createStudentOperationalRouter(adminStore, certStore, phase03Store);
 
   // Mount under both standard /api/* paths and Netlify Functions redirected paths
   app.use('/api/tutor', tutorRouter);
@@ -741,6 +850,56 @@ export function createTutorApp(
 
   app.use('/api/auth', authRouter);
   app.use('/.netlify/functions/tutor/auth', authRouter);
+
+  app.use('/api/admin', adminRouter);
+  app.use('/.netlify/functions/tutor/admin', adminRouter);
+
+  app.use('/api', studentRouter);
+  app.use('/.netlify/functions/tutor', studentRouter);
+
+  // Guarantee JSON 404 for unmatched API and Netlify function paths
+  app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (
+      req.path.startsWith('/api/') ||
+      req.path === '/api' ||
+      req.path.startsWith('/.netlify/functions/')
+    ) {
+      return res.status(404).json({
+        error: 'API endpoint not found.',
+        code: 'not_found',
+      });
+    }
+    return next();
+  });
+
+  // Guarantee sanitized JSON error responses for API routes (never HTML / stack traces)
+  app.use(
+    (err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/.netlify/functions/') &&
+        !req.path.startsWith('/tutor')
+      ) {
+        return next(err);
+      }
+      if (res.headersSent) {
+        return next(err);
+      }
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const safeStatus = status >= 400 && status < 600 ? status : 500;
+      if (safeStatus === 400 && (err as { type?: string })?.type === 'entity.parse.failed') {
+        return res.status(400).json({ error: 'Invalid JSON request body.', code: 'invalid_json' });
+      }
+      console.error('[apiApp] Unhandled API error:', err instanceof Error ? err.message : err);
+      return res.status(safeStatus).json({
+        error: 'An unexpected error occurred while processing the request.',
+        code: 'internal_error',
+      });
+    },
+  );
 
   return app;
 }

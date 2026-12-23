@@ -20,6 +20,7 @@ import {
   toExamResultSummary,
 } from './exam/examEngine';
 import { generateCertificatePdfBuffer } from './exam/certificatePdf';
+import { defaultAdminStore, type AdminStore } from './admin/adminStore';
 
 function setNoStore(res: Response) {
   res.setHeader('Cache-Control', 'no-store, private');
@@ -91,7 +92,10 @@ function parseAnswerUpdates(raw: unknown): ExamAnswerUpdate[] {
   return out;
 }
 
-export function createExamRouter(store: CertificationStore = defaultCertStore): Router {
+export function createExamRouter(
+  store: CertificationStore = defaultCertStore,
+  adminStore: AdminStore = defaultAdminStore,
+): Router {
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -199,6 +203,22 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal);
+      }
+      const settings = await adminStore.getPlatformSettings();
+      if (settings.maintenanceMode || !settings.allowExaminations) {
+        return res.status(503).json({
+          error: settings.maintenanceMessage || 'Examinations are temporarily paused for maintenance. Please try again later.',
+          code: 'examinations_paused',
+        });
+      }
+      const examRestriction = await adminStore.isUserFeatureRestricted(principal.uid, 'exam_restriction');
+      if (examRestriction.restricted) {
+        return res.status(403).json({
+          error: examRestriction.studentReason || 'Examination access is currently restricted for this account.',
+          code: 'account_restricted',
+          studentReason: examRestriction.studentReason,
+          expiresAt: examRestriction.expiresAt ?? null,
+        });
       }
       if (!store.checkRouteRateLimit('exam_start', principal.uid, 12)) {
         return res.status(429).json({
@@ -413,7 +433,10 @@ export function createExamRouter(store: CertificationStore = defaultCertStore): 
   return router;
 }
 
-export function createCertificatesRouter(store: CertificationStore = defaultCertStore): Router {
+export function createCertificatesRouter(
+  store: CertificationStore = defaultCertStore,
+  adminStore: AdminStore = defaultAdminStore,
+): Router {
   const router = express.Router();
 
   router.use((_req, res, next) => {
@@ -451,6 +474,22 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       const principal = await verifyRequestPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal);
+      }
+      const settings = await adminStore.getPlatformSettings();
+      if (settings.maintenanceMode || !settings.allowCertIssuance) {
+        return res.status(503).json({
+          error: settings.maintenanceMessage || 'New certificate issuance is temporarily paused for maintenance.',
+          code: 'issuance_paused',
+        });
+      }
+      const certRestriction = await adminStore.isUserFeatureRestricted(principal.uid, 'certificate_restriction');
+      if (certRestriction.restricted) {
+        return res.status(403).json({
+          error: certRestriction.studentReason || 'Certificate issuance is currently restricted for this account.',
+          code: 'account_restricted',
+          studentReason: certRestriction.studentReason,
+          expiresAt: certRestriction.expiresAt ?? null,
+        });
       }
       if (!store.checkRouteRateLimit('cert_issue', principal.uid, 20)) {
         return res.status(429).json({
@@ -561,6 +600,13 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
+      const settings = await adminStore.getPlatformSettings();
+      if (!settings.allowCorrections) {
+        return res.status(503).json({
+          error: 'Certificate name correction requests are temporarily paused.',
+          code: 'corrections_paused',
+        });
+      }
       const certId = String(req.params.certificateId || '').trim().toUpperCase();
       const request = await store.requestNameCorrection(
         principal.uid,
@@ -568,9 +614,63 @@ export function createCertificatesRouter(store: CertificationStore = defaultCert
         req.body?.requestedName,
         req.body?.reason,
       );
-      res.status(201).json({ request });
+      res.status(201).json({ request: store.toStudentCorrectionRecord(request) });
     } catch (err) {
       sendRouteError(res, err, 400, 'Could not submit correction request.', 'correction_error');
+    }
+  });
+
+  /**
+   * GET /api/certificates/corrections
+   * Lists the authenticated student's own certificate correction requests & timeline.
+   */
+  router.get('/corrections', async (req: Request, res: Response) => {
+    try {
+      const principal = await verifyRequestPrincipal(req);
+      if (!principal.isAuthenticated || !principal.uid) {
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
+      }
+      const requests = await store.listUserCorrectionRequests(principal.uid);
+      res.json({ requests });
+    } catch (err) {
+      sendRouteError(res, err, 400, 'Could not load correction requests.', 'correction_list_error');
+    }
+  });
+
+  /**
+   * POST /api/certificates/corrections/:requestId/reply
+   * Allows a student to reply when more information is requested.
+   */
+  router.post('/corrections/:requestId/reply', async (req: Request, res: Response) => {
+    try {
+      const principal = await verifyRequestPrincipal(req);
+      if (!principal.isAuthenticated || !principal.uid) {
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
+      }
+      const requestId = String(req.params.requestId || '').trim();
+      const message = typeof req.body?.message === 'string' ? req.body.message : '';
+      const request = await store.replyToCorrectionRequest(principal.uid, requestId, message);
+      res.json({ ok: true, request });
+    } catch (err) {
+      sendRouteError(res, err, 400, 'Could not send reply.', 'correction_reply_error');
+    }
+  });
+
+  /**
+   * POST /api/certificates/corrections/:requestId/withdraw
+   * Allows a student to withdraw an eligible pending correction request.
+   */
+  router.post('/corrections/:requestId/withdraw', async (req: Request, res: Response) => {
+    try {
+      const principal = await verifyRequestPrincipal(req);
+      if (!principal.isAuthenticated || !principal.uid) {
+        return rejectUnauthenticated(res, principal, 'Sign in required.');
+      }
+      const requestId = String(req.params.requestId || '').trim();
+      const request = await store.withdrawCorrectionRequest(principal.uid, requestId);
+      res.json({ ok: true, request });
+    } catch (err) {
+      sendRouteError(res, err, 400, 'Could not withdraw request.', 'correction_withdraw_error');
     }
   });
 

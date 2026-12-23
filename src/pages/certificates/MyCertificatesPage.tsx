@@ -16,12 +16,18 @@ import { useAuth } from '../../services/AuthContext';
 import {
   downloadCertificatePdfFile,
   fetchMyCertificates,
+  fetchMyCorrectionRequests,
   fetchCertificatePdf,
   saveCertificate,
   requestCertificateCorrection,
+  replyToMyCorrectionRequest,
+  withdrawMyCorrectionRequest,
   updateCertificateScoreVisibility,
 } from '../../services/certificationApi';
-import type { StudentCertificateRecord } from '../../shared/certificationTypes';
+import type {
+  StudentCertificateRecord,
+  StudentCorrectionRequestRecord,
+} from '../../shared/certificationTypes';
 import { CertificatePreviewCard } from './CertificatePreviewCard';
 
 function buildLinkedInCertUrl(cert: StudentCertificateRecord): string {
@@ -47,6 +53,9 @@ export const MyCertificatesPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [certs, setCerts] = useState<StudentCertificateRecord[]>([]);
+  const [corrections, setCorrections] = useState<StudentCorrectionRequestRecord[]>([]);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [busyCorrectionId, setBusyCorrectionId] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [viewerCert, setViewerCert] = useState<StudentCertificateRecord | null>(null);
   const [correctionCert, setCorrectionCert] = useState<StudentCertificateRecord | null>(null);
@@ -91,12 +100,16 @@ export const MyCertificatesPage: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetchMyCertificates();
+      const [res, corrRes] = await Promise.all([
+        fetchMyCertificates(),
+        fetchMyCorrectionRequests().catch(() => ({ requests: [] as StudentCorrectionRequestRecord[] })),
+      ]);
       if (reqId !== requestIdRef.current) return;
       if (!res || !Array.isArray(res.certificates)) {
         throw new Error('Certification service returned incomplete certificate data. Please try again.');
       }
       setCerts(res.certificates);
+      setCorrections(corrRes.requests || []);
     } catch (err) {
       if (reqId !== requestIdRef.current) return;
       setCerts([]);
@@ -174,6 +187,35 @@ export const MyCertificatesPage: React.FC = () => {
       await load();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Could not submit correction request.');
+    }
+  };
+
+  const handleCorrectionReply = async (requestId: string) => {
+    const msg = (replyDrafts[requestId] || '').trim();
+    if (msg.length < 2) return;
+    setBusyCorrectionId(requestId);
+    try {
+      await replyToMyCorrectionRequest(requestId, msg);
+      setReplyDrafts((prev) => ({ ...prev, [requestId]: '' }));
+      setNotice('Reply sent to the review team.');
+      await load();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not send reply.');
+    } finally {
+      setBusyCorrectionId(null);
+    }
+  };
+
+  const handleCorrectionWithdraw = async (requestId: string) => {
+    setBusyCorrectionId(requestId);
+    try {
+      await withdrawMyCorrectionRequest(requestId);
+      setNotice('Correction request withdrawn.');
+      await load();
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Could not withdraw request.');
+    } finally {
+      setBusyCorrectionId(null);
     }
   };
 
@@ -409,6 +451,81 @@ export const MyCertificatesPage: React.FC = () => {
             </article>
           ))}
         </div>
+      )}
+
+      {!loading && corrections.length > 0 && (
+        <section className="space-y-3 pt-2">
+          <h2 className="text-lg font-extrabold text-[#14213D]">Name Correction Requests</h2>
+          <div className="space-y-3">
+            {corrections.map((req) => (
+              <div key={req.requestId} className="rounded-[18px] border border-[#DCE4DF] bg-white p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs">
+                    <span className="text-[#52615D] line-through">{req.currentName}</span>
+                    <span className="mx-2 text-[#52615D]">→</span>
+                    <span className="font-bold text-[#14213D]">{req.requestedName}</span>
+                    <span className="ml-2 font-mono text-[11px] text-[#52615D]">({req.certificateId})</span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-[#F1EDFF] text-[#522EE0] border border-[#CBC4E3]">
+                    {req.status.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                {req.infoRequestMessage && (
+                  <div className="rounded-[10px] border border-[#F3D999] bg-[#FFF7DA] px-3.5 py-2.5 text-xs text-[#7C3A06]">
+                    <span className="font-bold">Info requested: </span>{req.infoRequestMessage}
+                  </div>
+                )}
+                {req.rejectionReason && (
+                  <div className="rounded-[10px] border border-[#F5C6D6] bg-[#FDECF3] px-3.5 py-2.5 text-xs text-[#9F1239]">
+                    <span className="font-bold">Reason: </span>{req.rejectionReason}
+                  </div>
+                )}
+                {req.timeline && req.timeline.length > 0 && (
+                  <ol className="border-l border-[#DCE4DF] ml-1.5 pl-3.5 space-y-1.5 text-[11px] text-[#475569]">
+                    {req.timeline.map((t, idx) => (
+                      <li key={`${t.at}-${idx}`}>
+                        <span className="font-semibold capitalize">{t.action.replace(/_/g, ' ')}</span>
+                        <span className="mx-1.5 font-mono text-[#64748B]">{new Date(t.at).toLocaleString('en-IN')}</span>
+                        {t.message && <span>— {t.message}</span>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {req.status === 'information_required' && (
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                    <input
+                      type="text"
+                      value={replyDrafts[req.requestId] || ''}
+                      onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [req.requestId]: e.target.value }))}
+                      placeholder="Reply with the requested details…"
+                      className="flex-1 min-h-[38px] rounded-[10px] border border-[#DCE4DF] bg-[#F9FAF7] px-3 text-xs text-[#14213D]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyCorrectionId === req.requestId}
+                      onClick={() => void handleCorrectionReply(req.requestId)}
+                      className="px-3.5 py-2 rounded-[10px] bg-[#6842FA] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Send Reply
+                    </button>
+                  </div>
+                )}
+                {['pending', 'in_review', 'information_required'].includes(req.status) && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={busyCorrectionId === req.requestId}
+                      onClick={() => void handleCorrectionWithdraw(req.requestId)}
+                      className="text-xs font-semibold text-[#5C5A76] hover:text-[#B91C1C] cursor-pointer"
+                    >
+                      Withdraw request
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Fullscreen Certificate Viewer Modal */}

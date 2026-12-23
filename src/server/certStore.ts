@@ -2,11 +2,14 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import type {
   CertificateStatus,
+  CorrectionRequestStatus,
+  CorrectionTimelineEntry,
   EligibilityCheckResponse,
   EligibilityReasonCode,
   ExamHistoryEntry,
   PublicVerificationResponse,
   StudentCertificateRecord,
+  StudentCorrectionRequestRecord,
 } from '../shared/certificationTypes';
 import {
   ATTEMPT_WINDOW_24H_MS,
@@ -63,6 +66,8 @@ export interface StoredCertificate {
   totalMarks: number;
   passingScorePercent: number;
   issuedAt: string;
+  originalIssuedAt?: string;
+  reissuedAt?: string | null;
   status: CertificateStatus;
   showScorePublicly: boolean;
   templateVersion: string;
@@ -86,8 +91,20 @@ export interface StoredCorrectionRequest {
   currentName: string;
   requestedName: string;
   reason: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: CorrectionRequestStatus;
   createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  assignedTo?: string | null;
+  rejectionReason?: string;
+  infoRequestMessage?: string;
+  studentReply?: string;
+  studentRepliedAt?: string;
+  newCertificateId?: string;
+  newVerificationId?: string;
+  internalNote?: string;
+  operationId?: string;
+  timeline?: CorrectionTimelineEntry[];
 }
 
 export interface CertificateAuditEvent {
@@ -106,6 +123,8 @@ export interface CertificateAuditEvent {
     | 'correction_requested'
     | 'certificate_revoked'
     | 'certificate_reissued'
+    | 'certificate_restored'
+    | 'exam_cooldown_reset'
     | 'legacy_snapshot_migrated';
   uid: string | null;
   entityId: string;
@@ -248,6 +267,10 @@ export class CertificationStore {
 
   hasConfiguredSigningSecret(): boolean {
     return this.hasPersistentSigningSecret;
+  }
+
+  getBackend(): BlobBackend {
+    return this.backend;
   }
 
   private progressKey(uid: string, courseId: string): string {
@@ -1619,7 +1642,9 @@ export class CertificationStore {
       totalMarks: cert.totalMarks,
       marksEarned: cert.marksEarned,
       passingScorePercent: cert.passingScorePercent,
-      issuedAt: cert.issuedAt,
+      issuedAt: cert.originalIssuedAt || cert.issuedAt,
+      originalIssuedAt: cert.originalIssuedAt || cert.issuedAt,
+      reissuedAt: cert.reissuedAt ?? null,
       status: cert.status,
       showScorePublicly: cert.showScorePublicly,
       verificationUrl: baseVerificationUrl,
@@ -1683,6 +1708,13 @@ export class CertificationStore {
     return cert;
   }
 
+  async getCertificateByIdAny(certificateId: string): Promise<StoredCertificate | null> {
+    const cleanId = certificateId.trim().toUpperCase();
+    const cert = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId));
+    if (!cert || cert.isSample) return null;
+    return cert;
+  }
+
   async updateScoreVisibility(uid: string, certificateId: string, showScorePublicly: boolean) {
     const cleanId = certificateId.trim().toUpperCase();
     const updated = await this.updateWithCas<StoredCertificate, StoredCertificate>(
@@ -1706,6 +1738,109 @@ export class CertificationStore {
     return updated;
   }
 
+  /**
+   * Backend-only protected lifecycle helper to restore a revoked certificate.
+   */
+  async restoreCertificate(certificateId: string, reason: string, actor = 'system') {
+    const cleanId = certificateId.trim().toUpperCase();
+    const current = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId));
+    if (!current) throw new Error('Certificate not found.');
+    if (current.status === 'superseded') {
+      throw new Error('Superseded certificates cannot be restored because a newer credential already exists.');
+    }
+    if (current.status !== 'revoked') {
+      throw new Error('Only revoked certificates can be restored.');
+    }
+
+    const canonicalId = canonicalizeCourseId(current.courseId);
+    const owner = await this.backend.getJSON<CertOwnerLockRecord>(
+      this.certOwnerKey(current.uid, canonicalId),
+    );
+    if (owner && owner.certificateId !== cleanId && owner.status === 'valid') {
+      throw new Error(
+        'Cannot restore this certificate because another valid credential is active for this course.',
+      );
+    }
+
+    const updated = await this.updateWithCas<StoredCertificate, StoredCertificate>(
+      this.certKey(cleanId),
+      (cur) => {
+        if (!cur) throw new Error('Certificate not found.');
+        if (cur.status !== 'revoked') {
+          throw new Error('Only revoked certificates can be restored.');
+        }
+        const next = structuredClone(cur);
+        next.status = 'valid';
+        next.revocationReason = null;
+        next.revokedAt = null;
+        return { next, value: next, changed: true };
+      },
+    );
+    await this.updateWithCas<CertOwnerLockRecord, void>(
+      this.certOwnerKey(updated.uid, canonicalId),
+      (current) => {
+        if (!current) {
+          return { next: current!, value: undefined, changed: false };
+        }
+        const next = structuredClone(current);
+        next.status = 'valid';
+        next.finalized = true;
+        return { next, value: undefined, changed: true };
+      },
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('certificate_restored', updated.uid, cleanId, {
+        actor,
+        reason: reason.slice(0, 240),
+      }),
+    ]);
+
+    return updated;
+  }
+
+  /**
+   * Clears the 24-hour retake cooldown / grants an audited retake exception for a learner.
+   */
+  async resetExamCooldown(uid: string, courseId: string, reason: string, actor = 'system') {
+    const canonicalId = canonicalizeCourseId(courseId);
+    const updated = await this.updateWithCas<UserExamsBucket, { resetCount: number }>(
+      this.userExamsKey(uid, canonicalId),
+      (current) => {
+        if (!current || !Array.isArray(current.attempts) || current.attempts.length === 0) {
+          return {
+            next: current || { version: 1, attempts: [] },
+            value: { resetCount: 0 },
+            changed: false,
+          };
+        }
+        const bucket = structuredClone(current);
+        const shiftMs = 25 * 3600 * 1000;
+        let resetCount = 0;
+        for (const att of bucket.attempts) {
+          if (att.status === 'submitted' || att.status === 'expired_submitted') {
+            const startMs = Date.parse(att.startedAt);
+            if (Date.now() - startMs < 24 * 3600 * 1000) {
+              att.startedAt = new Date(startMs - shiftMs).toISOString();
+              resetCount += 1;
+            }
+          }
+        }
+        return { next: bucket, value: { resetCount }, changed: resetCount > 0 };
+      },
+    );
+
+    await this.appendAuditEvents([
+      this.createAuditEvent('exam_cooldown_reset', uid, canonicalId, {
+        actor,
+        reason: reason.slice(0, 240),
+        resetCount: updated.resetCount,
+      }),
+    ]);
+
+    return updated;
+  }
+
   async requestNameCorrection(
     uid: string,
     certificateId: string,
@@ -1717,8 +1852,14 @@ export class CertificationStore {
     if (!cert || cert.uid !== uid || cert.isSample) {
       throw new Error('Certificate not found.');
     }
+    if (cert.status !== 'valid') {
+      throw new Error('Name corrections can only be requested for currently valid certificates.');
+    }
     const check = validateCertificateDisplayName(rawRequestedName);
     if (!check.valid) throw new Error(check.error || 'Invalid requested name.');
+    if (check.normalized === cert.recipientName) {
+      throw new Error('The requested name matches the name already on this certificate.');
+    }
     const reason =
       typeof rawReason === 'string'
         ? rawReason.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 400)
@@ -1727,6 +1868,15 @@ export class CertificationStore {
       throw new Error('Please explain the reason for the name correction (min 5 characters).');
     }
 
+    const activeStatuses = new Set(['pending', 'in_review', 'information_required', 'processing']);
+    const existingList = await this.backend.getJSON<CorrectionListRecord>(
+      this.certCorrectionsKey(cleanId),
+    );
+    if (existingList?.requests?.some((r) => activeStatuses.has(r.status))) {
+      throw new Error('An active name correction request already exists for this certificate.');
+    }
+
+    const nowIso = new Date().toISOString();
     const req: StoredCorrectionRequest = {
       requestId: `cor_${crypto.randomBytes(8).toString('hex')}`,
       certificateId: cleanId,
@@ -1735,18 +1885,30 @@ export class CertificationStore {
       requestedName: check.normalized,
       reason,
       status: 'pending',
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      timeline: [
+        {
+          at: nowIso,
+          actorRole: 'student',
+          action: 'submitted',
+          message: `Requested correction from "${cert.recipientName}" to "${check.normalized}".`,
+        },
+      ],
     };
 
-    await this.backend.setJSON(this.correctionKey(req.requestId), req, { onlyIfNew: true });
     await this.updateWithCas<CorrectionListRecord, void>(
       this.certCorrectionsKey(cleanId),
       (current) => {
         const list = current?.requests ? [...current.requests] : [];
+        if (list.some((r) => activeStatuses.has(r.status))) {
+          throw new Error('An active name correction request already exists for this certificate.');
+        }
         list.push(req);
         return { next: { requests: list }, value: undefined, changed: true };
       },
     );
+
+    await this.backend.setJSON(this.correctionKey(req.requestId), req, { onlyIfNew: true });
     await this.updateWithCas<StoredCertificate, void>(this.certKey(cleanId), (current) => {
       if (!current || current.correctionRequestPending) {
         return { next: current!, value: undefined, changed: false };
@@ -1762,6 +1924,133 @@ export class CertificationStore {
       }),
     ]);
     return req;
+  }
+
+  toStudentCorrectionRecord(raw: StoredCorrectionRequest): StudentCorrectionRequestRecord {
+    return {
+      requestId: raw.requestId,
+      certificateId: raw.certificateId,
+      currentName: raw.currentName,
+      requestedName: raw.requestedName,
+      reason: raw.reason,
+      status: raw.status,
+      createdAt: raw.createdAt,
+      reviewedAt: raw.reviewedAt,
+      rejectionReason: raw.rejectionReason,
+      infoRequestMessage: raw.infoRequestMessage,
+      studentReply: raw.studentReply,
+      studentRepliedAt: raw.studentRepliedAt,
+      newCertificateId: raw.newCertificateId,
+      newVerificationId: raw.newVerificationId,
+      timeline: raw.timeline,
+    };
+  }
+
+  async listUserCorrectionRequests(uid: string): Promise<StudentCorrectionRequestRecord[]> {
+    const certs = await this.listUserCertificates(uid);
+    const out: StoredCorrectionRequest[] = [];
+    for (const c of certs) {
+      const list = await this.backend.getJSON<CorrectionListRecord>(
+        this.certCorrectionsKey(c.certificateId),
+      );
+      for (const item of list?.requests || []) {
+        const latest =
+          (await this.backend.getJSON<StoredCorrectionRequest>(this.correctionKey(item.requestId))) ||
+          item;
+        if (latest.uid === uid) {
+          out.push(latest);
+        }
+      }
+    }
+    out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    return out.map((r) => this.toStudentCorrectionRecord(r));
+  }
+
+  async replyToCorrectionRequest(
+    uid: string,
+    requestId: string,
+    rawReply: string,
+  ): Promise<StudentCorrectionRequestRecord> {
+    const reply = rawReply.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 600);
+    if (reply.length < 2) {
+      throw new Error('Please provide a response message.');
+    }
+    const updated = await this.updateWithCas<StoredCorrectionRequest, StoredCorrectionRequest>(
+      this.correctionKey(requestId),
+      (current) => {
+        if (!current || current.uid !== uid) {
+          throw new Error('Correction request not found.');
+        }
+        if (current.status !== 'information_required' && current.status !== 'pending') {
+          throw new Error(`Cannot reply while request status is ${current.status}.`);
+        }
+        const nowIso = new Date().toISOString();
+        const next = structuredClone(current);
+        next.studentReply = reply;
+        next.studentRepliedAt = nowIso;
+        next.status = 'in_review';
+        next.timeline = [
+          ...(next.timeline || []),
+          { at: nowIso, actorRole: 'student', action: 'student_replied', message: reply },
+        ];
+        return { next, value: next, changed: true };
+      },
+    );
+    await this.syncCorrectionListItem(updated);
+    return this.toStudentCorrectionRecord(updated);
+  }
+
+  async withdrawCorrectionRequest(
+    uid: string,
+    requestId: string,
+  ): Promise<StudentCorrectionRequestRecord> {
+    const updated = await this.updateWithCas<StoredCorrectionRequest, StoredCorrectionRequest>(
+      this.correctionKey(requestId),
+      (current) => {
+        if (!current || current.uid !== uid) {
+          throw new Error('Correction request not found.');
+        }
+        if (!['pending', 'in_review', 'information_required'].includes(current.status)) {
+          throw new Error(`Request cannot be withdrawn while status is ${current.status}.`);
+        }
+        const nowIso = new Date().toISOString();
+        const next = structuredClone(current);
+        next.status = 'withdrawn';
+        next.reviewedAt = nowIso;
+        next.timeline = [
+          ...(next.timeline || []),
+          { at: nowIso, actorRole: 'student', action: 'withdrawn', message: 'Withdrawn by student.' },
+        ];
+        return { next, value: next, changed: true };
+      },
+    );
+    await this.syncCorrectionListItem(updated);
+    await this.updateWithCas<StoredCertificate, void>(this.certKey(updated.certificateId), (cur) => {
+      if (!cur || !cur.correctionRequestPending) {
+        return { next: cur!, value: undefined, changed: false };
+      }
+      const next = structuredClone(cur);
+      next.correctionRequestPending = false;
+      return { next, value: undefined, changed: true };
+    });
+    return this.toStudentCorrectionRecord(updated);
+  }
+
+  private async syncCorrectionListItem(updated: StoredCorrectionRequest): Promise<void> {
+    try {
+      await this.updateWithCas<CorrectionListRecord, void>(
+        this.certCorrectionsKey(updated.certificateId),
+        (current) => {
+          const list = current?.requests ? [...current.requests] : [];
+          const idx = list.findIndex((r) => r.requestId === updated.requestId);
+          if (idx >= 0) list[idx] = updated;
+          else list.push(updated);
+          return { next: { requests: list }, value: undefined, changed: true };
+        },
+      );
+    } catch {
+      // Non-fatal secondary projection update
+    }
   }
 
   /**
@@ -1826,14 +2115,15 @@ export class CertificationStore {
       verificationId = generateVerificationId();
     }
 
-    const issuedAt = new Date().toISOString();
+    const originalIssuedAt = oldCert.originalIssuedAt || oldCert.issuedAt;
+    const reissuedAt = new Date().toISOString();
     const integritySeal = this.computeIntegritySeal({
       certificateId,
       verificationId,
       recipientName: check.normalized,
       courseId: oldCert.courseId,
       scorePercent: oldCert.scorePercent,
-      issuedAt,
+      issuedAt: originalIssuedAt,
     });
 
     const replacement: StoredCertificate = {
@@ -1841,7 +2131,9 @@ export class CertificationStore {
       certificateId,
       verificationId,
       recipientName: check.normalized,
-      issuedAt,
+      issuedAt: originalIssuedAt,
+      originalIssuedAt,
+      reissuedAt,
       status: 'valid',
       integritySeal,
       reissuedFromCertificateId: oldCert.certificateId,
@@ -1882,7 +2174,7 @@ export class CertificationStore {
               verificationId,
               status: 'valid',
               finalized: true,
-              createdAt: issuedAt,
+              createdAt: reissuedAt,
               initialCertificate: replacement,
             };
         next.certificateId = certificateId;
@@ -2235,7 +2527,9 @@ export class CertificationStore {
       recipientName: cert.recipientName,
       courseTitle: cert.courseTitle,
       issuerName: cert.issuerName,
-      issuedAt: cert.issuedAt,
+      issuedAt: cert.originalIssuedAt || cert.issuedAt,
+      originalIssuedAt: cert.originalIssuedAt || cert.issuedAt,
+      reissuedAt: cert.reissuedAt ?? null,
       status: cert.status,
       showScorePublicly: cert.showScorePublicly,
       scorePercent: cert.showScorePublicly ? cert.scorePercent : null,

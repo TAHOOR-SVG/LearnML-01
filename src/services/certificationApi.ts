@@ -8,6 +8,7 @@ import type {
   NameConfirmationResponse,
   PublicVerificationResponse,
   StudentCertificateRecord,
+  StudentCorrectionRequestRecord,
 } from '../shared/certificationTypes';
 
 export type CertificationApiErrorKind =
@@ -422,6 +423,31 @@ export async function requestCertificateCorrection(
       method: 'POST',
       body: JSON.stringify({ requestedName, reason }),
     },
+  );
+  await parseJsonOrThrow(res);
+}
+
+export async function fetchMyCorrectionRequests(): Promise<{ requests: StudentCorrectionRequestRecord[] }> {
+  const res = await safeAuthFetch('/api/certificates/corrections', { method: 'GET' });
+  return parseJsonOrThrow<{ requests: StudentCorrectionRequestRecord[] }>(
+    res,
+    (v): v is { requests: StudentCorrectionRequestRecord[] } =>
+      isRecord(v) && Array.isArray(v.requests),
+  );
+}
+
+export async function replyToMyCorrectionRequest(requestId: string, message: string): Promise<void> {
+  const res = await safeAuthFetch(
+    `/api/certificates/corrections/${encodeURIComponent(requestId)}/reply`,
+    { method: 'POST', body: JSON.stringify({ message }) },
+  );
+  await parseJsonOrThrow(res);
+}
+
+export async function withdrawMyCorrectionRequest(requestId: string): Promise<void> {
+  const res = await safeAuthFetch(
+    `/api/certificates/corrections/${encodeURIComponent(requestId)}/withdraw`,
+    { method: 'POST' },
   );
   await parseJsonOrThrow(res);
 }

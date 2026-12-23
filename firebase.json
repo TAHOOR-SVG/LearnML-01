@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-learnml-f3841504-6597-4aa5-a0ce-c538f6b09006",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },

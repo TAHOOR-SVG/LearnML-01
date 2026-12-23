@@ -554,3 +554,22 @@ export class FileBlobBackend extends MemoryBlobBackend {
     await this.enqueueDiskFlush();
   }
 }
+
+/**
+ * Safety guard for automated tests: refuses any backend targeting live Netlify Blobs
+ * or shared local application store files (`.learnml-*-store.json`).
+ */
+export function assertSafeTestBackend(backend: BlobBackend, label = 'test backend'): void {
+  if (backend.mode === 'netlify_blobs') {
+    throw new Error(`Unsafe ${label}: automated tests must never target production Netlify Blobs.`);
+  }
+  if (backend instanceof FileBlobBackend) {
+    const base = path.basename(backend.filePath);
+    if (/^\.learnml-(admin|cert|quota)/i.test(base)) {
+      throw new Error(
+        `Unsafe ${label}: automated tests must never write to shared application store "${base}".`,
+      );
+    }
+  }
+}
+

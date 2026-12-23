@@ -14,6 +14,10 @@ offline.js
 .learnml-quota.json.*.tmp
 .learnml-cert-store.json
 .learnml-cert-store.json.*.tmp
+.learnml-admin-store.json
+.learnml-admin-store.json.*.tmp
+.playwright-cli/
+Learnbit-SuperAdmin-Final-Source.zip
 owner-review/Learnbit-Complete-Question-Bank.pdf
 owner-review/Learnbit-Answer-Key.pdf
 owner-review/Learnbit-QA-Exam-Answer-Key*.pdf

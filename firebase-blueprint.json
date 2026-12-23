@@ -261,6 +261,117 @@
         "timestamp": { "type": "string", "format": "date-time" }
       },
       "required": ["eventId", "action", "timestamp"]
+    },
+    "AdminMembership": {
+      "title": "AdminMembership",
+      "description": "Server-authoritative administrator role and permission record (owner-verified read-only, never client-writable)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 24 },
+        "assignedAt": { "type": "string", "format": "date-time" },
+        "assignedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid", "role", "status"]
+    },
+    "AdminPreferences": {
+      "title": "AdminPreferences",
+      "description": "Isolated UI preferences for an administrator (cannot store roles, permissions, or status)",
+      "type": "object",
+      "properties": {
+        "sidebarCollapsed": { "type": "boolean" },
+        "defaultDateRange": { "type": "string", "maxLength": 16 },
+        "defaultPageSize": { "type": "number" },
+        "compactTables": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AdminAuditEvent": {
+      "title": "AdminAuditEvent",
+      "description": "Immutable server-only security audit event",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 64 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "epochMs": { "type": "number" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorRole": { "type": "string", "maxLength": 32 },
+        "action": { "type": "string", "maxLength": 64 },
+        "outcome": { "type": "string", "maxLength": 16 },
+        "targetType": { "type": "string", "maxLength": 32 },
+        "targetId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["logId", "timestamp", "actorUid", "action"]
+    },
+    "AdminActivityEvent": {
+      "title": "AdminActivityEvent",
+      "description": "Server-only platform activity feed entry",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 64 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "epochMs": { "type": "number" },
+        "category": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["eventId", "timestamp", "category", "title"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Server-only student support ticket and conversation (internal notes stripped for students)",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 40 },
+        "priority": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "maxLength": 24 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "uid", "subject", "status"]
+    },
+    "AccountRestriction": {
+      "title": "AccountRestriction",
+      "description": "Server-only expiring account restriction record",
+      "type": "object",
+      "properties": {
+        "restrictionId": { "type": "string", "maxLength": 64 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "maxLength": 24 },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["restrictionId", "uid", "category", "status"]
+    },
+    "StudentNotification": {
+      "title": "StudentNotification",
+      "description": "Server-managed student notification or announcement",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "maxLength": 64 },
+        "targetAudience": { "type": "string", "maxLength": 16 },
+        "title": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "title", "targetAudience"]
+    },
+    "ContentOverride": {
+      "title": "ContentOverride",
+      "description": "Server-managed versioned lesson text override",
+      "type": "object",
+      "properties": {
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "version": { "type": "number" },
+        "status": { "type": "string", "maxLength": 24 }
+      },
+      "required": ["lessonId", "moduleId", "version"]
     }
   },
   "firestore": {
@@ -351,6 +462,55 @@
     "/certificateAuditLogs/{eventId}": {
       "schema": { "$ref": "#/entities/CertificateAuditLog" },
       "description": "Immutable server-only audit trail for certification lifecycle actions"
+    },
+    "/adminMemberships/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMembership" },
+      "description": "Verified owner read-only admin membership records (server-write only)"
+    },
+    "/adminPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/AdminPreferences" },
+      "description": "Isolated UI preferences scoped to verified admin owner"
+    },
+    "/adminAuditEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AdminAuditEvent" },
+      "description": "Immutable server-only security audit events"
+    },
+    "/adminActivityEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AdminActivityEvent" },
+      "description": "Server-only platform activity events"
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Server-only student support tickets and conversations"
+    },
+    "/studentNotifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/StudentNotification" },
+      "description": "Server-managed targeted student notifications"
+    },
+    "/globalAnnouncements/{announcementId}": {
+      "schema": { "$ref": "#/entities/StudentNotification" },
+      "description": "Server-managed global banners and scheduled announcements"
+    },
+    "/accountRestrictions/{restrictionId}": {
+      "schema": { "$ref": "#/entities/AccountRestriction" },
+      "description": "Server-only expiring account restriction records"
+    },
+    "/accountRecoveryRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Server-only public account recovery intake queue"
+    },
+    "/contentOverrides/{lessonId}": {
+      "schema": { "$ref": "#/entities/ContentOverride" },
+      "description": "Server-managed versioned lesson metadata overrides"
+    },
+    "/platformConfigVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/AdminActivityEvent" },
+      "description": "Server-only platform settings version snapshots"
+    },
+    "/adminOperationLocks/{lockId}": {
+      "schema": { "$ref": "#/entities/AdminActivityEvent" },
+      "description": "Server-only compare-and-set concurrency locks"
     }
   }
 }
+

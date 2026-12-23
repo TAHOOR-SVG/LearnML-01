@@ -90,12 +90,16 @@ export function createWebRequestBridge(app?: Express) {
       }
     }
 
-    const responseBody = result.isBase64Encoded
-      ? new Uint8Array(Buffer.from(result.body || '', 'base64'))
-      : (result.body ?? '');
+    const status = result.statusCode || 200;
+    const isNullBodyStatus = status === 204 || status === 205 || status === 304 || (status >= 100 && status < 200);
+    const responseBody = isNullBodyStatus
+      ? null
+      : result.isBase64Encoded
+        ? new Uint8Array(Buffer.from(result.body || '', 'base64'))
+        : (result.body ?? '');
 
     return new Response(responseBody, {
-      status: result.statusCode || 200,
+      status,
       headers: responseHeaders,
     });
   };

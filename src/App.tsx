@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import {
   BrowserRouter as WebRouter,
   HashRouter,
+  Navigate,
   Route,
   Routes,
   useLocation,
@@ -340,6 +341,97 @@ const QaExamResultPage = import.meta.env.DEV
     )
   : null;
 
+const AdminShell = lazy(() =>
+  import('./admin/components/AdminShell').then((m) => ({ default: m.AdminShell })),
+);
+const AdminLoginPage = lazy(() =>
+  import('./admin/pages/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })),
+);
+const AdminLayout = lazy(() =>
+  import('./admin/components/AdminLayout').then((m) => ({ default: m.AdminLayout })),
+);
+const AdminRouteGuard = lazy(() =>
+  import('./admin/components/AdminRouteGuard').then((m) => ({ default: m.AdminRouteGuard })),
+);
+const AdminNotFoundScreen = lazy(() =>
+  import('./admin/components/AdminStateScreens').then((m) => ({ default: m.AdminNotFoundScreen })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('./admin/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import('./admin/pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })),
+);
+const AdminUserDetailPage = lazy(() =>
+  import('./admin/pages/AdminUserDetailPage').then((m) => ({ default: m.AdminUserDetailPage })),
+);
+const AdminActivityPage = lazy(() =>
+  import('./admin/pages/AdminActivityPage').then((m) => ({ default: m.AdminActivityPage })),
+);
+const AdminAuditPage = lazy(() =>
+  import('./admin/pages/AdminAuditPage').then((m) => ({ default: m.AdminAuditPage })),
+);
+const AdminSystemHealthPage = lazy(() =>
+  import('./admin/pages/AdminSystemHealthPage').then((m) => ({ default: m.AdminSystemHealthPage })),
+);
+const AdminProfilePage = lazy(() =>
+  import('./admin/pages/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage })),
+);
+const AdminRecoveryPage = lazy(() =>
+  import('./admin/pages/AdminRecoveryPage').then((m) => ({ default: m.AdminRecoveryPage })),
+);
+const AdminTeamPage = lazy(() =>
+  import('./admin/pages/AdminTeamPage').then((m) => ({ default: m.AdminTeamPage })),
+);
+const AdminCertificatesPage = lazy(() =>
+  import('./admin/pages/AdminCertificatesPage').then((m) => ({ default: m.AdminCertificatesPage })),
+);
+const AdminCertificateDetailPage = lazy(() =>
+  import('./admin/pages/AdminCertificateDetailPage').then((m) => ({ default: m.AdminCertificateDetailPage })),
+);
+const AdminCorrectionsPage = lazy(() =>
+  import('./admin/pages/AdminCorrectionsPage').then((m) => ({ default: m.AdminCorrectionsPage })),
+);
+const AdminExaminationsPage = lazy(() =>
+  import('./admin/pages/AdminExaminationsPage').then((m) => ({ default: m.AdminExaminationsPage })),
+);
+const AdminContentPage = lazy(() =>
+  import('./admin/pages/AdminContentPage').then((m) => ({ default: m.AdminContentPage })),
+);
+const AdminSupportPage = lazy(() =>
+  import('./admin/pages/AdminSupportPage').then((m) => ({ default: m.AdminSupportPage })),
+);
+const AdminNotificationsPage = lazy(() =>
+  import('./admin/pages/AdminNotificationsPage').then((m) => ({ default: m.AdminNotificationsPage })),
+);
+const AdminAnnouncementsPage = lazy(() =>
+  import('./admin/pages/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage })),
+);
+const AdminPlatformControlsPage = lazy(() =>
+  import('./admin/pages/AdminPlatformControlsPage').then((m) => ({ default: m.AdminPlatformControlsPage })),
+);
+const AdminAnalyticsPage = lazy(() =>
+  import('./admin/pages/AdminAnalyticsPage').then((m) => ({ default: m.AdminAnalyticsPage })),
+);
+const AdminAiOpsPage = lazy(() =>
+  import('./admin/pages/AdminAiOpsPage').then((m) => ({ default: m.AdminAiOpsPage })),
+);
+const AdminPythonMonitorPage = lazy(() =>
+  import('./admin/pages/AdminPythonMonitorPage').then((m) => ({ default: m.AdminPythonMonitorPage })),
+);
+const AdminSecurityPage = lazy(() =>
+  import('./admin/pages/AdminSecurityPage').then((m) => ({ default: m.AdminSecurityPage })),
+);
+const AdminReportsPage = lazy(() =>
+  import('./admin/pages/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })),
+);
+const NotificationsPage = lazy(() =>
+  import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
+);
+const SupportPage = lazy(() =>
+  import('./pages/SupportPage').then((m) => ({ default: m.SupportPage })),
+);
+
 const BrowserRouter = location.protocol === 'file:' ? HashRouter : WebRouter;
 
 function RouteFallback() {
@@ -357,7 +449,7 @@ function AuthenticatedTutor() {
   const { firebaseUser } = useAuth();
   const { pathname } = useLocation();
   if (!firebaseUser) return null;
-  if (pathname.startsWith('/certificates/final-exam')) return null;
+  if (pathname.startsWith('/certificates/final-exam') || pathname.startsWith('/admin')) return null;
   return <AskLearnMLDrawer />;
 }
 
@@ -409,6 +501,10 @@ export default function App() {
                 <Route path="/progress" element={<ProtectedRoute><MyProgressPage /></ProtectedRoute>} />
                 <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                 <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+                <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
+                <Route path="/support" element={<ProtectedRoute><SupportPage /></ProtectedRoute>} />
+                <Route path="/support/new" element={<ProtectedRoute><SupportPage createMode /></ProtectedRoute>} />
+                <Route path="/support/:ticketId" element={<ProtectedRoute><SupportPage /></ProtectedRoute>} />
                 <Route path="/recap" element={<ProtectedRoute><Recap /></ProtectedRoute>} />
                 <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
                 <Route path="/learn" element={<ProtectedRoute><LearnAcademyPage /></ProtectedRoute>} />
@@ -456,6 +552,286 @@ export default function App() {
                 <Route path="/history" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
                 <Route path="/quiz" element={<ProtectedRoute><QuizPage /></ProtectedRoute>} />
                 <Route path="/practice/interview" element={<ProtectedRoute><MockInterviewPage /></ProtectedRoute>} />
+
+                {/* Learnbit Super Admin Control Panel (Phase 01) */}
+                <Route path="/admin" element={<AdminShell />}>
+                  <Route path="login" element={<AdminLoginPage />} />
+                  <Route index element={<Navigate to="/admin/dashboard" replace />} />
+                  <Route
+                    path="dashboard"
+                    element={
+                      <AdminRouteGuard requiredPermission="dashboard.read">
+                        <AdminLayout>
+                          <AdminDashboardPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="users"
+                    element={
+                      <AdminRouteGuard requiredPermission="users.read">
+                        <AdminLayout>
+                          <AdminUsersPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="users/:uid"
+                    element={
+                      <AdminRouteGuard requiredPermission="users.read">
+                        <AdminLayout>
+                          <AdminUserDetailPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="activity"
+                    element={
+                      <AdminRouteGuard requiredPermission="dashboard.read">
+                        <AdminLayout>
+                          <AdminActivityPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="audit"
+                    element={
+                      <AdminRouteGuard requiredPermission="audit.read">
+                        <AdminLayout>
+                          <AdminAuditPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="system"
+                    element={
+                      <AdminRouteGuard requiredPermission="system.read">
+                        <AdminLayout>
+                          <AdminSystemHealthPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="profile"
+                    element={
+                      <AdminRouteGuard requiredPermission="dashboard.read">
+                        <AdminLayout>
+                          <AdminProfilePage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="recovery"
+                    element={
+                      <AdminRouteGuard requiredPermission="support.read">
+                        <AdminLayout>
+                          <AdminRecoveryPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="team"
+                    element={
+                      <AdminRouteGuard requiredPermission="admins.read">
+                        <AdminLayout>
+                          <AdminTeamPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="certificates"
+                    element={
+                      <AdminRouteGuard requiredPermission="certificates.read">
+                        <AdminLayout>
+                          <AdminCertificatesPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="certificates/:certificateId"
+                    element={
+                      <AdminRouteGuard requiredPermission="certificates.read">
+                        <AdminLayout>
+                          <AdminCertificateDetailPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="corrections"
+                    element={
+                      <AdminRouteGuard requiredPermission="certificates.read">
+                        <AdminLayout>
+                          <AdminCorrectionsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="corrections/:requestId"
+                    element={
+                      <AdminRouteGuard requiredPermission="certificates.read">
+                        <AdminLayout>
+                          <AdminCorrectionsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="examinations"
+                    element={
+                      <AdminRouteGuard requiredPermission="examinations.read">
+                        <AdminLayout>
+                          <AdminExaminationsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="examinations/:attemptId"
+                    element={
+                      <AdminRouteGuard requiredPermission="examinations.read">
+                        <AdminLayout>
+                          <AdminExaminationsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="content"
+                    element={
+                      <AdminRouteGuard requiredPermission="content.read">
+                        <AdminLayout>
+                          <AdminContentPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="support"
+                    element={
+                      <AdminRouteGuard requiredPermission="support.read">
+                        <AdminLayout>
+                          <AdminSupportPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="support/:ticketId"
+                    element={
+                      <AdminRouteGuard requiredPermission="support.read">
+                        <AdminLayout>
+                          <AdminSupportPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="notifications"
+                    element={
+                      <AdminRouteGuard requiredPermission="notifications.read">
+                        <AdminLayout>
+                          <AdminNotificationsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="announcements"
+                    element={
+                      <AdminRouteGuard requiredPermission="notifications.read">
+                        <AdminLayout>
+                          <AdminAnnouncementsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="platform"
+                    element={
+                      <AdminRouteGuard requiredPermission="system.read">
+                        <AdminLayout>
+                          <AdminPlatformControlsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="analytics"
+                    element={
+                      <AdminRouteGuard requiredPermission="analytics.read">
+                        <AdminLayout>
+                          <AdminAnalyticsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="ai"
+                    element={
+                      <AdminRouteGuard requiredPermission="system.read">
+                        <AdminLayout>
+                          <AdminAiOpsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="python"
+                    element={
+                      <AdminRouteGuard requiredPermission="system.read">
+                        <AdminLayout>
+                          <AdminPythonMonitorPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="security"
+                    element={
+                      <AdminRouteGuard requiredPermission="audit.read">
+                        <AdminLayout>
+                          <AdminSecurityPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  <Route
+                    path="reports"
+                    element={
+                      <AdminRouteGuard requiredPermission="analytics.read">
+                        <AdminLayout>
+                          <AdminReportsPage />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                  {/* Legacy redirects */}
+                  <Route path="health" element={<Navigate to="/admin/system" replace />} />
+                  <Route path="settings" element={<Navigate to="/admin/profile" replace />} />
+                  <Route
+                    path="*"
+                    element={
+                      <AdminRouteGuard>
+                        <AdminLayout>
+                          <AdminNotFoundScreen />
+                        </AdminLayout>
+                      </AdminRouteGuard>
+                    }
+                  />
+                </Route>
+
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
             </Suspense>
