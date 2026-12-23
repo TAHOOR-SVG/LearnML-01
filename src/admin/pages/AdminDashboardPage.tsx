@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -127,8 +128,8 @@ export function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async (selectedRange: MetricsTimeRange) => {
-    setLoading(true);
+  const loadDashboard = useCallback(async (selectedRange: MetricsTimeRange, background=false) => {
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminDashboard(selectedRange);
@@ -139,6 +140,8 @@ export function AdminDashboardPage() {
       setLoading(false);
     }
   }, []);
+
+  useLiveRefresh('users account certificate support examination', () => loadDashboard(range,true), 0);
 
   useEffect(() => {
     void loadDashboard(range);
@@ -489,7 +492,7 @@ export function AdminDashboardPage() {
             <p className="font-semibold text-[#141329]">Data transparency note</p>
             <p>
               User directory source: <code className="font-mono">{data.dataSources.userDirectory.source}</code> ({data.dataSources.userDirectory.totalRecords} records).
-              Full Firebase Auth user enumeration and server-wide Firestore lesson totals require optional GCP IAM roles and are reported honestly as unavailable rather than estimated.
+              {data.dataSources.userDirectory.note}
             </p>
           </div>
         </div>

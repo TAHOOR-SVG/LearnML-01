@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, RefreshCw, RotateCcw, Search } from 'lucide-react';
@@ -42,8 +43,8 @@ export function AdminExaminationsPage() {
     window.setTimeout(() => setToast(null), 4500);
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (background=false) => {
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminExams({ page, limit: 25, status, search: attemptId || search });
@@ -56,6 +57,8 @@ export function AdminExaminationsPage() {
       setLoading(false);
     }
   }, [page, status, search, attemptId]);
+
+  useLiveRefresh('examination certificate', () => load(true), 60);
 
   useEffect(() => {
     void load();

@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -48,8 +49,8 @@ export function AdminUsersPage() {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const loadUsers = useCallback(async () => {
-    setLoading(true);
+  const loadUsers = useCallback(async (background=false) => {
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminUsers({
@@ -69,6 +70,8 @@ export function AdminUsersPage() {
       setLoading(false);
     }
   }, [certifiedOnly, limit, page, role, searchQuery, sortBy, sortOrder, status]);
+
+  useLiveRefresh('users certificate account', () => loadUsers(true), 90);
 
   useEffect(() => {
     void loadUsers();
@@ -102,7 +105,7 @@ export function AdminUsersPage() {
             Users Directory
           </h1>
           <p className="text-sm text-[#5C5A76] mt-1">
-            Read-only learner directory aggregating server records and certificates.
+            Accounts, learning activity and certificates matched by user ID.
           </p>
         </div>
         <button
@@ -236,11 +239,11 @@ export function AdminUsersPage() {
             <div className="w-12 h-12 mx-auto mb-3 rounded-xl bg-[#F5F2FB] border border-[#E4E0F0] flex items-center justify-center">
               <Users className="w-5 h-5 text-[#5C5A76]" />
             </div>
-            <h2 className="text-base font-bold text-[#141329]">No matching user records</h2>
+            <h2 className="text-base font-bold text-[#141329]">{data?.discoveryStatus?.firebaseAuthListAvailable ? 'No matching accounts' : 'No matching records in connected sources'}</h2>
             <p className="text-xs text-[#5C5A76] max-w-md mx-auto mt-1">
               {searchQuery || role !== 'all' || status !== 'all' || certifiedOnly
                 ? 'Try adjusting your search or filter criteria.'
-                : 'No users have been recorded in server storage or certification records yet. Zero fake accounts are generated.'}
+                : 'See the connection status above. Missing sources can hide existing accounts.'}
             </p>
           </div>
         ) : (

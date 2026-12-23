@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, ExternalLink, RefreshCw, Search } from 'lucide-react';
@@ -29,8 +30,8 @@ export function AdminCertificatesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (background=false) => {
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminCertificates({ page, limit: 25, status, search });
@@ -43,6 +44,8 @@ export function AdminCertificatesPage() {
       setLoading(false);
     }
   }, [page, status, search]);
+
+  useLiveRefresh('certificate', () => load(true), 60);
 
   useEffect(() => {
     void load();

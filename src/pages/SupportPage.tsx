@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../services/liveRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, LifeBuoy, Plus, Send, Star } from 'lucide-react';
@@ -40,9 +41,9 @@ export const SupportPage: React.FC<{ createMode?: boolean }> = ({ createMode = f
   const [rating, setRating] = useState(5);
   const [busy, setBusy] = useState(false);
 
-  const loadList = useCallback(async () => {
+  const loadList = useCallback(async (background=false) => {
     if (!firebaseUser) return;
-    setLoading(true);
+    if (!background) setLoading(true);
     setError('');
     try {
       const { response } = await fetchWithAuthRetry('/api/support/tickets', { method: 'GET' }, { user: firebaseUser });
@@ -60,9 +61,9 @@ export const SupportPage: React.FC<{ createMode?: boolean }> = ({ createMode = f
   }, [firebaseUser]);
 
   const loadDetail = useCallback(
-    async (id: string) => {
+    async (id: string, background=false) => {
       if (!firebaseUser) return;
-      setLoading(true);
+      if (!background) setLoading(true);
       setError('');
       try {
         const { response } = await fetchWithAuthRetry(
@@ -93,6 +94,8 @@ export const SupportPage: React.FC<{ createMode?: boolean }> = ({ createMode = f
       setLoading(false);
     }
   }, [ticketId, createMode, loadDetail, loadList]);
+
+  useLiveRefresh('support', () => ticketId ? loadDetail(ticketId,true) : createMode ? undefined : loadList(true), 35);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

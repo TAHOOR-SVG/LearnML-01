@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, MessageSquare, RefreshCw, XCircle } from 'lucide-react';
@@ -35,8 +36,8 @@ export function AdminCorrectionsPage() {
     window.setTimeout(() => setToast(null), 4500);
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (background=false) => {
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminCorrections(statusFilter);
@@ -47,6 +48,8 @@ export function AdminCorrectionsPage() {
       setLoading(false);
     }
   }, [statusFilter]);
+
+  useLiveRefresh('certificate', () => load(true), 60);
 
   useEffect(() => {
     void load();

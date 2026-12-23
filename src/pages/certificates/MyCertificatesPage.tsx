@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -84,9 +85,9 @@ export const MyCertificatesPage: React.FC = () => {
     }
   }
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background=false) => {
     if (authLoading) {
-      setLoading(true);
+      if (!background) setLoading(true);
       setError('');
       return;
     }
@@ -97,7 +98,7 @@ export const MyCertificatesPage: React.FC = () => {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!background) setLoading(true);
     setError('');
     try {
       const [res, corrRes] = await Promise.all([
@@ -130,6 +131,8 @@ export const MyCertificatesPage: React.FC = () => {
       requestIdRef.current += 1;
     };
   }, [load]);
+
+  useLiveRefresh('certificate', () => load(true), 60);
 
   const copyText = async (key: string, value: string) => {
     try {

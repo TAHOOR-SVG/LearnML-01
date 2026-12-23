@@ -1,3 +1,5 @@
+import { watchRevisions } from './liveRefresh';
+import { fetchWithAuthRetry } from './authFetch';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   EmailAuthProvider,
@@ -123,6 +125,7 @@ let recentReset: { email: string; until: number; promise: Promise<void> } | unde
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  useEffect(() => firebaseUser?.uid ? watchRevisions(firebaseUser.uid) : undefined, [firebaseUser?.uid]);
   const [loading, setLoading] = useState<boolean>(true);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(hasConfig ? 'offline' : 'local');
   const [persistenceMode, setPersistenceModeState] = useState<AuthPersistenceMode>(() =>
@@ -157,6 +160,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFirebaseUser(fbUser);
         if (fbUser) {
           setSyncStatus('synced');
+          // No user fields in the request body. The server resolves the verified identity.
+          void fetchWithAuthRetry('/api/account/session', {method:'POST'}, {user:fbUser}).catch(()=>undefined);
           if (db) {
             try {
               const userDocRef = doc(db, 'users', fbUser.uid);

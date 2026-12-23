@@ -6,6 +6,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Opaque invalidation revisions only. All actual data stays behind its authorized API.
+    match /learnbitLive/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+    match /learnbitBroadcast/current {
+      allow get: if request.auth != null;
+      allow list, write: if false;
+    }
+
     // Startup connection validation document
     match /test/connection {
       allow get: if true;

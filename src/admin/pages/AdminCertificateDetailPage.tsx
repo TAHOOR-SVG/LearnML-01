@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -50,9 +51,9 @@ export function AdminCertificateDetailPage() {
     window.setTimeout(() => setToast(null), 4500);
   };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background=false) => {
     if (!certificateId) return;
-    setLoading(true);
+    if (!background) setLoading(true);
     setError(null);
     try {
       const res = await fetchAdminCertificateDetail(certificateId);
@@ -67,6 +68,8 @@ export function AdminCertificateDetailPage() {
       setLoading(false);
     }
   }, [certificateId]);
+
+  useLiveRefresh('certificate', () => load(true), 60);
 
   useEffect(() => {
     void load();

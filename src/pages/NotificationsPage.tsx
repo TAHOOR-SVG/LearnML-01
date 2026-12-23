@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../services/liveRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
@@ -18,9 +19,9 @@ export const NotificationsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background=false) => {
     if (!firebaseUser) return;
-    setLoading(true);
+    if (!background) setLoading(true);
     setError('');
     try {
       const { response } = await fetchWithAuthRetry('/api/notifications', { method: 'GET' }, { user: firebaseUser });
@@ -33,6 +34,8 @@ export const NotificationsPage: React.FC = () => {
       setLoading(false);
     }
   }, [firebaseUser]);
+
+  useLiveRefresh('*', () => load(true), 60);
 
   useEffect(() => {
     void load();

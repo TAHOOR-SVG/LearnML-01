@@ -1,3 +1,11 @@
+import { signalChange, cloudEnabled, readAccounts, lookupAccount, probeCloud } from './cloudDirectory';
+
+async function mapBounded<T,R>(rows:T[], fn:(row:T)=>Promise<R>) {
+  const out:R[]=[];
+  for(let i=0;i<rows.length;i+=10) out.push(...await Promise.all(rows.slice(i,i+10).map(fn)));
+  return out;
+}
+
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {
@@ -96,6 +104,7 @@ interface AdminAuditIndex {
 }
 
 export interface RegisteredUserRecord {
+  emailVerified?: boolean;
   uid: string;
   email: string;
   displayName: string;
@@ -187,6 +196,14 @@ export class AdminStore {
     this.persistenceMode = this.backend.mode;
     this.certStore = options?.certStore || defaultCertStore;
     this.quotaStore = options?.quotaStore || defaultQuotaStore;
+  }
+
+  async signalStaff(topic: string) {
+    if (!cloudEnabled()) return;
+    try {
+      const members = await this.listAdminMemberships();
+      await signalChange(members.filter(m=>m.status==='ACTIVE').map(m=>m.uid), topic);
+    } catch { /* A failed invalidation must not undo a committed operation. */ }
   }
 
   getPersistenceMode(): StoragePersistenceMode {
@@ -587,6 +604,7 @@ export class AdminStore {
       updatedBy: actorUid,
     };
     await this.backend.setJSON(this.settingsKey(), updated);
+    await signalChange([], 'platform', true);
     return updated;
   }
 
@@ -991,33 +1009,43 @@ export class AdminStore {
     course?: string;
     dailyLearningGoal?: number;
   }): Promise<void> {
-    if (!user.uid) return;
-    try {
-      const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-        users: {},
+    if (!user.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(user.uid)) return;
+    const saved = await this.changeUser(user.uid, existing => {
+      const now = Date.now();
+      if (existing && existing.email === user.email && now - Date.parse(existing.lastActiveAt) < 900000) return;
+      return {
+        ...existing,
+        uid:user.uid,
+        email:user.email,
+        displayName:existing?.displayName || user.displayName || 'Learner',
+        photoURL:existing?.photoURL || user.photoURL,
+        createdAt:existing?.createdAt || new Date(now).toISOString(),
+        lastActiveAt:new Date(now).toISOString(),
+        role:this.isSuperAdmin(user.uid) ? 'admin' : existing?.role || user.role || 'student',
+        status:existing?.status || user.status || 'active',
+        institution:existing?.institution || user.institution,
+        course:existing?.course || user.course,
+        dailyLearningGoal:existing?.dailyLearningGoal || user.dailyLearningGoal,
       };
-      const nowIso = new Date().toISOString();
-      const existing = dir.users[user.uid];
-      const isSuper = this.isSuperAdmin(user.uid);
+    }, false);
+    if (saved) await this.signalStaff("users");
+  }
 
-      dir.users[user.uid] = {
-        uid: user.uid,
-        email: user.email || existing?.email || '',
-        displayName: user.displayName || existing?.displayName || 'Learner',
-        photoURL: user.photoURL || existing?.photoURL,
-        createdAt: existing?.createdAt || nowIso,
-        lastActiveAt: nowIso,
-        role: isSuper ? 'admin' : user.role || existing?.role || 'student',
-        status: user.status || existing?.status || 'active',
-        institution: user.institution || existing?.institution,
-        course: user.course || existing?.course,
-        dailyLearningGoal: user.dailyLearningGoal || existing?.dailyLearningGoal,
-      };
-
-      await this.backend.setJSON(this.usersDirectoryKey(), dir);
-    } catch {
-      // Non-blocking
+  // Never overwrite a concurrent sign-in, suspension, flag or profile change.
+  private async changeUser(uid:string, change:(record:RegisteredUserRecord|undefined)=>RegisteredUserRecord|undefined, discover=true) {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return null;
+    const key=this.usersDirectoryKey();
+    for(let i=0;i<8;i++) {
+      const snapshot=await this.backend.getWithETag<UserDirectoryRecord>(key);
+      const users=snapshot?.data.users || {};
+      const before=Object.hasOwn(users,uid) ? users[uid] : discover ? await lookupAccount(uid) : undefined;
+      const next=change(before && {...before});
+      if (!next) return null;
+      const result=await this.backend.setJSON(key,{users:{...users,[uid]:next}},
+        snapshot ? {onlyIfMatch:snapshot.etag} : {onlyIfNew:true});
+      if(result.modified) return next;
     }
+    throw new Error('Directory changed concurrently. Retry the operation.');
   }
 
   /**
@@ -1065,11 +1093,14 @@ export class AdminStore {
    * Loads real users by merging the server user directory with UIDs discovered
    * from authoritative certification records. Never seeds fake users.
    */
-  private async collectRealUsers(): Promise<{
+  private async collectRealUsers(includeAuth = false): Promise<{
     records: Array<RegisteredUserRecord & { source: 'directory' | 'certification_store' }>;
     certByUid: Map<string, StoredCertificate[]>;
     blobDirectoryCount: number;
     certStoreDiscoveredUids: number;
+    activityUids: Set<string>;
+    authComplete: boolean;
+    discoveryMessage: string;
   }> {
     const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
       users: {},
@@ -1083,11 +1114,24 @@ export class AdminStore {
     const certByUid = new Map<string, StoredCertificate[]>();
     let certStoreDiscoveredUids = 0;
 
-    try {
-      const certKeys = await this.certStore.getBackend().list('cert/');
-      for (const k of certKeys) {
-        if (!k.startsWith('cert/')) continue;
-        const c = await this.certStore.getBackend().getJSON<StoredCertificate>(k);
+    const storage=this.certStore.getBackend();
+    const [accounts, certificates, attempts, progress] = await Promise.all([
+      includeAuth && cloudEnabled() ? readAccounts().catch(()=>null) : null,
+      storage.list('cert/'), storage.list('user-exams/'), storage.list('progress/')
+    ]);
+    for(const account of accounts?.accounts || []) {
+      if(!account.uid) continue;
+      const local=recordMap.get(account.uid);
+      recordMap.set(account.uid,{
+        ...account,...local, email:account.email, emailVerified:account.emailVerified,
+        displayName:local?.displayName || account.displayName || 'Learner',
+        createdAt:account.createdAt || local?.createdAt || '',
+        status:account.status==='suspended' ? 'suspended' : local?.status || 'active',
+        role:this.isSuperAdmin(account.uid) ? 'admin' : local?.role || 'student',source:'directory'
+      });
+    }
+    const certs=await mapBounded(certificates, k=>storage.getJSON<StoredCertificate>(k));
+    for(const c of certs) {
         if (!c || c.isSample || !c.uid) continue;
 
         const existingCerts = certByUid.get(c.uid) || [];
@@ -1109,12 +1153,24 @@ export class AdminStore {
             source: 'certification_store',
           });
         }
-      }
-    } catch {
-      // Safe fallback if cert store list is temporarily unavailable
     }
-
+    const activityUids=new Set<string>();
+    for (const key of [...attempts,...progress]) {
+      const uid=key.split('/')[1];
+      if(!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
+      activityUids.add(uid);
+      if(recordMap.has(uid)) continue;
+      recordMap.set(uid,{uid,email:'',displayName:'Learner',createdAt:'',lastActiveAt:'',
+        role:this.isSuperAdmin(uid)?'admin':'student',status:'active',source:'certification_store'});
+    }
+    const scope=storage.mode==='netlify_blobs' ? 'Server records' : 'Preview storage (production certificates are separate)';
+    const discoveryMessage=accounts?.complete
+      ? 'Firebase Auth connected · '+accounts.accounts.length+' accounts. '+scope+' merged by UID.'
+      : scope+' · Partial directory. '+(accounts?'Firebase listing reached its 5,000 account limit.':
+        !includeAuth?'Firebase listing requires sensitive user access.':cloudEnabled()?'Firebase Auth listing failed. Check the server identity and Auth read permission.':
+        'Firebase Admin credentials are missing. Accounts without server activity may be absent.');
     return {
+      activityUids, authComplete:!!accounts?.complete, discoveryMessage,
       records: Array.from(recordMap.values()),
       certByUid,
       blobDirectoryCount,
@@ -1127,6 +1183,7 @@ export class AdminStore {
    * sorting, and cursor pagination (10/25/50/100). Never fabricates users.
    */
   async getUsers(options?: {
+    includeAuth?: boolean;
     search?: string;
     role?: string;
     status?: string;
@@ -1139,8 +1196,8 @@ export class AdminStore {
     sortBy?: 'createdAt' | 'lastActiveAt' | 'displayName';
     sortOrder?: 'asc' | 'desc';
   }): Promise<AdminUsersListResponse> {
-    const { records, certByUid, blobDirectoryCount, certStoreDiscoveredUids } =
-      await this.collectRealUsers();
+    const { records, certByUid, activityUids, blobDirectoryCount, certStoreDiscoveredUids, authComplete, discoveryMessage } =
+      await this.collectRealUsers(options?.includeAuth);
 
     let userEntries = [...records];
 
@@ -1229,53 +1286,19 @@ export class AdminStore {
       ? Buffer.from(String(offset + paginatedSlice.length), 'utf8').toString('base64url')
       : null;
 
-    const enrichedList: AdminUserListItem[] = await Promise.all(
-      paginatedSlice.map(async (u) => {
-        try {
-          const [certs, exams, elig] = await Promise.all([
-            this.certStore.listUserCertificates(u.uid),
-            this.certStore.getExamHistory(u.uid),
-            this.certStore.checkEligibility(u.uid, true, ML_FOUNDATIONS_COURSE_ID),
-          ]);
-          const nonSampleCerts = certs.filter((c) => !c.isSample);
-          return {
-            uid: u.uid,
-            email: u.email,
-            displayName: u.displayName,
-            createdAt: u.createdAt,
-            lastActiveAt: u.lastActiveAt || null,
-            role: u.role,
-            status: u.status,
-            suspensionReason: u.suspensionReason,
-            flagged: Boolean(u.flagged),
-            flagReason: u.flagReason,
-            completedLessonsCount: elig.completedLessonsCount || 0,
-            examAttemptsCount: exams.length,
-            certificatesCount: nonSampleCerts.length,
-            hasCertificate: nonSampleCerts.some((c) => c.status === 'valid'),
-            source: u.source,
-          };
-        } catch {
-          return {
-            uid: u.uid,
-            email: u.email,
-            displayName: u.displayName,
-            createdAt: u.createdAt,
-            lastActiveAt: u.lastActiveAt || null,
-            role: u.role,
-            status: u.status,
-            suspensionReason: u.suspensionReason,
-            flagged: Boolean(u.flagged),
-            flagReason: u.flagReason,
-            completedLessonsCount: 0,
-            examAttemptsCount: 0,
-            certificatesCount: 0,
-            hasCertificate: false,
-            source: u.source,
-          };
-        }
-      }),
-    );
+    const enrichedList: AdminUserListItem[] = await mapBounded(paginatedSlice, async u => {
+      const certs=certByUid.get(u.uid) || [];
+      const snapshot=activityUids.has(u.uid) ? await this.certStore.readLearningSnapshot(u.uid) : undefined;
+      return {
+        uid:u.uid, email:u.email, emailVerified:u.emailVerified,
+        displayName:u.displayName, createdAt:u.createdAt, lastActiveAt:u.lastActiveAt || null,
+        role:u.role, status:u.status, suspensionReason:u.suspensionReason,
+        flagged:Boolean(u.flagged), flagReason:u.flagReason,
+        completedLessonsCount:snapshot?.progress?.completedLessonKeys?.length || 0,
+        examAttemptsCount:snapshot?.attempts.length || 0,
+        certificatesCount:certs.length, hasCertificate:certs.some(c=>c.status==='valid'), source:u.source,
+      };
+    });
 
     return {
       users: enrichedList,
@@ -1288,9 +1311,8 @@ export class AdminStore {
       discoveryStatus: {
         blobDirectoryCount,
         certStoreDiscoveredUids,
-        firebaseAuthListAvailable: false,
-        message:
-          'Showing accounts recorded in Learnbit server storage and certification records. Full Firebase Auth user listing requires server-side Firebase Admin IAM credentials (roles/firebaseauth.viewer).',
+        firebaseAuthListAvailable: authComplete,
+        message: discoveryMessage,
       },
     };
   }
@@ -1299,33 +1321,31 @@ export class AdminStore {
    * Retrieves privacy-preserving read-only user workspace record.
    * Returns null if the UID does not exist in any Learnbit server store.
    */
-  async getUserDetail(uid: string): Promise<AdminUserDetailResponse | null> {
+  async getUserDetail(uid: string, includeAuth = false): Promise<AdminUserDetailResponse | null> {
     if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return null;
 
     const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
       users: {},
     };
-    const tracked = dir.users[uid];
+    const local = Object.hasOwn(dir.users,uid) ? dir.users[uid] : undefined;
+    const account = includeAuth ? await lookupAccount(uid).catch(()=>undefined) : undefined;
+    const tracked = account ? {...account,...local,email:account.email,createdAt:account.createdAt || local?.createdAt || '',
+      role:this.isSuperAdmin(uid) ? 'admin' as const : local?.role || account.role,
+      status:account.status === 'suspended' ? account.status : local?.status || account.status} : local;
 
-    const [certs, exams, elig, usage, notes] = await Promise.all([
-      this.certStore.listUserCertificates(uid).catch(() => []),
-      this.certStore.getExamHistory(uid).catch(() => []),
-      this.certStore.checkEligibility(uid, true, ML_FOUNDATIONS_COURSE_ID).catch(() => null),
+    const [certs, snapshot, usage, notes] = await Promise.all([
+      this.certStore.listUserCertificates(uid),
+      this.certStore.readLearningSnapshot(uid),
       this.quotaStore.getUsage(`user_${uid}`).catch(() => null),
-      this.getUserNotes(uid).catch(() => []),
+      this.getUserNotes(uid),
     ]);
-
+    const {attempts:exams,progress:elig}=snapshot;
     const nonSampleCerts = certs.filter((c) => !c.isSample);
-    const hasProgress = Boolean(elig && (elig.completedLessonsCount > 0 || elig.confirmedCertificateName));
-
-    if (!tracked && nonSampleCerts.length === 0 && exams.length === 0 && !hasProgress) {
-      return null;
-    }
-
+    if (!tracked && !nonSampleCerts.length && !exams.length && !elig) return null;
     const program = getProgramById(ML_FOUNDATIONS_COURSE_ID);
     const requiredLessonsCount = program?.requiredLessonKeys.length || 136;
-    const completedLessonsCount = elig?.completedLessonsCount || 0;
-    const completionPercent = elig?.lessonCompletionPercent || 0;
+    const completedLessonsCount = elig?.completedLessonKeys?.length || 0;
+    const completionPercent = Math.min(100,Math.round(100*completedLessonsCount/requiredLessonsCount));
 
     // Include only relevant audit events targeting this user
     const userAudit = await this.getAuditLogs({ page: 1, limit: 25 });
@@ -1342,6 +1362,7 @@ export class AdminStore {
       profile: {
         uid,
         email: tracked?.email || '',
+        emailVerified:account?.emailVerified ?? tracked?.emailVerified,
         displayName:
           tracked?.displayName ||
           nonSampleCerts[0]?.recipientName ||
@@ -1369,12 +1390,12 @@ export class AdminStore {
         completedLessonsCount,
         requiredLessonsCount,
         completionPercent,
-        completedLessonKeys: [],
+        completedLessonKeys: elig?.completedLessonKeys || [],
         completedActivityIds: elig?.completedActivityIds || [],
         confirmedCertificateName: elig?.confirmedCertificateName || null,
         dataAvailabilityNote:
           completedLessonsCount === 0
-            ? 'Lesson-level completion synced to client Firestore is not directly readable without server-side Firestore IAM permissions. Server-recorded certification progress is shown here.'
+            ? 'Showing progress recorded by the certification service.'
             : undefined,
       },
       exams: exams.map((e) => ({
@@ -1430,7 +1451,8 @@ export class AdminStore {
     const namedDatabaseId =
       fbCfg.firestoreDatabaseId || 'ai-studio-learnml-f3841504-6597-4aa5-a0ce-c538f6b09006';
     const hasBootstrapUid = Boolean(this.getSuperAdminUid());
-    const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+    const hasGemini = Boolean(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY);
+    const checks = await probeCloud();
     const adminStoreMode = this.persistenceMode;
     const certStoreMode = this.certStore.getPersistenceMode();
 
@@ -1483,13 +1505,12 @@ export class AdminStore {
       {
         id: 'firebase-admin-iam',
         name: 'Firebase Admin IAM (Auth List / Server Firestore)',
-        status: 'CONFIGURATION_REQUIRED',
-        configured: false,
-        connectivityVerified: false,
-        summary:
-          'Optional server-side IAM access is not configured. Student app continues operating via client SDK and security rules.',
-        recoveryHint:
-          'Requires a user-owned GCP project with roles/firebaseauth.viewer and roles/datastore.viewer granted to the server identity.',
+        status: checks.auth ? 'HEALTHY' : cloudEnabled() ? 'UNAVAILABLE' : 'CONFIGURATION_REQUIRED',
+        configured: cloudEnabled(),
+        connectivityVerified: checks.auth,
+        summary: checks.auth ? 'Firebase Authentication account listing verified.' :
+          cloudEnabled() ? 'Account listing failed.' : 'Only session, learning and certificate records are available.',
+        recoveryHint: checks.auth ? undefined : 'Configure the server identity with Firebase Authentication Viewer access.',
         checkedAt: nowIso,
       },
       {
@@ -1529,12 +1550,10 @@ export class AdminStore {
       {
         id: 'named-firestore',
         name: 'Named Firestore Database Binding',
-        status: namedDatabaseId ? 'UNKNOWN' : 'CONFIGURATION_REQUIRED',
-        configured: Boolean(namedDatabaseId),
-        connectivityVerified: false,
-        summary: namedDatabaseId
-          ? 'Target database ID is configured in firebase-applet-config.json (server-side live ping requires IAM).'
-          : 'Named Firestore database ID is missing.',
+        status: checks.firestore ? 'HEALTHY' : cloudEnabled() ? 'UNAVAILABLE' : 'CONFIGURATION_REQUIRED',
+        configured: cloudEnabled() && Boolean(namedDatabaseId),
+        connectivityVerified: checks.firestore,
+        summary: checks.firestore ? 'Named database read verified.' : 'Server read access to the named database has not been verified.',
         details: `Database ID: ${namedDatabaseId}`,
         checkedAt: nowIso,
       },
@@ -1595,7 +1614,7 @@ export class AdminStore {
     customTo?: string,
   ): Promise<AdminDashboardResponse> {
     const { windowStartMs, windowEndMs, days } = this.resolveTimeWindow(range, customFrom, customTo);
-    const { records: allUsers, certByUid, blobDirectoryCount, certStoreDiscoveredUids } =
+    const { records: allUsers, certByUid, activityUids, blobDirectoryCount, certStoreDiscoveredUids, authComplete, discoveryMessage } =
       await this.collectRealUsers();
 
     const activeLearnersInWindow = allUsers.filter((u) => {
@@ -1675,16 +1694,12 @@ export class AdminStore {
       }
     }
 
-    for (const u of allUsers) {
-      try {
-        const [history, elig] = await Promise.all([
-          this.certStore.getExamHistory(u.uid),
-          this.certStore.checkEligibility(u.uid, true, ML_FOUNDATIONS_COURSE_ID),
-        ]);
-        if (elig && elig.completedLessonsCount > 0) {
-          hasAnyServerLessonData = true;
-          totalServerLessonsCompleted += elig.completedLessonsCount;
-        }
+    await mapBounded([...activityUids], async uid => {
+      const { attempts:history, progress } = await this.certStore.readLearningSnapshot(uid);
+      if (progress?.completedLessonKeys?.length) {
+        hasAnyServerLessonData = true;
+        totalServerLessonsCompleted += progress.completedLessonKeys.length;
+      }
         for (const att of history) {
           if (att.status === 'in_progress') examsInProgress += 1;
           const attMs = Date.parse(att.startedAt);
@@ -1696,10 +1711,7 @@ export class AdminStore {
             if (buckets[dKey]) buckets[dKey].examsAttempted += 1;
           }
         }
-      } catch {
-        // Safe iteration
-      }
-    }
+    });
 
     const [corrections, openTickets, recoveryReqs, activityRes, health] = await Promise.all([
       this.getCorrectionRequests({ status: 'pending' }).catch(() => []),
@@ -1726,10 +1738,7 @@ export class AdminStore {
           value: allUsers.length,
           available: true,
           deltaPercent: null,
-          trackingNote:
-            allUsers.length === 0
-              ? 'No users tracked in server storage yet.'
-              : `${blobDirectoryCount} directory + ${certStoreDiscoveredUids} discovered from certificates.`,
+          trackingNote: discoveryMessage,
         },
         activeLearnersInWindow: {
           value: activeLearnersInWindow.length,
@@ -1803,8 +1812,8 @@ export class AdminStore {
         userDirectory: {
           source: this.persistenceMode,
           totalRecords: allUsers.length,
-          authListUsersAvailable: false,
-          note: 'Combining server directory and certification records. Full Firebase Auth listing requires Admin IAM.',
+          authListUsersAvailable: authComplete,
+          note: discoveryMessage,
         },
         certificationStore: {
           mode: this.certStore.getPersistenceMode(),
@@ -1955,20 +1964,17 @@ export class AdminStore {
     if (status === 'suspended' && this.getSuperAdminUid() && uid === this.getSuperAdminUid()) {
       throw new Error('Bootstrap Super Admin cannot be suspended.');
     }
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    const user = dir.users[uid];
+    const user = await this.changeUser(uid, user => {
+      if (!user) return;
+      user.status = status;
+      user.suspensionReason = status === 'suspended' ? reason || undefined : undefined;
+      if (status === 'suspended') {
+        markUidTokensRevokedLocally(uid);
+        user.revokedSessionsAt = new Date().toISOString();
+      }
+      return user;
+    });
     if (!user) return null;
-
-    user.status = status;
-    user.suspensionReason = status === 'suspended' ? reason || undefined : undefined;
-    if (status === 'suspended') {
-      markUidTokensRevokedLocally(uid);
-      user.revokedSessionsAt = new Date().toISOString();
-    }
-
-    await this.backend.setJSON(this.usersDirectoryKey(), dir);
     if (actorUid) {
       await this.logAuditEvent({
         timestamp: new Date().toISOString(),
@@ -2005,16 +2011,13 @@ export class AdminStore {
     actorUid?: string,
     actor?: { email?: string; role?: string },
   ): Promise<RegisteredUserRecord | null> {
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    const user = dir.users[uid];
+    const user = await this.changeUser(uid, user => {
+      if (!user) return;
+      user.flagged = flagged;
+      user.flagReason = flagged ? reason || 'Flagged for administrative review' : undefined;
+      return user;
+    });
     if (!user) return null;
-
-    user.flagged = flagged;
-    user.flagReason = flagged ? reason || 'Flagged for administrative review' : undefined;
-
-    await this.backend.setJSON(this.usersDirectoryKey(), dir);
     if (actorUid) {
       await this.logAuditEvent({
         timestamp: new Date().toISOString(),
@@ -2345,26 +2348,23 @@ export class AdminStore {
     actorUid?: string,
     actor?: { email?: string; role?: string },
   ): Promise<RegisteredUserRecord | null> {
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    const user = dir.users[uid];
+    const user = await this.changeUser(uid, user => {
+      if (!user) return;
+      if (typeof updates.displayName === 'string' && updates.displayName.trim()) {
+        user.displayName = updates.displayName.trim();
+      }
+      if (typeof updates.institution === 'string') user.institution = updates.institution.trim();
+      if (typeof updates.course === 'string') user.course = updates.course.trim();
+      if (typeof updates.yearOfStudy === 'string') user.yearOfStudy = updates.yearOfStudy.trim();
+      if (typeof updates.learningObjective === 'string') user.learningObjective = updates.learningObjective.trim();
+      if (typeof updates.experienceLevel === 'string') user.experienceLevel = updates.experienceLevel.trim();
+      if (typeof updates.preferredLanguage === 'string') user.preferredLanguage = updates.preferredLanguage.trim();
+      if (typeof updates.dailyLearningGoal === 'number' && updates.dailyLearningGoal > 0) {
+        user.dailyLearningGoal = updates.dailyLearningGoal;
+      }
+      return user;
+    });
     if (!user) return null;
-
-    if (typeof updates.displayName === 'string' && updates.displayName.trim()) {
-      user.displayName = updates.displayName.trim();
-    }
-    if (typeof updates.institution === 'string') user.institution = updates.institution.trim();
-    if (typeof updates.course === 'string') user.course = updates.course.trim();
-    if (typeof updates.yearOfStudy === 'string') user.yearOfStudy = updates.yearOfStudy.trim();
-    if (typeof updates.learningObjective === 'string') user.learningObjective = updates.learningObjective.trim();
-    if (typeof updates.experienceLevel === 'string') user.experienceLevel = updates.experienceLevel.trim();
-    if (typeof updates.preferredLanguage === 'string') user.preferredLanguage = updates.preferredLanguage.trim();
-    if (typeof updates.dailyLearningGoal === 'number' && updates.dailyLearningGoal > 0) {
-      user.dailyLearningGoal = updates.dailyLearningGoal;
-    }
-
-    await this.backend.setJSON(this.usersDirectoryKey(), dir);
     if (actorUid) {
       await this.logAuditEvent({
         timestamp: new Date().toISOString(),
@@ -2389,14 +2389,12 @@ export class AdminStore {
     actorUid?: string,
     actor?: { email?: string; role?: string },
   ): Promise<boolean> {
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    const user = dir.users[uid];
+    const user = await this.changeUser(uid, user => {
+      if (!user) return;
+      user.aiRestricted = restricted;
+      return user;
+    });
     if (!user) return false;
-
-    user.aiRestricted = restricted;
-    await this.backend.setJSON(this.usersDirectoryKey(), dir);
 
     if (actorUid) {
       await this.logAuditEvent({
@@ -2433,13 +2431,7 @@ export class AdminStore {
     actor?: { email?: string; role?: string },
   ): Promise<void> {
     markUidTokensRevokedLocally(uid);
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    if (dir.users[uid]) {
-      dir.users[uid].revokedSessionsAt = new Date().toISOString();
-      await this.backend.setJSON(this.usersDirectoryKey(), dir);
-    }
+    await this.changeUser(uid, user => user && ({...user, revokedSessionsAt:new Date().toISOString()}));
     if (actorUid) {
       await this.logAuditEvent({
         timestamp: new Date().toISOString(),
@@ -2484,53 +2476,11 @@ export class AdminStore {
     };
     const userMap = dir.users;
 
-    // Collect all certificate IDs from all known users
-    const certIdSet = new Set<string>();
-    const certList: StoredCertificate[] = [];
-
-    // Also check direct cert/ keys from backend if available
-    try {
-      const keys = await this.certStore.getBackend().list('cert/');
-      for (const k of keys) {
-        if (k.startsWith('cert/')) {
-          const cid = k.slice(5).trim().toUpperCase();
-          if (cid) certIdSet.add(cid);
-        }
-      }
-    } catch {
-      // Fallback to user iteration
-    }
-
-    // Also pull from user lists to ensure completeness
-    for (const u of Object.values(userMap)) {
-      try {
-        const uCerts = await this.certStore.listUserCertificates(u.uid);
-        for (const c of uCerts) {
-          if (!c.isSample) {
-            certIdSet.add(c.certificateId);
-            certList.push(c);
-          }
-        }
-      } catch {
-        // Safe iteration
-      }
-    }
-
-    // Load any remaining certificates in set
-    const seenIds = new Set(certList.map((c) => c.certificateId));
-    for (const cid of certIdSet) {
-      if (!seenIds.has(cid)) {
-        try {
-          const c = await this.certStore.getBackend().getJSON<StoredCertificate>(`cert/${cid}`);
-          if (c && !c.isSample) {
-            certList.push(c);
-            seenIds.add(c.certificateId);
-          }
-        } catch {
-          // Safe lookup
-        }
-      }
-    }
+    // Read authoritative records directly. An unavailable registry must not appear empty.
+    const storage=this.certStore.getBackend();
+    const keys=await storage.list('cert/');
+    const certList=(await mapBounded(keys,k=>storage.getJSON<StoredCertificate>(k)))
+      .filter((c): c is StoredCertificate=>!!c && !c.isSample);
 
     // Transform to AdminCertificateListItem
     let mapped: AdminCertificateListItem[] = certList.map((c) => {
@@ -3106,16 +3056,18 @@ export class AdminStore {
     const userMap = dir.users;
     let list: AdminExamAttemptListItem[] = [];
 
-    for (const u of Object.values(userMap)) {
-      try {
-        const history = await this.certStore.getExamHistory(u.uid);
+    const keys=await this.certStore.getBackend().list('user-exams/');
+    const uids=[...new Set(keys.map(k=>k.split('/')[1]).filter(uid=>/^[a-zA-Z0-9_-]{1,128}$/.test(uid)))];
+    await mapBounded(uids, async uid => {
+      const u=userMap[uid];
+      const {attempts:history}=await this.certStore.readLearningSnapshot(uid);
         for (const e of history) {
           const prog = getProgramById(e.courseId);
           list.push({
             attemptId: e.attemptId,
-            uid: u.uid,
-            userEmail: u.email,
-            recipientName: u.displayName,
+            uid,
+            userEmail: u?.email,
+            recipientName: u?.displayName || e.confirmedName || 'Learner',
             courseId: e.courseId,
             courseTitle: prog?.title || 'Machine Learning Foundations',
             status: e.status,
@@ -3125,15 +3077,10 @@ export class AdminStore {
             passed: e.passed,
             startedAt: e.startedAt,
             submittedAt: e.submittedAt,
-            expiresAt: new Date(Date.parse(e.startedAt) + 45 * 60000).toISOString(),
-            answeredCount: e.marksEarned !== null ? Math.round((e.marksEarned / e.totalMarks) * 20) : 0,
-            totalQuestions: 20,
+            expiresAt:e.expiresAt, answeredCount:e.answeredCount, totalQuestions:e.totalQuestions,
           });
         }
-      } catch {
-        // Safe iteration
-      }
-    }
+    });
 
     const totalAttempts = list.length;
     const passedCount = list.filter((a) => a.passed === true).length;
@@ -3194,24 +3141,8 @@ export class AdminStore {
     actorUid: string,
     actor?: { email?: string; role?: string },
   ) {
-    const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
-      users: {},
-    };
-    let targetUid: string | null = null;
-
-    // Find attempt owner
-    for (const u of Object.values(dir.users)) {
-      try {
-        const history = await this.certStore.getExamHistory(u.uid);
-        if (history.some((e) => e.attemptId === attemptId)) {
-          targetUid = u.uid;
-          break;
-        }
-      } catch {
-        // Safe iteration
-      }
-    }
-
+    const ref=await this.certStore.getBackend().getJSON<{uid:string}>('attempt-ref/'+encodeURIComponent(attemptId));
+    const targetUid=ref?.uid;
     if (!targetUid) {
       throw new Error('Attempt not found or belongs to unknown user.');
     }
@@ -3287,6 +3218,18 @@ export class AdminStore {
   // SUPPORT & HELP DESK OPERATIONS
   // ==========================================
 
+  private async editTickets(edit: (tickets: Record<string,SupportTicket>)=>SupportTicket) {
+    const key = this.supportTicketsKey();
+    for (let i=0; i<8; i++) {
+      const old=await this.backend.getWithETag<{tickets: Record<string,SupportTicket>}>(key);
+      const tickets=old?.data.tickets || {};
+      const result=edit(tickets);
+      const write=await this.backend.setJSON(key,{tickets},old?{onlyIfMatch:old.etag}:{onlyIfNew:true});
+      if(write.modified) return result;
+    }
+    throw new Error('Conversation updated concurrently. Please retry.');
+  }
+
   async createSupportTicket(data: {
     uid: string;
     studentEmail: string;
@@ -3296,9 +3239,7 @@ export class AdminStore {
     priority: SupportPriority;
     message: string;
   }): Promise<SupportTicket> {
-    const dir = (await this.backend.getJSON<{ tickets: Record<string, SupportTicket> }>(
-      this.supportTicketsKey(),
-    )) || { tickets: {} };
+
 
     const nowIso = new Date().toISOString();
     const ticketId = `sup_${crypto.randomBytes(8).toString('hex')}`;
@@ -3326,8 +3267,9 @@ export class AdminStore {
       internalNotes: [],
     };
 
-    dir.tickets[ticketId] = ticket;
-    await this.backend.setJSON(this.supportTicketsKey(), dir);
+    await this.editTickets(tickets => { tickets[ticketId] = ticket; return ticket; });
+
+    await this.signalStaff('support');
     return ticket;
   }
 
@@ -3419,29 +3361,29 @@ export class AdminStore {
       message: string;
     },
   ): Promise<SupportTicket> {
-    const dir = (await this.backend.getJSON<{ tickets: Record<string, SupportTicket> }>(
-      this.supportTicketsKey(),
-    )) || { tickets: {} };
-    const ticket = dir.tickets[ticketId];
-    if (!ticket) throw new Error('Support ticket not found.');
-
     const nowIso = new Date().toISOString();
-    ticket.messages.push({
-      messageId: `msg_${crypto.randomBytes(6).toString('hex')}`,
-      senderUid: message.senderUid,
-      senderRole: message.senderRole,
-      senderName: message.senderName,
-      message: message.message.trim(),
-      createdAt: nowIso,
-    });
-    ticket.updatedAt = nowIso;
-    if (message.senderRole === 'admin') {
-      ticket.status = 'WAITING_ON_STUDENT';
-    } else {
-      ticket.status = 'IN_REVIEW';
-    }
+    const ticket = await this.editTickets(tickets => {
+      const ticket = tickets[ticketId];
+      if (!ticket) throw new Error('Support ticket not found.');
 
-    await this.backend.setJSON(this.supportTicketsKey(), dir);
+
+      ticket.messages.push({
+        messageId: `msg_${crypto.randomBytes(6).toString('hex')}`,
+        senderUid: message.senderUid,
+        senderRole: message.senderRole,
+        senderName: message.senderName,
+        message: message.message.trim(),
+        createdAt: nowIso,
+      });
+      ticket.updatedAt = nowIso;
+      if (message.senderRole === 'admin') {
+        ticket.status = 'WAITING_ON_STUDENT';
+      } else {
+        ticket.status = 'IN_REVIEW';
+      }
+
+      return ticket;
+    });
     if (message.senderRole === 'admin') {
       await this.logAuditEvent({
         timestamp: nowIso,
@@ -3460,9 +3402,10 @@ export class AdminStore {
         message: `${message.senderName} replied to your support request.`,
         linkUrl: `/support/${ticketId}`,
         linkText: 'View Reply',
-        dedupeKey: `ticket_reply:${ticketId}:${nowIso.slice(0, 16)}`,
+        dedupeKey: `ticket_reply:${ticketId}:${ticket.messages.at(-1)?.messageId}`,
       });
     }
+    await this.signalStaff('support');
     return ticket;
   }
 
@@ -3474,22 +3417,23 @@ export class AdminStore {
       note: string;
     },
   ): Promise<SupportTicket> {
-    const dir = (await this.backend.getJSON<{ tickets: Record<string, SupportTicket> }>(
-      this.supportTicketsKey(),
-    )) || { tickets: {} };
-    const ticket = dir.tickets[ticketId];
-    if (!ticket) throw new Error('Support ticket not found.');
-
     const nowIso = new Date().toISOString();
-    ticket.internalNotes.push({
-      noteId: `inote_${crypto.randomBytes(6).toString('hex')}`,
-      authorUid: note.authorUid,
-      authorName: note.authorName,
-      note: note.note.trim(),
-      createdAt: nowIso,
+    const ticket = await this.editTickets(tickets => {
+      const ticket = tickets[ticketId];
+      if (!ticket) throw new Error('Support ticket not found.');
+
+
+      ticket.internalNotes.push({
+        noteId: `inote_${crypto.randomBytes(6).toString('hex')}`,
+        authorUid: note.authorUid,
+        authorName: note.authorName,
+        note: note.note.trim(),
+        createdAt: nowIso,
+      });
+      ticket.updatedAt = nowIso;
+      return ticket;
     });
-    ticket.updatedAt = nowIso;
-    await this.backend.setJSON(this.supportTicketsKey(), dir);
+    await this.signalStaff('support');
     return ticket;
   }
 
@@ -3498,21 +3442,21 @@ export class AdminStore {
     status: SupportTicketStatus,
     actorUid: string,
   ): Promise<SupportTicket> {
-    const dir = (await this.backend.getJSON<{ tickets: Record<string, SupportTicket> }>(
-      this.supportTicketsKey(),
-    )) || { tickets: {} };
-    const ticket = dir.tickets[ticketId];
-    if (!ticket) throw new Error('Support ticket not found.');
-
     const nowIso = new Date().toISOString();
-    ticket.status = status;
-    ticket.updatedAt = nowIso;
-    if (status === 'RESOLVED' || status === 'CLOSED') {
-      ticket.resolvedAt = nowIso;
-      ticket.resolvedBy = actorUid;
-    }
+    const ticket = await this.editTickets(tickets => {
+      const ticket = tickets[ticketId];
+      if (!ticket) throw new Error('Support ticket not found.');
 
-    await this.backend.setJSON(this.supportTicketsKey(), dir);
+
+      ticket.status = status;
+      ticket.updatedAt = nowIso;
+      if (status === 'RESOLVED' || status === 'CLOSED') {
+        ticket.resolvedAt = nowIso;
+        ticket.resolvedBy = actorUid;
+      }
+
+      return ticket;
+    });
     await this.logAuditEvent({
       timestamp: nowIso,
       actorUid,
@@ -3535,6 +3479,7 @@ export class AdminStore {
         dedupeKey: `ticket_status:${ticketId}:${status}`,
       });
     }
+    await this.signalStaff('support');
     return ticket;
   }
 
@@ -3543,20 +3488,21 @@ export class AdminStore {
     uid: string,
     rating: number,
   ): Promise<SupportTicket> {
-    const dir = (await this.backend.getJSON<{ tickets: Record<string, SupportTicket> }>(
-      this.supportTicketsKey(),
-    )) || { tickets: {} };
-    const ticket = dir.tickets[ticketId];
-    if (!ticket) throw new Error('Support ticket not found.');
-    if (ticket.uid !== uid) throw new Error('Forbidden.');
-
     const nowIso = new Date().toISOString();
-    ticket.status = 'RESOLVED';
-    ticket.satisfactionRating = Math.max(1, Math.min(5, Math.round(rating)));
-    ticket.resolvedAt = nowIso;
-    ticket.updatedAt = nowIso;
+    const ticket = await this.editTickets(tickets => {
+      const ticket = tickets[ticketId];
+      if (!ticket) throw new Error('Support ticket not found.');
+      if (ticket.uid !== uid) throw new Error('Forbidden.');
 
-    await this.backend.setJSON(this.supportTicketsKey(), dir);
+
+      ticket.status = 'RESOLVED';
+      ticket.satisfactionRating = Math.max(1, Math.min(5, Math.round(rating)));
+      ticket.resolvedAt = nowIso;
+      ticket.updatedAt = nowIso;
+
+      return ticket;
+    });
+    await this.signalStaff('support');
     return ticket;
   }
 
@@ -3677,6 +3623,9 @@ export class AdminStore {
     await this.backend.setJSON(this.notificationsKey(), {
       notifications: notifications.slice(0, 250),
     });
+    if (fullNotice.targetAudience === 'USER') {
+      await signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
+    } else if (fullNotice.status === 'published') await signalChange([], 'platform', true);
     return fullNotice;
   }
 
@@ -3784,6 +3733,9 @@ export class AdminStore {
     await this.backend.setJSON(this.notificationsKey(), {
       notifications: notifications.slice(0, 250),
     });
+    if (fullNotice.targetAudience === 'USER') {
+      await signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
+    } else if (fullNotice.status === 'published') await signalChange([], 'platform', true);
     return fullNotice;
   }
 
@@ -3809,6 +3761,7 @@ export class AdminStore {
       updatedBy: actorUid,
     });
     await this.backend.setJSON(this.notificationsKey(), { notifications: list.notifications });
+    await signalChange([], 'platform', true);
     return item;
   }
 

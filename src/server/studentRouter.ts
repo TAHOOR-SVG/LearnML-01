@@ -227,8 +227,20 @@ export function createStudentOperationalRouter(
     }
     (req as Request & { studentUid: string; studentEmail?: string }).studentUid = principal.uid;
     (req as Request & { studentUid: string; studentEmail?: string }).studentEmail = principal.email;
+    res.locals.studentPrincipal = principal;
     return next();
   }
+
+  router.post('/account/session', requireStudentAuth, async (req: Request, res: Response) => {
+    const principal = res.locals.studentPrincipal;
+    try {
+      await adminStore.trackUserSession({ uid: principal.uid, email: principal.email || '',
+        displayName: principal.displayName || '' });
+      res.json({ recorded:true });
+    } catch {
+      res.status(503).json({code:'directory_unavailable'});
+    }
+  });
 
   // Support Tickets (internalNotes STRICTLY stripped on all student responses)
   router.get('/support/tickets', requireStudentAuth, async (req: Request, res: Response) => {

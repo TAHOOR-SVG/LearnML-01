@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -215,6 +216,8 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       setNotifLoading(false);
     }
   }, []);
+
+  useLiveRefresh('certificate support users account', loadNotifications, 90);
 
   useEffect(() => {
     void loadNotifications();

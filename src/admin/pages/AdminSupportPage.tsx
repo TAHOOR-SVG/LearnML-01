@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Lock, RefreshCw, Send, Search } from 'lucide-react';
@@ -54,8 +55,8 @@ export function AdminSupportPage() {
     window.setTimeout(() => setToast(null), 4000);
   };
 
-  const loadList = useCallback(async () => {
-    setLoadingList(true);
+  const loadList = useCallback(async (background=false) => {
+    if (!background) setLoadingList(true);
     setError(null);
     try {
       const res = await fetchAdminSupportTickets({ status: statusFilter, search, limit: 50 });
@@ -72,8 +73,8 @@ export function AdminSupportPage() {
     void loadList();
   }, [loadList]);
 
-  const loadTicket = useCallback(async (id: string) => {
-    setLoadingDetail(true);
+  const loadTicket = useCallback(async (id: string, background=false) => {
+    if (!background) setLoadingDetail(true);
     try {
       const res = await fetchAdminSupportTicketDetail(id);
       setActiveTicket(res.ticket);
@@ -93,6 +94,11 @@ export function AdminSupportPage() {
       setActiveTicket(null);
     }
   }, [ticketId, loadTicket, tickets.length]);
+
+  useLiveRefresh('support', () => Promise.all([
+    loadList(true),
+    ticketId || activeTicket?.ticketId ? loadTicket(ticketId || activeTicket!.ticketId, true) : undefined,
+  ]), 35);
 
   const handleReply = async () => {
     if (!activeTicket || !replyText.trim()) return;

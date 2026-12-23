@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../services/liveRefresh';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Info, Megaphone, X } from 'lucide-react';
@@ -14,6 +15,8 @@ export const PlatformBanner: React.FC = () => {
   const [notice, setNotice] = useState<PlatformNotification | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
+  const [revision,refresh] = useState(0);
+  useLiveRefresh('platform',()=>refresh(n=>n+1));
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -34,7 +37,7 @@ export const PlatformBanner: React.FC = () => {
           if (ct.includes('application/json')) {
             const data = (await anRes.json()) as { announcements?: PlatformNotification[] };
             const first = (data.announcements || []).find((a) => a.displayMode === 'banner' || !a.displayMode);
-            if (first) setNotice(first);
+            setNotice(first ?? null);
           }
         }
       } catch {
@@ -45,7 +48,7 @@ export const PlatformBanner: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   if (status?.maintenanceMode && status.maintenanceMessage) {
     return (

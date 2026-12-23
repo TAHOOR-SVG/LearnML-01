@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../services/liveRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell } from 'lucide-react';
@@ -29,10 +30,11 @@ export const StudentNotificationBell: React.FC = () => {
     }
   }, [firebaseUser]);
 
+  useLiveRefresh('*', loadUnread, 60);
+
   useEffect(() => {
     void loadUnread();
-    const timer = window.setInterval(() => void loadUnread(), 60_000);
-    return () => window.clearInterval(timer);
+
   }, [loadUnread]);
 
   if (!firebaseUser) return null;

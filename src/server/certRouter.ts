@@ -513,6 +513,7 @@ export function createCertificatesRouter(
           baseUrl,
         },
       );
+      if (!alreadyIssued) await adminStore.signalStaff('certificate');
       res.status(alreadyIssued ? 200 : 201).json({
         alreadyIssued,
         certificate: store.toStudentCertificateRecord(certificate, baseUrl),
@@ -614,6 +615,7 @@ export function createCertificatesRouter(
         req.body?.requestedName,
         req.body?.reason,
       );
+      await adminStore.signalStaff('certificate');
       res.status(201).json({ request: store.toStudentCorrectionRecord(request) });
     } catch (err) {
       sendRouteError(res, err, 400, 'Could not submit correction request.', 'correction_error');
@@ -650,6 +652,7 @@ export function createCertificatesRouter(
       const requestId = String(req.params.requestId || '').trim();
       const message = typeof req.body?.message === 'string' ? req.body.message : '';
       const request = await store.replyToCorrectionRequest(principal.uid, requestId, message);
+      await adminStore.signalStaff('certificate');
       res.json({ ok: true, request });
     } catch (err) {
       sendRouteError(res, err, 400, 'Could not send reply.', 'correction_reply_error');
@@ -668,6 +671,7 @@ export function createCertificatesRouter(
       }
       const requestId = String(req.params.requestId || '').trim();
       const request = await store.withdrawCorrectionRequest(principal.uid, requestId);
+      await adminStore.signalStaff('certificate');
       res.json({ ok: true, request });
     } catch (err) {
       sendRouteError(res, err, 400, 'Could not withdraw request.', 'correction_withdraw_error');

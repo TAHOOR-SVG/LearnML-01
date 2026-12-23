@@ -1362,6 +1362,24 @@ export class CertificationStore {
     return attempt;
   }
 
+  /** Read-only reporting. Viewing a directory must never submit or expire an exam. */
+  async readLearningSnapshot(uid: string, courseId = ML_FOUNDATIONS_COURSE_ID) {
+    const [bucket, progress] = await Promise.all([
+      this.backend.getJSON<UserExamsBucket>(this.userExamsKey(uid,courseId)),
+      this.backend.getJSON<UserCourseProgress>(this.progressKey(uid,courseId)),
+    ]);
+    const attempts = (bucket?.attempts || []).filter(a=>a.uid===uid)
+      .map(a=>({
+        attemptId:a.attemptId, courseId:a.courseId, courseTitle:a.courseTitle,
+        startedAt:a.startedAt, submittedAt:a.submittedAt, expiresAt:a.expiresAt,
+        status:a.status, passed:a.passed, scorePercent:a.scorePercent,
+        totalMarks:a.totalMarks, marksEarned:a.marksEarned,
+        answeredCount:Object.keys(a.answers || {}).length, totalQuestions:a.assignments?.length || 0,
+        certificateId:a.certificateId, confirmedName:a.confirmedCertificateName,
+      })).sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt));
+    return {attempts, progress};
+  }
+
   async getExamHistory(uid: string, courseId?: string): Promise<ExamHistoryEntry[]> {
     const targetCourse = canonicalizeCourseId(courseId || ML_FOUNDATIONS_COURSE_ID);
     const nowMs = Date.now();
@@ -1668,14 +1686,15 @@ export class CertificationStore {
     await this.getAccountCourseCertificate(uid, ML_FOUNDATIONS_COURSE_ID);
 
     const index = await this.backend.getJSON<UserCertsIndex>(this.userCertsKey(uid));
-    if (!index || !Array.isArray(index.certificateIds) || index.certificateIds.length === 0) {
-      return [];
+    const ids = new Set<string>(index?.certificateIds || []);
+    if (!ids.size) {
+      // An interrupted older issuance can leave a link only on the student's exam.
+      // Never match on display name/email and never mint credentials during recovery.
+      const { attempts } = await this.readLearningSnapshot(uid);
+      for (const attempt of attempts) if (attempt.certificateId) ids.add(attempt.certificateId);
     }
-
-    const certs = await Promise.all(
-      index.certificateIds.map((cid) => this.backend.getJSON<StoredCertificate>(this.certKey(cid))),
-    );
-
+    const certs = await Promise.all([...ids].map(cid =>
+      this.backend.getJSON<StoredCertificate>(this.certKey(cid))));
     const validOwned = certs.filter(
       (c): c is StoredCertificate => Boolean(c && c.uid === uid && !c.isSample),
     );

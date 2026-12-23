@@ -361,6 +361,7 @@ export function createAdminRouter(
         const sortOrder = req.query.sortOrder === 'asc' ? 'asc' : 'desc';
 
         const result = await adminStore.getUsers({
+          includeAuth: canReadAuthDirectory(req),
           search,
           role,
           status,
@@ -395,7 +396,7 @@ export function createAdminRouter(
           return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
         }
 
-        const detail = await adminStore.getUserDetail(uid);
+        const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
         if (!detail) {
           return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
         }
@@ -419,7 +420,7 @@ export function createAdminRouter(
       if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
         return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
       }
-      const detail = await adminStore.getUserDetail(uid);
+      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
       if (!detail) {
         return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
       }
@@ -435,7 +436,7 @@ export function createAdminRouter(
       if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
         return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
       }
-      const detail = await adminStore.getUserDetail(uid);
+      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
       if (!detail) {
         return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
       }
@@ -451,7 +452,7 @@ export function createAdminRouter(
       if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
         return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
       }
-      const detail = await adminStore.getUserDetail(uid);
+      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
       if (!detail) {
         return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
       }
@@ -1488,7 +1489,7 @@ export function createAdminRouter(
           targetEmail = rec.email;
           linkedRequestId = rec.requestId;
         } else if (typeof uid === 'string' && uid.trim()) {
-          const detail = await adminStore.getUserDetail(uid.trim());
+          const detail = await adminStore.getUserDetail(uid.trim(), true);
           if (!detail || !detail.profile.email) {
             return res.status(404).json({ error: 'No verified email found for this user.', code: 'user_email_not_found' });
           }
@@ -2142,4 +2143,9 @@ export function createAdminRouter(
   );
 
   return router;
+}
+
+function canReadAuthDirectory(req: Request) {
+  const m = (req as AdminAuthedRequest).adminPrincipal?.membership;
+  return !!m && hasPermission(m.role, m.permissions, 'users.read_sensitive');
 }

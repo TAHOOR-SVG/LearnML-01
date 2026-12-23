@@ -565,3 +565,27 @@ test('Group I: Content overrides respect draft/published/rollback and platform s
     cleanup();
   }
 });
+
+test('Historical certificate discovery respects ownership even with a missing user index', async () => {
+  const {certBackend, certStore, adminStore, cleanup} = createTestHarness();
+  try {
+    const {certificateId} = await seedValidCertificate(certStore, 'prior');
+    await certBackend.delete('user-certs/prior');
+    for (const uid of ['prior','other']) {
+      await certBackend.setJSON('user-exams/'+uid+'/ml-foundations-and-applications', {
+        version:1, attempts:[{uid,attemptId:'old',certificateId,startedAt:'2026-01-15T10:30:00.000Z'}]
+      });
+    }
+    assert.equal((await certStore.listUserCertificates('prior'))[0]?.certificateId, certificateId);
+    assert.equal((await certStore.listUserCertificates('other')).length, 0);
+    assert.deepEqual((await adminStore.getUsers()).users.map(u=>u.uid).sort(), ['other','prior']);
+  } finally { cleanup(); }
+});
+
+test('Two returning students registering concurrently both remain visible', async () => {
+  const {adminStore,cleanup} = createTestHarness();
+  try {
+    await Promise.all(['first','second'].map(uid=>adminStore.trackUserSession({uid,email:uid+'@example.org',displayName:uid})));
+    assert.equal((await adminStore.getUsers()).total,2);
+  } finally { cleanup(); }
+});
