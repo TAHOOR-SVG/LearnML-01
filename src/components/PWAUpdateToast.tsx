@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { RefreshCw, X } from 'lucide-react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 
@@ -12,13 +13,38 @@ export const PWAUpdateToast: React.FC = () => {
     },
   });
 
-  if (!needRefresh) return null;
+  const { pathname } = useLocation();
+  // Installed apps can stay open through multiple releases. Prompt on return
+  // without reloading a student's active exam or unsaved edits.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    let checked = 0;
+    const check = async () => {
+      if (document.hidden || !navigator.onLine || Date.now() - checked < 15 * 60_000) return;
+      checked = Date.now();
+      try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        if (registration?.waiting) setNeedRefresh(true);
+        else if (registration?.active) await registration.update();
+      } catch { /* Stay usable offline. */ }
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    window.addEventListener('online', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+      window.removeEventListener('online', check);
+    };
+  }, [setNeedRefresh]);
+
+  if (!needRefresh || pathname.startsWith('/certificates/final-exam')) return null;
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-5 left-3 right-3 md:left-auto md:right-5 md:w-[360px] z-50 rounded-[14px] border border-[#BCD2C7] bg-white shadow-[0_14px_34px_rgba(20,33,61,0.14)] p-3.5 flex items-center gap-3"
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 md:left-auto md:right-5 md:w-[360px] z-[70] rounded-[14px] border border-[#BCD2C7] bg-white shadow-[0_14px_34px_rgba(20,33,61,0.14)] p-3.5 flex items-center gap-3"
     >
       <div className="w-9 h-9 rounded-[10px] bg-[#E8F6F0] flex items-center justify-center shrink-0">
         <RefreshCw className="w-4 h-4 text-[#086B57]" aria-hidden="true" />

@@ -297,10 +297,12 @@ export function HomePage() {
             })}
           </section>
 
-          <div className="flex items-center justify-center gap-5 pt-1 text-xs font-semibold text-[#52615D]">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-1 text-xs font-semibold text-[#52615D] [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center">
             <Link to="/about" className="hover:text-[#086B57] underline underline-offset-4">
               About Learnbit
             </Link>
+            <Link to="/contact">Contact Us</Link>
+            <Link to="/refunds">Refund Policy</Link>
             <Link to="/privacy" className="hover:text-[#086B57]">
               Privacy
             </Link>

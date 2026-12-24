@@ -69,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'OVERVIEW',
     items: [
       { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard.read' },
+      { to: '/admin/revenue', label: 'Revenue', icon: IndianRupee, permission: 'system.manage' },
       { to: '/admin/analytics', label: 'Analytics', icon: BarChart3, permission: 'analytics.read' },
       { to: '/admin/activity', label: 'Activity', icon: Activity, permission: 'dashboard.read' },
     ],
@@ -114,7 +115,6 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'system',
     label: 'SYSTEM',
     items: [
-      { to: '/admin/revenue', label: 'Revenue', icon: IndianRupee, permission: 'system.manage' },
       { to: '/admin/platform', label: 'Platform Controls', icon: SlidersHorizontal, permission: 'system.read' },
       { to: '/admin/security', label: 'Security', icon: ShieldAlert, permission: 'audit.read' },
       { to: '/admin/system', label: 'System Health', icon: Server, permission: 'system.read' },
@@ -681,7 +681,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       {moreSheetOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex items-end">
           <div className="fixed inset-0 bg-[#141329]/40" onClick={() => setMoreSheetOpen(false)} aria-hidden="true" />
-          <div className="relative w-full max-h-[80vh] overflow-y-auto bg-white rounded-t-2xl border-t border-[#E4E0F0] p-4 space-y-2 shadow-xl">
+          <div className="relative w-full max-h-[80dvh] overflow-y-auto overscroll-contain bg-white rounded-t-2xl border-t border-[#E4E0F0] p-4 space-y-2 shadow-xl">
             <div className="flex items-center justify-between px-2 pb-2 border-b border-[#E4E0F0] mb-2">
               <span className="text-sm font-semibold text-[#141329]">Admin Operations</span>
               <button

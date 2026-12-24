@@ -41,6 +41,8 @@ export function isPublicRoute(pathname: string): boolean {
     clean === '/forgot-password' ||
     clean === '/reset-password' ||
     clean === '/verify-email' ||
+    clean === '/contact' ||
+    clean === '/refunds' ||
     clean === '/privacy' ||
     clean === '/terms'
   );

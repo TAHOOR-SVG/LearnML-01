@@ -41,6 +41,9 @@ export const MobileBottomNav: React.FC = () => {
     pathname.startsWith('/learn/notes') ||
     pathname.startsWith('/learn/revision') ||
     pathname.startsWith('/about') ||
+    ['/payments', '/contact', '/refunds', '/support', '/notifications', '/certificates'].some(
+      path => pathname === path || pathname.startsWith(path + '/'),
+    ) ||
     pathname.startsWith('/privacy') ||
     pathname.startsWith('/terms');
 

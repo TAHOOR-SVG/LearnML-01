@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../services/AuthContext';
 import {
+  ReceiptText,
+  LifeBuoy,
+  Undo2,
   User,
   Mail,
   Calendar,
@@ -281,6 +284,17 @@ export const ProfilePage: React.FC = () => {
         {/* Grouped Menu: My Learning */}
         {!editing && (
           <>
+            <nav aria-label="Payments and support" className="grid grid-cols-2 gap-2">
+              <Link to="/payments" className="col-span-2 flex items-center gap-3 rounded-2xl border border-[#DED6FA] bg-[#F5F2FB] px-4 py-3 active:bg-[#EAE4FC]">
+                <ReceiptText size={20} className="text-[#6842FA]" />
+                <span className="flex-1 text-sm font-bold text-[#141329]">My Payments
+                  <span className="block text-xs font-normal text-[#5C5A76]">Exam access, receipts &amp; refunds</span>
+                </span>
+                <ChevronRight size={16} />
+              </Link>
+              <Link to="/contact" className="flex items-center justify-center gap-2 rounded-xl border border-[#E4E0F0] bg-white py-3 text-xs font-semibold"><LifeBuoy size={16}/> Contact Us</Link>
+              <Link to="/refunds" className="flex items-center justify-center gap-2 rounded-xl border border-[#E4E0F0] bg-white py-3 text-xs font-semibold"><Undo2 size={16}/> Refund Policy</Link>
+            </nav>
             <section className="space-y-1.5">
               <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52615D] px-1">
                 My Learning

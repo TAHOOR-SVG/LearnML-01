@@ -99,6 +99,13 @@ export function getMobileHeaderMeta(
   if (p === '/reset-password') {
     return { mode: 'internal', title: 'New Password', backTo: '/login', showAskButton: false };
   }
+  if (p === '/payments') {
+    return { mode: 'internal', title: 'My Payments', backTo: '/profile', showAskButton: false };
+  }
+  if (p === '/contact' || p === '/refunds') {
+    return { mode: 'internal', title: p === '/contact' ? 'Contact Us' : 'Refund Policy',
+      backTo: isAuthenticated ? '/profile' : '/', showAskButton: false };
+  }
   if (p === '/privacy') {
     return {
       mode: 'internal',
