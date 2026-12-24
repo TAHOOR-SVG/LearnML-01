@@ -1,3 +1,4 @@
+import {Billing} from './billing';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import type {
@@ -336,11 +337,11 @@ export class CertificationStore {
    */
   private async updateWithCas<T, R = T>(
     key: string,
-    updater: (current: T | null) => { next: T; value: R; changed: boolean },
+    updater: (current: T | null) => { next: T; value: R; changed: boolean } | Promise<{ next:T; value:R; changed:boolean }>,
   ): Promise<R> {
     for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
       const existing = await this.backend.getWithETag<T>(key);
-      const { next, value, changed } = updater(existing ? existing.data : null);
+      const { next, value, changed } = await updater(existing ? existing.data : null);
       if (!changed) {
         return value;
       }
@@ -1025,7 +1026,7 @@ export class CertificationStore {
     const result = await this.updateWithCas<
       UserExamsBucket,
       { attempt: StoredExamAttempt; resumed: boolean }
-    >(this.userExamsKey(uid, canonicalId), (current) => {
+    >(this.userExamsKey(uid, canonicalId), async (current) => {
       const bucket: UserExamsBucket = current
         ? structuredClone(current)
         : { version: 1, attempts: [] };
@@ -1058,6 +1059,7 @@ export class CertificationStore {
         throw new Error(elig.statusMessage);
       }
 
+      await new Billing(this).reserve(uid,nowMs,nowMs+program.durationMinutes*60000);
       const attemptId = generateAttemptId();
       const seed = `${attemptId}:${uid}:${crypto.randomBytes(16).toString('hex')}`;
       const assignments = buildExamAssignments(seed);

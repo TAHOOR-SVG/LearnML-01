@@ -2,6 +2,7 @@ import { useLiveRefresh } from '../../services/liveRefresh';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
+  IndianRupee,
   Activity,
   ArrowLeft,
   Award,
@@ -113,6 +114,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'system',
     label: 'SYSTEM',
     items: [
+      { to: '/admin/revenue', label: 'Revenue', icon: IndianRupee, permission: 'system.manage' },
       { to: '/admin/platform', label: 'Platform Controls', icon: SlidersHorizontal, permission: 'system.read' },
       { to: '/admin/security', label: 'Security', icon: ShieldAlert, permission: 'audit.read' },
       { to: '/admin/system', label: 'System Health', icon: Server, permission: 'system.read' },
@@ -139,6 +141,7 @@ const ROUTE_TITLES: Array<{ match: (p: string) => boolean; label: string }> = [
   { match: (p) => p.startsWith('/admin/ai'), label: 'Bitty AI' },
   { match: (p) => p.startsWith('/admin/python'), label: 'Python Runtime' },
   { match: (p) => p.startsWith('/admin/reports'), label: 'Reports' },
+  { match: (p) => p.startsWith('/admin/revenue'), label: 'Revenue' },
   { match: (p) => p.startsWith('/admin/platform'), label: 'Platform Controls' },
   { match: (p) => p.startsWith('/admin/security'), label: 'Security' },
   { match: (p) => p.startsWith('/admin/activity'), label: 'Activity' },
@@ -240,7 +243,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
   const visibleGroups = NAV_GROUPS.map((g) => ({
     ...g,
-    items: g.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    items: g.items.filter((item) => (item.to !== '/admin/revenue' || adminUser?.role === 'SUPER_ADMIN') && (!item.permission || hasPermission(item.permission))),
   })).filter((g) => g.items.length > 0);
 
   const currentBreadcrumb =

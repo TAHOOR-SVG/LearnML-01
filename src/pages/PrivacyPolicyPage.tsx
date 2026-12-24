@@ -36,6 +36,10 @@ export const PrivacyPolicyPage: React.FC = () => {
             Learnbit requires a signed-in account to save learning progress, access interactive labs, and take formal assessments. When you register with email/password or Google Sign-In via Firebase Authentication, we store your display name, email address, unique user ID, and optional profile photo URL. You may choose persistent browser sessions or shared-device session persistence that signs out when the browser tab closes, and you can revoke all active sessions anytime in Settings.
           </p>
         </section>
+        <section className="space-y-2">
+          <h2 className="text-base font-bold text-[#141329]">Payment information</h2>
+          <p>Razorpay processes checkout. Learnbit records the account UID, reference, amount, payment status, payment ID, coupon and refund information for access, support and reconciliation. We do not store card numbers or UPI PINs. See our <Link className="underline" to="/refunds">refund and delivery policy</Link> or <Link className="underline" to="/contact">contact support</Link>.</p>
+        </section>
 
         <section className="space-y-2">
           <h2 className="text-base font-bold text-[#141329]">2. Learning Progress &amp; Cloud Synchronisation</h2>

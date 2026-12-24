@@ -1,0 +1,173 @@
+.lb-pay {
+  font-size: 14px;
+  color: #141329;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lb-pay h1,
+.lb-pay h2 {
+  font-family: Georgia, serif;
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+  margin: 10px 0;
+}
+.lb-pay h1 {
+  font-size: clamp(30px, 4vw, 44px);
+}
+.lb-pay h2 {
+  font-size: 26px;
+}
+.lb-pay a,
+.lb-pay .lb-eyebrow {
+  font-weight: 700;
+  color: #5830d8;
+}
+.lb-pay .lb-eyebrow {
+  font: 700 11px monospace;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+.lb-pay p,
+.lb-pay small {
+  color: #57536f;
+}
+.lb-pay small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+}
+.lb-pay [role='alert'] {
+  color: #a03524;
+}
+.lb-pay button {
+  cursor: pointer;
+}
+.lb-pay :disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.lb-pay .lb-cta,
+.lb-pay .lb-secondary {
+  line-height: 1.4;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  transition: background 0.15s;
+}
+.lb-pay .lb-cta {
+  background: #6842fa;
+  color: #fff;
+}
+.lb-pay .lb-cta:hover {
+  background: #5331d1;
+}
+.lb-pay .lb-secondary {
+  background: #fff;
+  border: 1px solid #dbd6ed;
+  color: #32235c;
+}
+.lb-pay .lb-secondary:hover {
+  background: #f5f2fb;
+}
+.lb-pay input,
+.lb-pay select {
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid #dcd7ec;
+  background: white;
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+}
+.lb-pay input:focus,
+.lb-pay select:focus {
+  outline: 2px solid #6842fa;
+  outline-offset: 1px;
+}
+.lb-strip,
+.lb-pay .lb-strip {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f5f2fb;
+  border: 1px solid #e4e0f0;
+  padding: 15px 18px;
+  border-radius: 16px;
+  font-weight: 650;
+  color: #32235c;
+  margin: 14px 0;
+}
+.lb-dialog {
+  margin: auto;
+  background: #fff;
+  border: 1px solid #e4e0f0;
+  color: #141329;
+  border-radius: 24px;
+  padding: clamp(16px, 4vw, 26px);
+  width: min(455px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  text-align: left;
+}
+.lb-dialog::backdrop {
+  background: #17103380;
+  backdrop-filter: blur(4px);
+}
+.lb-pay .lb-card {
+  padding: clamp(16px, 2.3vw, 24px);
+  background: white;
+  border-radius: 20px;
+  border: 1px solid #e4e0f0;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.lb-pay label {
+  font-size: 12px;
+  font-weight: 650;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.lb-pay .lb-card input,
+.lb-pay .lb-card select {
+  width: 100%;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.lb-preview {
+  width: min(254px, 100%);
+  margin: 14px auto;
+  aspect-ratio: 297/210;
+  overflow: hidden;
+  position: relative;
+}
+.lb-preview > div {
+  width: 200%;
+  transform: scale(0.5);
+  transform-origin: left top;
+}
+.lb-pay progress {
+  background: #f0edfc;
+  border-radius: 12px;
+  height: 9px;
+  overflow: hidden;
+}
+.lb-pay progress::-webkit-progress-bar {
+  background: #f0edfc;
+}
+.lb-pay progress::-webkit-progress-value {
+  background: #6842fa;
+}
+.lb-pay .lb-card:first-child:has(progress) {
+  border-color: #cbc4e3;
+}

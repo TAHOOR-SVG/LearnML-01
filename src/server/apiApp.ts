@@ -1,3 +1,4 @@
+import {mountBilling} from './billingRouter';
 import express, { type Request, type Response, type Router } from 'express';
 import cors from 'cors';
 import {
@@ -818,6 +819,7 @@ export function createTutorApp(
     }),
   );
 
+  mountBilling(app,certStore,adminStore,principalVerifier);
   app.use(express.json({ limit: '100kb' }));
 
   const phase03Store = new AdminPhase03Store({

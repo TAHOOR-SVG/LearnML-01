@@ -98,6 +98,8 @@ export const Footer: React.FC = () => {
                   Privacy Policy
                 </Link>
               </li>
+              <li><Link to="/refunds" className="hover:text-[#6842FA]">Refunds &amp; delivery</Link></li>
+              <li><Link to="/contact" className="hover:text-[#6842FA]">Contact</Link></li>
               <li>
                 <Link to="/terms" className="hover:text-[#6842FA] transition-colors">
                   Terms and Conditions

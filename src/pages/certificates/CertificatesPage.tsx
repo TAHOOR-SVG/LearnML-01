@@ -1,3 +1,4 @@
+import {OfferStrip} from '../../billing/student';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -194,6 +195,7 @@ export const CertificatesPage: React.FC = () => {
 
       {!loading && eligibility && (
         <>
+          <OfferStrip existing={!!latestCert} />
           {/* Two Equal Learning Paths */}
           <section className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-label="Certification pathways">
             <div className="rounded-[22px] border border-[#DCE4DF] bg-white p-6 flex flex-col justify-between gap-4">

@@ -1,3 +1,4 @@
+import {Billing,BillingError} from './billing';
 import express, { type Request, type Response, type Router } from 'express';
 import {
   sendAuthFailureResponse,
@@ -57,6 +58,7 @@ function sendRouteError(
   fallbackMsg: string,
   code: string,
 ) {
+  if (err instanceof BillingError) return res.status(err.status).json({error:err.message,code:"billing_required"});
   if (isStorageUnavailableError(err)) {
     return res.status(503).json({
       error: err.message,
@@ -379,6 +381,7 @@ export function createExamRouter(
         Date.now(),
         finalUpdates,
       );
+      await new Billing(store).settle(principal.uid,attempt.startedAt,!!attempt.passed).catch(()=>{});
       res.json({
         alreadySubmitted,
         result: toExamResultSummary(attempt, resolvePublicSiteUrl()),
@@ -515,6 +518,14 @@ export function createCertificatesRouter(
           baseUrl,
         },
       );
+      // A successful issuance remains downloadable even if analytics needs a later retry.
+      try {
+        const billing=new Billing(store);
+        if((await billing.read()).holds.some(h=>h.uid===principal.uid&&!h.certificate)){
+          const result=await store.getAttemptResult(principal.uid,attemptId);
+          if(result?.passed) await billing.settle(principal.uid,result.startedAt,true,certificate.certificateId);
+        }
+      } catch { /* Reconciled from the exam snapshot on the next billing read. */ }
       if (!alreadyIssued) await adminStore.signalStaff('certificate');
       res.status(alreadyIssued ? 200 : 201).json({
         alreadyIssued,

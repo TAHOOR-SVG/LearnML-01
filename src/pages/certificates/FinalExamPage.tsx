@@ -1,3 +1,4 @@
+import {AssessmentButton} from '../../billing/student';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -581,15 +582,7 @@ export const FinalExamPage: React.FC<FinalExamPageProps> = ({
             >
               Edit Name
             </button>
-            <button
-              type="button"
-              disabled={!pledgeChecked || starting}
-              onClick={handleStart}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-[12px] bg-[#6842FA] text-white text-sm font-bold hover:bg-[#5532E0] transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>{starting ? 'Starting…' : 'Start Assessment'}</span>
-            </button>
+            <AssessmentButton disabled={!pledgeChecked} starting={starting} start={handleStart} name={fullNameInput} demo={!!qaModeLabel} />
           </div>
         </div>
       </div>

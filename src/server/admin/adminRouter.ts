@@ -1,3 +1,4 @@
+import {manageBilling} from '../billingRouter';
 import express, { type Request, type Response, type Router } from 'express';
 import { requireAdminPermission, verifyAdminRequest, type PrincipalVerifier } from './adminAuth';
 import { sendAuthFailureResponse } from '../authVerify';
@@ -221,6 +222,14 @@ export function createAdminRouter(
   // ------------------------------------------------------------------
   // SESSION VERIFICATION (/session and backward-compatible /me alias)
   // ------------------------------------------------------------------
+  const billingHandler = (req: Request,res: Response) => {
+    const actor=(req as AdminAuthedRequest).adminPrincipal;
+    if(actor?.membership.role!=='SUPER_ADMIN')return res.status(403).json({error:'Super Admin access required.'});
+    return manageBilling(req,res,certStore,actor.membership.uid);
+  };
+  router.get('/billing',requirePerm('system.manage',adminStore),billingHandler);
+  router.post('/billing',requirePerm('system.manage',adminStore),billingHandler);
+
   async function handleSession(req: Request, res: Response) {
     const verified = await verifyAdminRequest(req, 'dashboard.read', adminStore, principalVerifier);
     if (!verified.isAuthorized || !verified.membership) {

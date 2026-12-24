@@ -341,6 +341,10 @@ const QaExamResultPage = import.meta.env.DEV
     )
   : null;
 
+const BillingPolicies=lazy(()=>import('./billing/Policies'));
+const MyPayments=lazy(()=>import('./billing/student').then(m=>({default:m.Payments})));
+const AdminRevenue=lazy(()=>import('./billing/AdminRevenue').then(m=>({default:m.AdminRevenue})));
+
 const AdminShell = lazy(() =>
   import('./admin/components/AdminShell').then((m) => ({ default: m.AdminShell })),
 );
@@ -473,6 +477,9 @@ export default function App() {
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/privacy" element={<PrivacyPolicyPage />} />
+                <Route path="/refunds" element={<BillingPolicies />} />
+                <Route path="/contact" element={<BillingPolicies />} />
+                <Route path="/payments" element={<ProtectedRoute><MyPayments /></ProtectedRoute>} />
                 <Route path="/terms" element={<TermsPage />} />
                 <Route path="/verify" element={<VerifyCertificatePage />} />
                 <Route path="/verify/:verificationId" element={<VerifyCertificatePage />} />
@@ -817,6 +824,7 @@ export default function App() {
                       </AdminRouteGuard>
                     }
                   />
+                  <Route path="revenue" element={<AdminRouteGuard requiredPermission="system.manage"><AdminLayout><AdminRevenue /></AdminLayout></AdminRouteGuard>} />
                   {/* Legacy redirects */}
                   <Route path="health" element={<Navigate to="/admin/system" replace />} />
                   <Route path="settings" element={<Navigate to="/admin/profile" replace />} />
