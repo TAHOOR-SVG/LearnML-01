@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../services/AuthContext';
-import { usePageTitle } from '../hooks/usePageTitle';
+import { Instagram } from '../seo/Answers';
 import { AboutEcosystemIllustration } from '../assets/AboutEcosystemIllustration';
 import { CreatorSignature } from '../assets/CreatorSignature';
 import { CertificatePreviewCard } from './certificates/CertificatePreviewCard';
@@ -74,10 +74,7 @@ const DIFFERENTIATORS = [
 ];
 
 export const AboutPage: React.FC = () => {
-  usePageTitle(
-    'About Learnbit',
-    'Making Machine Learning easier to understand. Learn about the philosophy, workflow, certification model, and creator behind Learnbit.',
-  );
+
 
   const { firebaseUser } = useAuth();
   const [activeStage, setActiveStage] = useState(3);
@@ -422,6 +419,7 @@ export const AboutPage: React.FC = () => {
           )}
         </div>
       </section>
+      <Instagram />
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
-import './style.css';
+import { Instagram } from '../seo/Answers';
 export default function Policies() {
-  const contact = useLocation().pathname === '/contact';
+  const contact = useLocation().pathname.replace(/\/+$/, '') === '/contact';
   return (
     <main className="lb-pay max-w-3xl mx-auto py-10 space-y-5">
       <span className="lb-eyebrow">Learnbit · Learner support</span>
@@ -25,6 +25,7 @@ export default function Policies() {
           <p>
             Locked out? Use account recovery on the <Link to="/login">sign-in page</Link>.
           </p>
+          <Instagram />
         </section>
       )}
       <section className="lb-card">

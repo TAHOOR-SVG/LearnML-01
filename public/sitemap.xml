@@ -1,53 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://learnbitofficial.netlify.app/</loc>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/machine-learning</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/machine-learning-syllabus</loc>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/machine-learning-experiments</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/machine-learning-certification</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/python-for-machine-learning</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/ai-and-machine-learning</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/about</loc>
-    <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/privacy</loc>
-    <changefreq>yearly</changefreq>
-    <priority>0.4</priority>
-  </url>
-  <url>
-    <loc>https://learnbitofficial.netlify.app/terms</loc>
-    <changefreq>yearly</changefreq>
-    <priority>0.4</priority>
-  </url>
+<url><loc>https://learnbitofficial.netlify.app/</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/about</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/machine-learning</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/machine-learning-syllabus</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/machine-learning-certification</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/machine-learning-experiments</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/python-for-machine-learning</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/ai-and-machine-learning</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/contact</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/refunds</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/privacy</loc></url>
+<url><loc>https://learnbitofficial.netlify.app/terms</loc></url>
 </urlset>

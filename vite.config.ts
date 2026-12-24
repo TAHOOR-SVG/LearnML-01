@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
@@ -10,6 +11,13 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'learnbit-public-pages',
+        apply: 'build',
+        writeBundle() {
+          execFileSync(process.execPath, ['--import','tsx','scripts/public-pages.tsx'], {stdio:'inherit'});
+        },
+      },
       VitePWA({
         registerType: 'prompt',
         devOptions: {
@@ -63,7 +71,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           globIgnores: ['**/pyodide/**', '**/*.wasm', '**/models/**'],
-          navigateFallback: '/index.html',
+          navigateFallback: '/app-shell.html',
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/\.netlify\//,
@@ -129,7 +137,7 @@ export default defineConfig(() => {
           }
           const publicDir = path.resolve(__dirname, 'public');
           if (fs.existsSync(publicDir)) {
-            for (const file of ['sitemap.xml', 'robots.txt', 'google010f1391b082e7a5.html']) {
+            for (const file of ['robots.txt', 'google010f1391b082e7a5.html']) {
               const srcFile = path.resolve(publicDir, file);
               const destFile = path.resolve(distDir, file);
               if (fs.existsSync(srcFile)) {

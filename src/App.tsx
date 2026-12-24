@@ -1,3 +1,4 @@
+import { SeoHead } from './components/SeoHead';
 import { lazy, Suspense } from 'react';
 import {
   BrowserRouter as WebRouter,
@@ -341,7 +342,7 @@ const QaExamResultPage = import.meta.env.DEV
     )
   : null;
 
-const BillingPolicies=lazy(()=>import('./billing/Policies'));
+const BillingPolicies=lazy(async()=>{await import('./billing/style.css'); return import('./billing/Policies')});
 const MyPayments=lazy(()=>import('./billing/student').then(m=>({default:m.Payments})));
 const AdminRevenue=lazy(()=>import('./billing/AdminRevenue').then(m=>({default:m.AdminRevenue})));
 
@@ -463,6 +464,7 @@ export default function App() {
       <AuthProvider>
         <AskLearnMLProvider>
           <MobileUIProvider>
+            <SeoHead />
             <ScrollRestoration />
             <OfflineIndicator />
             <MainLayout>

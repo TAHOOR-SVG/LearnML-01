@@ -1,3 +1,4 @@
+import { pages } from "../seo/catalog";
 const AUTH_PAGES = new Set([
   '/login',
   '/signup',
@@ -34,7 +35,7 @@ export function sanitizeInternalRedirect(
 export function isPublicRoute(pathname: string): boolean {
   const clean = pathname.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
   return (
-    clean === '/' ||
+    Object.hasOwn(pages, clean) ||
     clean === '/about' ||
     clean === '/login' ||
     clean === '/signup' ||

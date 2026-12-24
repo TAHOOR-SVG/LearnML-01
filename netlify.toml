@@ -17,7 +17,7 @@
 
 [[redirects]]
   from = "/*"
-  to = "/index.html"
+  to = "/app-shell.html"
   status = 200
 
 [[headers]]
@@ -35,3 +35,4 @@
   [headers.values]
     Cache-Control = "no-store, private"
     X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow"

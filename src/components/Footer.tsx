@@ -1,3 +1,4 @@
+import { Instagram } from "../seo/Answers";
 import React, { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { LearnbitLogo } from '../brand/LearnbitLogo';
@@ -46,6 +47,7 @@ export const Footer: React.FC = () => {
             <p className="text-sm text-[#5C5A76] leading-relaxed max-w-sm">
               An independent, self-paced platform for mastering Machine Learning bit by bit through interactive lessons, visual experiments, and real Python projects.
             </p>
+            <Instagram />
           </div>
 
           {/* Middle: Quick Links */}

@@ -10,10 +10,10 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
-import { SeoHead } from '../../components/SeoHead';
+import { Answers } from '../../seo/Answers';
 import { CURRICULUM_MODULES_META } from '../../learning/curriculum';
 
-const SITE_ORIGIN = 'https://learnbitofficial.netlify.app';
+
 
 const GUIDE_LINKS = [
   { to: '/machine-learning', label: 'Machine Learning Guide' },
@@ -77,6 +77,7 @@ const SeoPageShell: React.FC<SeoShellProps> = ({
 
     <div className="space-y-6">{children}</div>
 
+    <Answers path={activePath} />
     <aside className="bg-[#FCFAF6] rounded-[20px] border border-[#E4E0F0] p-5 sm:p-6 space-y-3">
       <h2 className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#5C5A76] font-bold">
         Explore Learnbit Guides
@@ -103,47 +104,9 @@ const SeoPageShell: React.FC<SeoShellProps> = ({
   </article>
 );
 
-function buildBreadcrumbJsonLd(name: string, path: string) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
-      { '@type': 'ListItem', position: 2, name, item: `${SITE_ORIGIN}${path}` },
-    ],
-  };
-}
-
 export const MachineLearningGuidePage: React.FC = () => {
-  const jsonLd = useMemo(
-    () => [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'Course',
-        name: 'Machine Learning Foundations and Applications',
-        description:
-          'A free, self-paced 16-module curriculum covering AI fundamentals, Python, mathematics, preprocessing, supervised and unsupervised learning, deep learning, NLP, computer vision, GenAI, RL, deployment, and responsible AI.',
-        provider: {
-          '@type': 'Organization',
-          name: 'Learnbit',
-          url: SITE_ORIGIN,
-        },
-        isAccessibleForFree: true,
-      },
-      buildBreadcrumbJsonLd('Machine Learning Guide', '/machine-learning'),
-    ],
-    [],
-  );
-
   return (
     <>
-      <SeoHead
-        title="Learn Machine Learning Step by Step · Learnbit"
-        description="Master Machine Learning free with 16 structured modules, 136 visual lessons, browser ML experiments, Python practice, and an independent final assessment."
-        canonicalPath="/machine-learning"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="Machine Learning Guide"
         title="Learn Machine Learning, bit by bit."
@@ -190,30 +153,8 @@ export const MachineLearningSyllabusPage: React.FC = () => {
     () => CURRICULUM_MODULES_META.reduce((sum, m) => sum + m.lessonSummaries.length, 0),
     [],
   );
-  const jsonLd = useMemo(
-    () => [
-      {
-        '@context': 'https://schema.org',
-        '@type': 'Course',
-        name: 'Learnbit Machine Learning Syllabus',
-        description: `${CURRICULUM_MODULES_META.length} structured modules and ${totalLessons} self-paced lessons spanning AI fundamentals, Python, math, classical ML, deep learning, NLP, vision, GenAI, RL, MLOps, and responsible AI.`,
-        provider: { '@type': 'Organization', name: 'Learnbit', url: SITE_ORIGIN },
-        isAccessibleForFree: true,
-      },
-      buildBreadcrumbJsonLd('Machine Learning Syllabus', '/machine-learning-syllabus'),
-    ],
-    [totalLessons],
-  );
-
   return (
     <>
-      <SeoHead
-        title="16-Module Machine Learning Syllabus · Learnbit"
-        description={`Browse all ${CURRICULUM_MODULES_META.length} modules and ${totalLessons} lessons in Learnbit’s free Machine Learning curriculum—from AI fundamentals to Responsible AI.`}
-        canonicalPath="/machine-learning-syllabus"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="Curriculum Syllabus"
         title={`${CURRICULUM_MODULES_META.length} modules. ${totalLessons} bite-sized lessons.`}
@@ -245,20 +186,8 @@ export const MachineLearningSyllabusPage: React.FC = () => {
 };
 
 export const MachineLearningExperimentsPage: React.FC = () => {
-  const jsonLd = useMemo(
-    () => buildBreadcrumbJsonLd('ML Experiments', '/machine-learning-experiments'),
-    [],
-  );
-
   return (
     <>
-      <SeoHead
-        title="Interactive ML Experiments & Labs · Learnbit"
-        description="Explore handwritten digit recognition, SMS spam detection, and content-based movie recommendation labs directly inside your browser with Learnbit."
-        canonicalPath="/machine-learning-experiments"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="Interactive Labs"
         title="See models think inside your browser."
@@ -291,24 +220,12 @@ export const MachineLearningExperimentsPage: React.FC = () => {
 };
 
 export const MachineLearningCertificationPage: React.FC = () => {
-  const jsonLd = useMemo(
-    () => buildBreadcrumbJsonLd('ML Certification', '/machine-learning-certification'),
-    [],
-  );
-
   return (
     <>
-      <SeoHead
-        title="Machine Learning Certificate of Achievement · Learnbit"
-        description="Earn a free, verifiable Learnbit Certificate of Achievement by scoring 80%+ on the 50-question, 60-minute online Final Assessment."
-        canonicalPath="/machine-learning-certification"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="Certification"
         title="Demonstrate proficiency with a Learnbit certificate."
-        subtitle="Issued by Learnbit to recognise demonstrated proficiency through its final assessment. Free to attempt—no hidden paywalls or mandatory course lock-in."
+        subtitle="Score at least 80% on the final assessment to earn a verifiable certificate. You can take the assessment without completing the course. Check free places and pricing before you start."
         activePath="/machine-learning-certification"
       >
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -333,7 +250,9 @@ export const MachineLearningCertificationPage: React.FC = () => {
             <strong>Important disclosure:</strong> Learnbit is an independent educational project, not an accredited university, and does not award academic degrees. Certificates recognise passing Learnbit’s final assessment.
           </p>
           <p>
-            Already have a Verification ID?{' '}
+            <Link to="/refunds" className="text-[#6842FA] font-semibold">Assessment fees and refunds →</Link>
+          </p>
+          <p>Already have a Verification ID?{' '}
             <Link to="/verify" className="text-[#6842FA] font-semibold hover:underline">
               Verify a certificate →
             </Link>
@@ -345,20 +264,8 @@ export const MachineLearningCertificationPage: React.FC = () => {
 };
 
 export const PythonForMlPage: React.FC = () => {
-  const jsonLd = useMemo(
-    () => buildBreadcrumbJsonLd('Python for Machine Learning', '/python-for-machine-learning'),
-    [],
-  );
-
   return (
     <>
-      <SeoHead
-        title="Python for Machine Learning Basics · Learnbit"
-        description="Learn essential Python syntax, lists, functions, NumPy arrays, pandas DataFrames, and scikit-learn workflows for Machine Learning on Learnbit."
-        canonicalPath="/python-for-machine-learning"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="Python for ML"
         title="Practical Python built for data and models."
@@ -391,20 +298,8 @@ export const PythonForMlPage: React.FC = () => {
 };
 
 export const AiAndMlGuidePage: React.FC = () => {
-  const jsonLd = useMemo(
-    () => buildBreadcrumbJsonLd('AI and Machine Learning', '/ai-and-machine-learning'),
-    [],
-  );
-
   return (
     <>
-      <SeoHead
-        title="AI vs Machine Learning vs Deep Learning · Learnbit"
-        description="Understand the clear difference between Artificial Intelligence, Machine Learning, and Deep Learning with everyday examples on Learnbit."
-        canonicalPath="/ai-and-machine-learning"
-        ogType="article"
-        jsonLd={jsonLd}
-      />
       <SeoPageShell
         eyebrow="AI & ML Fundamentals"
         title="AI, Machine Learning, and Deep Learning—explained simply."

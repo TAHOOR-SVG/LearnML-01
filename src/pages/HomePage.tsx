@@ -14,7 +14,7 @@ import {
   RotateCcw,
   Target,
 } from 'lucide-react';
-import { usePageTitle } from '../hooks/usePageTitle';
+import { Answers } from '../seo/Answers';
 import { useUnifiedProgress } from '../hooks/useUnifiedProgress';
 import { useAuth } from '../services/AuthContext';
 import { markGuidedStep } from '../services/storage';
@@ -50,10 +50,7 @@ async function getDigitsModel(): Promise<Digits> {
 }
 
 export function HomePage() {
-  usePageTitle(
-    'How Machines Learn',
-    'Explore Machine Learning through interactive lessons, visual experiments and real Python projects. Learn at your own pace, from the fundamentals to practical applications.',
-  );
+
 
   const { user, firebaseUser } = useAuth();
   const {
@@ -476,6 +473,7 @@ export function HomePage() {
           </div>
         </section>
         </div>
+        <Answers path="/" />
       </>
     );
   }
