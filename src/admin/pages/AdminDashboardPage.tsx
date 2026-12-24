@@ -58,6 +58,8 @@ function StatusPill({ status }: { status: SystemServiceStatus }) {
     DEGRADED: 'bg-[#FFF7DA] text-[#B45309] border-[#F3D999]',
     UNAVAILABLE: 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]',
     CONFIGURATION_REQUIRED: 'bg-[#FFF1E6] text-[#B45309] border-[#F4CFAF]',
+    PERMISSION_DENIED: 'bg-[#FDECF3] text-[#9F1239] border-[#F5C6D6]',
+    NOT_TESTED: 'bg-[#F5F2FB] text-[#522EE0] border-[#CBC4E3]',
     UNKNOWN: 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]',
   };
   return (

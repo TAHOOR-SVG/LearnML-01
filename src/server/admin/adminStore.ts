@@ -1,4 +1,8 @@
-import { signalChange, cloudEnabled, readAccounts, lookupAccount, probeCloud } from './cloudDirectory';
+import {
+  classifyCloudError,
+  createDefaultCloudAdapter,
+  type CloudDirectoryAdapter,
+} from './cloudDirectory';
 
 async function mapBounded<T,R>(rows:T[], fn:(row:T)=>Promise<R>) {
   const out:R[]=[];
@@ -12,6 +16,7 @@ import {
   FileBlobBackend,
   MemoryBlobBackend,
   NetlifyBlobsBackend,
+  StorageUnavailableError,
   hasExplicitNetlifyBlobsEnv,
   isProductionDurableRequired,
   resolveBlobStoreName,
@@ -105,6 +110,8 @@ interface AdminAuditIndex {
 
 export interface RegisteredUserRecord {
   emailVerified?: boolean;
+  providerIds?: string[];
+  authDisabled?: boolean;
   uid: string;
   email: string;
   displayName: string;
@@ -131,7 +138,7 @@ interface UserDirectoryRecord {
   users: Record<string, RegisteredUserRecord>;
 }
 
-function selectAdminBackend(options?: {
+export function selectAdminBackend(options?: {
   filePath?: string | null;
   blobBackend?: BlobBackend;
 }): BlobBackend {
@@ -139,7 +146,9 @@ function selectAdminBackend(options?: {
   const prodRequired = isProductionDurableRequired();
   if (options && 'filePath' in options) {
     if (prodRequired) {
-      return new NetlifyBlobsBackend({ storeName: resolveBlobStoreName() });
+      throw new StorageUnavailableError(
+        'Production Netlify deployment requires Netlify Blobs; file or memory storage fallback is forbidden.',
+      );
     }
     if (options.filePath === null) {
       return new MemoryBlobBackend({ mode: 'memory', storeName: 'learnbit-admin-dev' });
@@ -185,24 +194,32 @@ export class AdminStore {
   private readonly certStore: CertificationStore;
   private readonly quotaStore: QuotaStore;
   private readonly persistenceMode: StoragePersistenceMode;
+  private readonly cloud: CloudDirectoryAdapter;
+  private lastAttemptedSyncAt: string | null = null;
+  private lastSuccessfulSyncAt: string | null = null;
 
   constructor(options?: {
     filePath?: string | null;
     blobBackend?: BlobBackend;
     certStore?: CertificationStore;
     quotaStore?: QuotaStore;
+    cloudAdapter?: CloudDirectoryAdapter;
   }) {
     this.backend = selectAdminBackend(options);
     this.persistenceMode = this.backend.mode;
     this.certStore = options?.certStore || defaultCertStore;
     this.quotaStore = options?.quotaStore || defaultQuotaStore;
+    this.cloud = options?.cloudAdapter || createDefaultCloudAdapter();
   }
 
   async signalStaff(topic: string) {
-    if (!cloudEnabled()) return;
+    if (!this.cloud.isEnabled()) return;
     try {
       const members = await this.listAdminMemberships();
-      await signalChange(members.filter(m=>m.status==='ACTIVE').map(m=>m.uid), topic);
+      await this.cloud.signalChange(
+        members.filter((m) => m.status === 'ACTIVE').map((m) => m.uid),
+        topic,
+      );
     } catch { /* A failed invalidation must not undo a committed operation. */ }
   }
 
@@ -604,7 +621,7 @@ export class AdminStore {
       updatedBy: actorUid,
     };
     await this.backend.setJSON(this.settingsKey(), updated);
-    await signalChange([], 'platform', true);
+    await this.cloud.signalChange([], 'platform', true);
     return updated;
   }
 
@@ -1003,6 +1020,8 @@ export class AdminStore {
     email: string;
     displayName: string;
     photoURL?: string;
+    emailVerified?: boolean;
+    providerIds?: string[];
     role?: 'student' | 'admin';
     status?: 'active' | 'suspended';
     institution?: string;
@@ -1010,40 +1029,85 @@ export class AdminStore {
     dailyLearningGoal?: number;
   }): Promise<void> {
     if (!user.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(user.uid)) return;
-    const saved = await this.changeUser(user.uid, existing => {
-      const now = Date.now();
-      if (existing && existing.email === user.email && now - Date.parse(existing.lastActiveAt) < 900000) return;
-      return {
-        ...existing,
-        uid:user.uid,
-        email:user.email,
-        displayName:existing?.displayName || user.displayName || 'Learner',
-        photoURL:existing?.photoURL || user.photoURL,
-        createdAt:existing?.createdAt || new Date(now).toISOString(),
-        lastActiveAt:new Date(now).toISOString(),
-        role:this.isSuperAdmin(user.uid) ? 'admin' : existing?.role || user.role || 'student',
-        status:existing?.status || user.status || 'active',
-        institution:existing?.institution || user.institution,
-        course:existing?.course || user.course,
-        dailyLearningGoal:existing?.dailyLearningGoal || user.dailyLearningGoal,
-      };
-    }, false);
-    if (saved) await this.signalStaff("users");
+    const incomingEmail = (user.email || '').trim();
+    const incomingName = (user.displayName || '').trim();
+    const isPlaceholderName = (n?: string) => !n || n === 'Learner' || n === 'Learnbit Student';
+    const saved = await this.changeUser(
+      user.uid,
+      (existing) => {
+        const now = Date.now();
+        const nowIso = new Date(now).toISOString();
+        const nextEmail = incomingEmail || existing?.email || '';
+        const resolvedDisplayName = !isPlaceholderName(incomingName)
+          ? incomingName
+          : existing?.displayName && !isPlaceholderName(existing.displayName)
+            ? existing.displayName
+            : incomingName || existing?.displayName || 'Learner';
+        const nextPhotoUrl = user.photoURL || existing?.photoURL;
+        const nextEmailVerified =
+          typeof user.emailVerified === 'boolean' ? user.emailVerified : existing?.emailVerified;
+
+        if (existing) {
+          const withinWindow = now - Date.parse(existing.lastActiveAt) < 900_000;
+          const unchanged =
+            existing.email === nextEmail &&
+            existing.displayName === resolvedDisplayName &&
+            (existing.photoURL || '') === (nextPhotoUrl || '') &&
+            existing.emailVerified === nextEmailVerified;
+          if (withinWindow && unchanged) {
+            return undefined;
+          }
+        }
+
+        return {
+          ...existing,
+          uid: user.uid,
+          email: nextEmail,
+          displayName: resolvedDisplayName,
+          photoURL: nextPhotoUrl,
+          emailVerified: nextEmailVerified,
+          providerIds:
+            user.providerIds && user.providerIds.length > 0
+              ? Array.from(new Set(user.providerIds))
+              : existing?.providerIds,
+          createdAt: existing?.createdAt || nowIso,
+          lastActiveAt: nowIso,
+          role: this.isSuperAdmin(user.uid) ? 'admin' : existing?.role || user.role || 'student',
+          status: existing?.status || user.status || 'active',
+          institution: existing?.institution || user.institution,
+          course: existing?.course || user.course,
+          dailyLearningGoal: existing?.dailyLearningGoal || user.dailyLearningGoal,
+        };
+      },
+      false,
+    );
+    if (saved) await this.signalStaff('users');
   }
 
   // Never overwrite a concurrent sign-in, suspension, flag or profile change.
-  private async changeUser(uid:string, change:(record:RegisteredUserRecord|undefined)=>RegisteredUserRecord|undefined, discover=true) {
+  private async changeUser(
+    uid: string,
+    change: (record: RegisteredUserRecord | undefined) => RegisteredUserRecord | undefined,
+    discover = true,
+  ) {
     if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) return null;
-    const key=this.usersDirectoryKey();
-    for(let i=0;i<8;i++) {
-      const snapshot=await this.backend.getWithETag<UserDirectoryRecord>(key);
-      const users=snapshot?.data.users || {};
-      const before=Object.hasOwn(users,uid) ? users[uid] : discover ? await lookupAccount(uid) : undefined;
-      const next=change(before && {...before});
+    const key = this.usersDirectoryKey();
+    for (let i = 0; i < 8; i++) {
+      const snapshot = await this.backend.getWithETag<UserDirectoryRecord>(key);
+      const users = snapshot?.data.users || {};
+      const before = Object.hasOwn(users, uid)
+        ? users[uid]
+        : discover && this.cloud.isEnabled()
+          ? await this.cloud.lookupAccount(uid, true).catch(() => undefined)
+          : undefined;
+      const next = change(before && { ...before });
       if (!next) return null;
-      const result=await this.backend.setJSON(key,{users:{...users,[uid]:next}},
-        snapshot ? {onlyIfMatch:snapshot.etag} : {onlyIfNew:true});
-      if(result.modified) return next;
+      const result = await this.backend.setJSON(
+        key,
+        { users: { ...users, [uid]: next } },
+        snapshot ? { onlyIfMatch: snapshot.etag } : { onlyIfNew: true },
+      );
+      if (result.modified) return next;
     }
     throw new Error('Directory changed concurrently. Retry the operation.');
   }
@@ -1093,88 +1157,404 @@ export class AdminStore {
    * Loads real users by merging the server user directory with UIDs discovered
    * from authoritative certification records. Never seeds fake users.
    */
-  private async collectRealUsers(includeAuth = false): Promise<{
+  private async collectRealUsers(
+    optionsOrIncludeAuth:
+      | boolean
+      | {
+          includeAuth?: boolean;
+          authStartPageToken?: string;
+          maxAuthPages?: number;
+        } = false,
+  ): Promise<{
     records: Array<RegisteredUserRecord & { source: 'directory' | 'certification_store' }>;
     certByUid: Map<string, StoredCertificate[]>;
     blobDirectoryCount: number;
     certStoreDiscoveredUids: number;
     activityUids: Set<string>;
     authComplete: boolean;
+    nextAuthPageToken: string | null;
     discoveryMessage: string;
+    discoveryMeta: NonNullable<AdminUsersListResponse['discoveryStatus']>;
   }> {
+    const opts =
+      typeof optionsOrIncludeAuth === 'boolean'
+        ? { includeAuth: optionsOrIncludeAuth }
+        : optionsOrIncludeAuth || {};
+    const includeSensitiveAuth = Boolean(opts.includeAuth);
+    const attemptIso = new Date().toISOString();
+    this.lastAttemptedSyncAt = attemptIso;
+
     const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
       users: {},
     };
-    const recordMap = new Map<string, RegisteredUserRecord & { source: 'directory' | 'certification_store' }>();
+    const recordMap = new Map<
+      string,
+      RegisteredUserRecord & { source: 'directory' | 'certification_store' }
+    >();
     for (const u of Object.values(dir.users)) {
       recordMap.set(u.uid, { ...u, source: 'directory' });
     }
     const blobDirectoryCount = recordMap.size;
 
     const certByUid = new Map<string, StoredCertificate[]>();
-    let certStoreDiscoveredUids = 0;
+    const certDiscoveredSet = new Set<string>();
+    const storage = this.certStore.getBackend();
+    const cloudIsConfigured = this.cloud.isEnabled();
 
-    const storage=this.certStore.getBackend();
-    const [accounts, certificates, attempts, progress] = await Promise.all([
-      includeAuth && cloudEnabled() ? readAccounts().catch(()=>null) : null,
-      storage.list('cert/'), storage.list('user-exams/'), storage.list('progress/')
+    const [
+      authOutcome,
+      firestoreOutcome,
+      certKeys,
+      certOwnerKeys,
+      attemptKeys,
+      progressKeys,
+      supportTicketsDoc,
+      correctionKeys,
+    ] = await Promise.all([
+      cloudIsConfigured
+        ? Promise.resolve()
+            .then(() =>
+              this.cloud.readAccounts({
+                startPageToken: opts.authStartPageToken,
+                maxPages: opts.maxAuthPages ?? 5,
+                includeSensitive: includeSensitiveAuth,
+              }),
+            )
+            .then((value) => ({ ok: true as const, value }))
+            .catch((err) => ({ ok: false as const, classified: classifyCloudError(err) }))
+        : Promise.resolve({ ok: false as const, classified: { code: 'not_configured' as const, detail: '' } }),
+      cloudIsConfigured
+        ? Promise.resolve()
+            .then(() => this.cloud.readFirestoreUsers({ maxPages: 5 }))
+            .then((value) => ({ ok: true as const, value }))
+            .catch((err) => ({ ok: false as const, classified: classifyCloudError(err) }))
+        : Promise.resolve({ ok: false as const, classified: { code: 'not_configured' as const, detail: '' } }),
+      storage.list('cert/'),
+      storage.list('cert-owner/'),
+      storage.list('user-exams/'),
+      storage.list('progress/'),
+      this.backend.getJSON<{ tickets: SupportTicket[] }>(this.supportTicketsKey()).catch(() => null),
+      storage.list('correction/').catch(() => [] as string[]),
     ]);
-    for(const account of accounts?.accounts || []) {
-      if(!account.uid) continue;
-      const local=recordMap.get(account.uid);
-      recordMap.set(account.uid,{
-        ...account,...local, email:account.email, emailVerified:account.emailVerified,
-        displayName:local?.displayName || account.displayName || 'Learner',
-        createdAt:account.createdAt || local?.createdAt || '',
-        status:account.status==='suspended' ? 'suspended' : local?.status || 'active',
-        role:this.isSuperAdmin(account.uid) ? 'admin' : local?.role || 'student',source:'directory'
+
+    const authAccounts = authOutcome.ok ? authOutcome.value : null;
+    const firestoreUsers = firestoreOutcome.ok ? firestoreOutcome.value : null;
+
+    let authConnectionStatus: NonNullable<AdminUsersListResponse['discoveryStatus']['authConnectionStatus']> = 'not_configured';
+    if (cloudIsConfigured) {
+      if (authOutcome.ok) {
+        authConnectionStatus = 'connected';
+      } else if ('classified' in authOutcome) {
+        const code = authOutcome.classified.code;
+        authConnectionStatus =
+          code === 'permission_denied' ? 'permission_denied' : code === 'not_configured' ? 'not_configured' : 'unavailable';
+      }
+    }
+
+    let firestoreConnectionStatus: NonNullable<AdminUsersListResponse['discoveryStatus']['firestoreConnectionStatus']> = 'not_configured';
+    if (cloudIsConfigured) {
+      if (firestoreOutcome.ok) {
+        firestoreConnectionStatus = 'connected';
+      } else if ('classified' in firestoreOutcome) {
+        const code = firestoreOutcome.classified.code;
+        firestoreConnectionStatus =
+          code === 'permission_denied' ? 'permission_denied' : code === 'not_configured' ? 'not_configured' : 'unavailable';
+      }
+    }
+
+    // Source 2: Firebase Auth accounts
+    for (const account of authAccounts?.accounts || []) {
+      if (!account.uid) continue;
+      const local = recordMap.get(account.uid);
+      const localName =
+        local?.displayName && local.displayName !== 'Learner' && local.displayName !== 'Learnbit Student'
+          ? local.displayName
+          : '';
+      recordMap.set(account.uid, {
+        ...account,
+        ...local,
+        email: account.email || local?.email || '',
+        ...(includeSensitiveAuth
+          ? {
+              emailVerified: account.emailVerified ?? local?.emailVerified,
+              providerIds: account.providerIds ?? local?.providerIds,
+            }
+          : { emailVerified: undefined, providerIds: undefined }),
+        displayName: localName || account.displayName || local?.displayName || 'Learner',
+        createdAt: account.createdAt || local?.createdAt || '',
+        lastActiveAt:
+          local?.lastActiveAt && account.lastActiveAt
+            ? Date.parse(local.lastActiveAt) > Date.parse(account.lastActiveAt)
+              ? local.lastActiveAt
+              : account.lastActiveAt
+            : account.lastActiveAt || local?.lastActiveAt || '',
+        status: account.status === 'suspended' ? 'suspended' : local?.status || 'active',
+        role: this.isSuperAdmin(account.uid) ? 'admin' : local?.role || 'student',
+        source: 'directory',
       });
     }
-    const certs=await mapBounded(certificates, k=>storage.getJSON<StoredCertificate>(k));
-    for(const c of certs) {
-        if (!c || c.isSample || !c.uid) continue;
 
-        const existingCerts = certByUid.get(c.uid) || [];
-        if (!existingCerts.some((ec) => ec.certificateId === c.certificateId)) {
-          existingCerts.push(c);
-          certByUid.set(c.uid, existingCerts);
-        }
+    // Source 3: Firestore users collection profiles
+    for (const profile of firestoreUsers?.profiles || []) {
+      if (!profile.uid) continue;
+      const existing = recordMap.get(profile.uid);
+      const existingName =
+        existing?.displayName && existing.displayName !== 'Learner' && existing.displayName !== 'Learnbit Student'
+          ? existing.displayName
+          : '';
+      recordMap.set(profile.uid, {
+        ...profile,
+        ...existing,
+        email: existing?.email || profile.email || '',
+        displayName: existingName || profile.displayName || 'Learner',
+        photoURL: existing?.photoURL || profile.photoURL,
+        institution: existing?.institution || profile.institution,
+        course: existing?.course || profile.course,
+        yearOfStudy: existing?.yearOfStudy || profile.yearOfStudy,
+        learningObjective: existing?.learningObjective || profile.learningObjective,
+        experienceLevel: existing?.experienceLevel || profile.experienceLevel,
+        preferredLanguage: existing?.preferredLanguage || profile.preferredLanguage,
+        dailyLearningGoal: existing?.dailyLearningGoal ?? profile.dailyLearningGoal,
+        createdAt: existing?.createdAt || profile.createdAt || '',
+        lastActiveAt: existing?.lastActiveAt || profile.lastActiveAt || '',
+        role: this.isSuperAdmin(profile.uid) ? 'admin' : existing?.role || 'student',
+        status: existing?.status || 'active',
+        source: 'directory',
+      });
+    }
 
-        if (!recordMap.has(c.uid)) {
-          certStoreDiscoveredUids += 1;
-          recordMap.set(c.uid, {
-            uid: c.uid,
+    // Source 4: Certificates
+    const certs = await mapBounded(certKeys, (k) => storage.getJSON<StoredCertificate>(k));
+    for (const c of certs) {
+      if (!c || c.isSample || !c.uid) continue;
+      const existingCerts = certByUid.get(c.uid) || [];
+      if (!existingCerts.some((ec) => ec.certificateId === c.certificateId)) {
+        existingCerts.push(c);
+        certByUid.set(c.uid, existingCerts);
+      }
+      if (!recordMap.has(c.uid)) {
+        certDiscoveredSet.add(c.uid);
+        recordMap.set(c.uid, {
+          uid: c.uid,
+          email: '',
+          displayName: c.recipientName || 'Learner',
+          createdAt: c.originalIssuedAt || c.issuedAt,
+          lastActiveAt: c.issuedAt,
+          role: this.isSuperAdmin(c.uid) ? 'admin' : 'student',
+          status: 'active',
+          source: 'certification_store',
+        });
+      }
+    }
+
+    // Source 5: Cert ownership locks (`cert-owner/{uid}/{course}`)
+    const certOwnerUids = new Set<string>();
+    for (const key of certOwnerKeys) {
+      const parts = key.split('/');
+      if (parts.length < 2) continue;
+      let uid = parts[1];
+      try {
+        uid = decodeURIComponent(uid);
+      } catch {
+        continue;
+      }
+      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
+      certOwnerUids.add(uid);
+      if (!recordMap.has(uid)) {
+        certDiscoveredSet.add(uid);
+        recordMap.set(uid, {
+          uid,
+          email: '',
+          displayName: 'Learner',
+          createdAt: '',
+          lastActiveAt: '',
+          role: this.isSuperAdmin(uid) ? 'admin' : 'student',
+          status: 'active',
+          source: 'certification_store',
+        });
+      }
+    }
+
+    // Source 6 & 7: Exam attempts (`user-exams/`) & progress (`progress/`)
+    const activityUids = new Set<string>();
+    const examAttemptUids = new Set<string>();
+    const progressUids = new Set<string>();
+
+    for (const key of attemptKeys) {
+      const rawUid = key.split('/')[1];
+      if (!rawUid) continue;
+      let uid = rawUid;
+      try {
+        uid = decodeURIComponent(rawUid);
+      } catch {
+        continue;
+      }
+      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
+      examAttemptUids.add(uid);
+      activityUids.add(uid);
+      if (!recordMap.has(uid)) {
+        recordMap.set(uid, {
+          uid,
+          email: '',
+          displayName: 'Learner',
+          createdAt: '',
+          lastActiveAt: '',
+          role: this.isSuperAdmin(uid) ? 'admin' : 'student',
+          status: 'active',
+          source: 'certification_store',
+        });
+      }
+    }
+
+    for (const key of progressKeys) {
+      const rawUid = key.split('/')[1];
+      if (!rawUid) continue;
+      let uid = rawUid;
+      try {
+        uid = decodeURIComponent(rawUid);
+      } catch {
+        continue;
+      }
+      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
+      progressUids.add(uid);
+      activityUids.add(uid);
+      if (!recordMap.has(uid)) {
+        recordMap.set(uid, {
+          uid,
+          email: '',
+          displayName: 'Learner',
+          createdAt: '',
+          lastActiveAt: '',
+          role: this.isSuperAdmin(uid) ? 'admin' : 'student',
+          status: 'active',
+          source: 'certification_store',
+        });
+      }
+    }
+
+    // Source 8: Owned support tickets and correction requests
+    const supportTicketsUids = new Set<string>();
+    const rawTickets = (supportTicketsDoc as { tickets?: unknown } | null)?.tickets;
+    const ticketValues: SupportTicket[] = Array.isArray(rawTickets)
+      ? rawTickets
+      : rawTickets && typeof rawTickets === 'object'
+        ? Object.values(rawTickets as Record<string, SupportTicket>)
+        : [];
+    for (const ticket of ticketValues) {
+      const uid = ticket?.uid;
+      if (!uid || uid === 'anonymous' || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
+      supportTicketsUids.add(uid);
+      if (!recordMap.has(uid)) {
+        recordMap.set(uid, {
+          uid,
+          email: ticket.studentEmail || '',
+          displayName: ticket.studentName || 'Learner',
+          createdAt: ticket.createdAt || '',
+          lastActiveAt: ticket.updatedAt || ticket.createdAt || '',
+          role: this.isSuperAdmin(uid) ? 'admin' : 'student',
+          status: 'active',
+          source: 'directory',
+        });
+      }
+    }
+    if (correctionKeys.length > 0) {
+      const corrections = await mapBounded(correctionKeys.slice(0, 200), (k) =>
+        storage.getJSON<StoredCorrectionRequest>(k),
+      );
+      for (const req of corrections) {
+        if (!req?.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(req.uid)) continue;
+        supportTicketsUids.add(req.uid);
+        if (!recordMap.has(req.uid)) {
+          certDiscoveredSet.add(req.uid);
+          recordMap.set(req.uid, {
+            uid: req.uid,
             email: '',
-            displayName: c.recipientName || 'Learner',
-            createdAt: c.issuedAt,
-            lastActiveAt: c.issuedAt,
-            role: this.isSuperAdmin(c.uid) ? 'admin' : 'student',
+            displayName: req.currentName || 'Learner',
+            createdAt: req.createdAt || '',
+            lastActiveAt: req.createdAt || '',
+            role: this.isSuperAdmin(req.uid) ? 'admin' : 'student',
             status: 'active',
             source: 'certification_store',
           });
         }
+      }
     }
-    const activityUids=new Set<string>();
-    for (const key of [...attempts,...progress]) {
-      const uid=key.split('/')[1];
-      if(!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) continue;
-      activityUids.add(uid);
-      if(recordMap.has(uid)) continue;
-      recordMap.set(uid,{uid,email:'',displayName:'Learner',createdAt:'',lastActiveAt:'',
-        role:this.isSuperAdmin(uid)?'admin':'student',status:'active',source:'certification_store'});
+
+    // Enforce strict sensitive-field stripping whenever caller lacks users.read_sensitive
+    const finalRecords = Array.from(recordMap.values()).map((rec) => {
+      if (includeSensitiveAuth) return rec;
+      const { emailVerified: _omitEv, providerIds: _omitPid, authDisabled: _omitDis, ...safe } = rec;
+      return safe;
+    });
+
+    if (!cloudIsConfigured || (authOutcome.ok && firestoreOutcome.ok)) {
+      this.lastSuccessfulSyncAt = attemptIso;
+    } else if (authOutcome.ok || firestoreOutcome.ok) {
+      this.lastSuccessfulSyncAt = attemptIso;
     }
-    const scope=storage.mode==='netlify_blobs' ? 'Server records' : 'Preview storage (production certificates are separate)';
-    const discoveryMessage=accounts?.complete
-      ? 'Firebase Auth connected · '+accounts.accounts.length+' accounts. '+scope+' merged by UID.'
-      : scope+' · Partial directory. '+(accounts?'Firebase listing reached its 5,000 account limit.':
-        !includeAuth?'Firebase listing requires sensitive user access.':cloudEnabled()?'Firebase Auth listing failed. Check the server identity and Auth read permission.':
-        'Firebase Admin credentials are missing. Accounts without server activity may be absent.');
+
+    const authComplete = Boolean(authAccounts?.complete);
+    const environmentMode =
+      process.env.CONTEXT ||
+      (process.env.NETLIFY === 'true' ? 'netlify' : process.env.NODE_ENV || 'development');
+
+    const scope =
+      storage.mode === 'netlify_blobs'
+        ? 'Production Netlify Blobs'
+        : 'Preview/local storage (production records remain isolated)';
+
+    let discoveryMessage = '';
+    let recoveryGuidance: string | undefined;
+
+    if (authAccounts?.complete) {
+      discoveryMessage = `Firebase Auth connected (${authAccounts.accounts.length} accounts)${firestoreUsers ? ` · Firestore users (${firestoreUsers.profiles.length})` : ''} · ${scope} merged by UID.`;
+    } else if (authAccounts && !authAccounts.complete) {
+      discoveryMessage = `Firebase Auth partially loaded (${authAccounts.accounts.length} accounts in current batch). Use Next Auth Batch to inspect additional accounts.`;
+      recoveryGuidance = 'Click "Load next Auth batch" to fetch remaining Firebase Authentication accounts.';
+    } else if (!cloudIsConfigured) {
+      discoveryMessage = `${scope} · Partial directory. Firebase Admin credentials are not configured, so accounts without server activity or sessions may not appear.`;
+      recoveryGuidance = 'Configure FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS in server environment variables.';
+    } else if (authConnectionStatus === 'permission_denied') {
+      discoveryMessage = `${scope} · Partial directory. Service account lacks Firebase Authentication list permission.`;
+      recoveryGuidance = 'Grant roles/firebaseauth.viewer (and roles/datastore.viewer for Firestore) to the configured service account in IAM.';
+    } else {
+      discoveryMessage = `${scope} · Partial directory. Firebase Auth listing is temporarily unavailable.`;
+      recoveryGuidance = 'Verify Firebase Admin credentials, project_id match, and Google Identity Toolkit API connectivity.';
+    }
+
+    const discoveryMeta: AdminUsersListResponse['discoveryStatus'] = {
+      blobDirectoryCount,
+      certStoreDiscoveredUids: certDiscoveredSet.size,
+      firebaseAuthListAvailable: Boolean(authOutcome.ok),
+      message: discoveryMessage,
+      environmentMode,
+      authAccountsCount: authAccounts?.accounts.length ?? 0,
+      firestoreUsersCount: firestoreUsers?.profiles.length ?? 0,
+      certOwnerCount: certOwnerUids.size,
+      examAttemptsUidsCount: examAttemptUids.size,
+      progressUidsCount: progressUids.size,
+      supportTicketsUidsCount: supportTicketsUids.size,
+      totalUniqueUids: finalRecords.length,
+      authConnectionStatus,
+      firestoreConnectionStatus,
+      blobsConnectionStatus: 'connected',
+      isComplete: !cloudIsConfigured ? false : Boolean(authComplete && (firestoreUsers?.complete ?? false)),
+      nextAuthPageToken: authAccounts?.nextPageToken ?? null,
+      lastAttemptedSyncAt: this.lastAttemptedSyncAt,
+      lastSuccessfulSyncAt: this.lastSuccessfulSyncAt,
+      recoveryGuidance,
+    };
+
     return {
-      activityUids, authComplete:!!accounts?.complete, discoveryMessage,
-      records: Array.from(recordMap.values()),
+      activityUids,
+      authComplete,
+      nextAuthPageToken: authAccounts?.nextPageToken ?? null,
+      discoveryMessage,
+      discoveryMeta,
+      records: finalRecords,
       certByUid,
       blobDirectoryCount,
-      certStoreDiscoveredUids,
+      certStoreDiscoveredUids: certDiscoveredSet.size,
     };
   }
 
@@ -1184,6 +1564,8 @@ export class AdminStore {
    */
   async getUsers(options?: {
     includeAuth?: boolean;
+    authStartPageToken?: string;
+    maxAuthPages?: number;
     search?: string;
     role?: string;
     status?: string;
@@ -1196,8 +1578,16 @@ export class AdminStore {
     sortBy?: 'createdAt' | 'lastActiveAt' | 'displayName';
     sortOrder?: 'asc' | 'desc';
   }): Promise<AdminUsersListResponse> {
-    const { records, certByUid, activityUids, blobDirectoryCount, certStoreDiscoveredUids, authComplete, discoveryMessage } =
-      await this.collectRealUsers(options?.includeAuth);
+    const {
+      records,
+      certByUid,
+      activityUids,
+      discoveryMeta,
+    } = await this.collectRealUsers({
+      includeAuth: options?.includeAuth,
+      authStartPageToken: options?.authStartPageToken,
+      maxAuthPages: options?.maxAuthPages,
+    });
 
     let userEntries = [...records];
 
@@ -1286,17 +1676,33 @@ export class AdminStore {
       ? Buffer.from(String(offset + paginatedSlice.length), 'utf8').toString('base64url')
       : null;
 
-    const enrichedList: AdminUserListItem[] = await mapBounded(paginatedSlice, async u => {
-      const certs=certByUid.get(u.uid) || [];
-      const snapshot=activityUids.has(u.uid) ? await this.certStore.readLearningSnapshot(u.uid) : undefined;
+    const enrichedList: AdminUserListItem[] = await mapBounded(paginatedSlice, async (u) => {
+      const certs = certByUid.get(u.uid) || [];
+      const snapshot = activityUids.has(u.uid)
+        ? await this.certStore.readLearningSnapshot(u.uid)
+        : undefined;
       return {
-        uid:u.uid, email:u.email, emailVerified:u.emailVerified,
-        displayName:u.displayName, createdAt:u.createdAt, lastActiveAt:u.lastActiveAt || null,
-        role:u.role, status:u.status, suspensionReason:u.suspensionReason,
-        flagged:Boolean(u.flagged), flagReason:u.flagReason,
-        completedLessonsCount:snapshot?.progress?.completedLessonKeys?.length || 0,
-        examAttemptsCount:snapshot?.attempts.length || 0,
-        certificatesCount:certs.length, hasCertificate:certs.some(c=>c.status==='valid'), source:u.source,
+        uid: u.uid,
+        email: u.email,
+        ...(options?.includeAuth
+          ? {
+              emailVerified: u.emailVerified,
+              providerIds: u.providerIds,
+            }
+          : {}),
+        displayName: u.displayName,
+        createdAt: u.createdAt,
+        lastActiveAt: u.lastActiveAt || null,
+        role: u.role,
+        status: u.status,
+        suspensionReason: u.suspensionReason,
+        flagged: Boolean(u.flagged),
+        flagReason: u.flagReason,
+        completedLessonsCount: snapshot?.progress?.completedLessonKeys?.length || 0,
+        examAttemptsCount: snapshot?.attempts.length || 0,
+        certificatesCount: certs.length,
+        hasCertificate: certs.some((c) => c.status === 'valid'),
+        source: u.source,
       };
     });
 
@@ -1308,12 +1714,7 @@ export class AdminStore {
       totalPages,
       nextCursor,
       hasMore,
-      discoveryStatus: {
-        blobDirectoryCount,
-        certStoreDiscoveredUids,
-        firebaseAuthListAvailable: authComplete,
-        message: discoveryMessage,
-      },
+      discoveryStatus: discoveryMeta,
     };
   }
 
@@ -1327,25 +1728,78 @@ export class AdminStore {
     const dir = (await this.backend.getJSON<UserDirectoryRecord>(this.usersDirectoryKey())) || {
       users: {},
     };
-    const local = Object.hasOwn(dir.users,uid) ? dir.users[uid] : undefined;
-    const account = includeAuth ? await lookupAccount(uid).catch(()=>undefined) : undefined;
-    const tracked = account ? {...account,...local,email:account.email,createdAt:account.createdAt || local?.createdAt || '',
-      role:this.isSuperAdmin(uid) ? 'admin' as const : local?.role || account.role,
-      status:account.status === 'suspended' ? account.status : local?.status || account.status} : local;
+    const local = Object.hasOwn(dir.users, uid) ? dir.users[uid] : undefined;
+    const account = this.cloud.isEnabled()
+      ? await this.cloud.lookupAccount(uid, includeAuth).catch(() => undefined)
+      : undefined;
+    const tracked = account
+      ? {
+          ...account,
+          ...local,
+          email: account.email || local?.email || '',
+          createdAt: account.createdAt || local?.createdAt || '',
+          role: this.isSuperAdmin(uid) ? ('admin' as const) : local?.role || account.role,
+          status: account.status === 'suspended' ? account.status : local?.status || account.status,
+        }
+      : local;
 
-    const [certs, snapshot, usage, notes] = await Promise.all([
+    const [certs, snapshot, usage, notes, fsProgress, fsProfile] = await Promise.all([
       this.certStore.listUserCertificates(uid),
       this.certStore.readLearningSnapshot(uid),
       this.quotaStore.getUsage(`user_${uid}`).catch(() => null),
       this.getUserNotes(uid),
+      this.cloud.isEnabled()
+        ? this.cloud.readFirestoreUserProgress(uid).catch(() => null)
+        : Promise.resolve(null),
+      this.cloud.isEnabled()
+        ? (this.cloud.lookupFirestoreUser
+            ? this.cloud.lookupFirestoreUser(uid)
+            : this.cloud.readFirestoreUsers({ maxPages: 5 }).then((r) => r.profiles.find((p) => p.uid === uid))
+          ).catch(() => undefined)
+        : Promise.resolve(undefined),
     ]);
-    const {attempts:exams,progress:elig}=snapshot;
+    const trackedMerged = fsProfile
+      ? {
+          ...fsProfile,
+          ...tracked,
+          email: tracked?.email || fsProfile.email || '',
+          displayName:
+            tracked?.displayName && tracked.displayName !== 'Learner' && tracked.displayName !== 'Learnbit Student'
+              ? tracked.displayName
+              : fsProfile.displayName || tracked?.displayName || 'Learner',
+          photoURL: tracked?.photoURL || fsProfile.photoURL,
+          institution: tracked?.institution || fsProfile.institution,
+          course: tracked?.course || fsProfile.course,
+          yearOfStudy: tracked?.yearOfStudy || fsProfile.yearOfStudy,
+          learningObjective: tracked?.learningObjective || fsProfile.learningObjective,
+          experienceLevel: tracked?.experienceLevel || fsProfile.experienceLevel,
+          preferredLanguage: tracked?.preferredLanguage || fsProfile.preferredLanguage,
+          dailyLearningGoal: tracked?.dailyLearningGoal ?? fsProfile.dailyLearningGoal,
+          createdAt: tracked?.createdAt || fsProfile.createdAt || '',
+          lastActiveAt: tracked?.lastActiveAt || fsProfile.lastActiveAt || '',
+          role: tracked?.role || (this.isSuperAdmin(uid) ? ('admin' as const) : ('student' as const)),
+          status: tracked?.status || ('active' as const),
+        }
+      : tracked;
+    const { attempts: exams, progress: elig } = snapshot;
     const nonSampleCerts = certs.filter((c) => !c.isSample);
-    if (!tracked && !nonSampleCerts.length && !exams.length && !elig) return null;
+    const hasFirestoreProgress = Boolean(
+      fsProgress && (fsProgress.completedLessonIds.length > 0 || fsProgress.quizAttemptsCount > 0),
+    );
+    if (!trackedMerged && !nonSampleCerts.length && !exams.length && !elig && !hasFirestoreProgress) {
+      return null;
+    }
+
     const program = getProgramById(ML_FOUNDATIONS_COURSE_ID);
     const requiredLessonsCount = program?.requiredLessonKeys.length || 136;
-    const completedLessonsCount = elig?.completedLessonKeys?.length || 0;
-    const completionPercent = Math.min(100,Math.round(100*completedLessonsCount/requiredLessonsCount));
+    const mergedLessonKeys = Array.from(
+      new Set([...(elig?.completedLessonKeys || []), ...(fsProgress?.completedLessonIds || [])]),
+    );
+    const completedLessonsCount = mergedLessonKeys.length;
+    const completionPercent = Math.min(
+      100,
+      Math.round((100 * completedLessonsCount) / requiredLessonsCount),
+    );
 
     // Include only relevant audit events targeting this user
     const userAudit = await this.getAuditLogs({ page: 1, limit: 25 });
@@ -1361,42 +1815,49 @@ export class AdminStore {
     return {
       profile: {
         uid,
-        email: tracked?.email || '',
-        emailVerified:account?.emailVerified ?? tracked?.emailVerified,
+        email: trackedMerged?.email || '',
+        ...(includeAuth
+          ? {
+              emailVerified: account?.emailVerified ?? trackedMerged?.emailVerified,
+              providerIds: account?.providerIds ?? trackedMerged?.providerIds,
+            }
+          : {}),
         displayName:
-          tracked?.displayName ||
+          trackedMerged?.displayName ||
           nonSampleCerts[0]?.recipientName ||
           elig?.confirmedCertificateName ||
           'Learner',
-        photoURL: tracked?.photoURL,
-        institution: tracked?.institution,
-        course: tracked?.course,
-        yearOfStudy: tracked?.yearOfStudy,
-        learningObjective: tracked?.learningObjective,
-        experienceLevel: tracked?.experienceLevel,
-        preferredLanguage: tracked?.preferredLanguage,
-        dailyLearningGoal: tracked?.dailyLearningGoal,
-        role: tracked?.role || (this.isSuperAdmin(uid) ? 'admin' : 'student'),
-        status: tracked?.status || 'active',
-        suspensionReason: tracked?.suspensionReason,
-        flagged: Boolean(tracked?.flagged),
-        flagReason: tracked?.flagReason,
-        aiRestricted: Boolean(tracked?.aiRestricted),
-        createdAt: tracked?.createdAt || nonSampleCerts[0]?.issuedAt || exams[0]?.startedAt,
-        updatedAt: tracked?.lastActiveAt,
-        source: tracked ? 'directory' : 'certification_store',
+        photoURL: trackedMerged?.photoURL,
+        institution: trackedMerged?.institution,
+        course: trackedMerged?.course,
+        yearOfStudy: trackedMerged?.yearOfStudy,
+        learningObjective: trackedMerged?.learningObjective,
+        experienceLevel: trackedMerged?.experienceLevel,
+        preferredLanguage: trackedMerged?.preferredLanguage,
+        dailyLearningGoal: trackedMerged?.dailyLearningGoal,
+        role: trackedMerged?.role || (this.isSuperAdmin(uid) ? 'admin' : 'student'),
+        status: trackedMerged?.status || 'active',
+        suspensionReason: trackedMerged?.suspensionReason,
+        flagged: Boolean(trackedMerged?.flagged),
+        flagReason: trackedMerged?.flagReason,
+        aiRestricted: Boolean(trackedMerged?.aiRestricted),
+        createdAt: trackedMerged?.createdAt || nonSampleCerts[0]?.issuedAt || exams[0]?.startedAt,
+        updatedAt: trackedMerged?.lastActiveAt,
+        source: trackedMerged ? 'directory' : 'certification_store',
       },
       learning: {
         completedLessonsCount,
         requiredLessonsCount,
         completionPercent,
-        completedLessonKeys: elig?.completedLessonKeys || [],
+        completedLessonKeys: mergedLessonKeys,
         completedActivityIds: elig?.completedActivityIds || [],
         confirmedCertificateName: elig?.confirmedCertificateName || null,
         dataAvailabilityNote:
           completedLessonsCount === 0
             ? 'Showing progress recorded by the certification service.'
-            : undefined,
+            : fsProgress && fsProgress.completedLessonIds.length > 0
+              ? 'Includes synced Firestore lesson progress and certification service milestones.'
+              : undefined,
       },
       exams: exams.map((e) => ({
         attemptId: e.attemptId,
@@ -1441,7 +1902,7 @@ export class AdminStore {
 
   /**
    * Computes strictly truthful System Health readiness checks.
-   * Differentiates configured vs verified connectivity; never exposes secrets.
+   * Differentiates configured, connected, and verified operational; never exposes secrets.
    */
   async getSystemHealth(): Promise<AdminSystemHealthResponse> {
     const nowIso = new Date().toISOString();
@@ -1451,27 +1912,53 @@ export class AdminStore {
     const namedDatabaseId =
       fbCfg.firestoreDatabaseId || 'ai-studio-learnml-f3841504-6597-4aa5-a0ce-c538f6b09006';
     const hasBootstrapUid = Boolean(this.getSuperAdminUid());
-    const hasGemini = Boolean(process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY);
-    const checks = await probeCloud();
+    const hasGemini = Boolean(process.env.GEMINI_API_KEYS?.trim() || process.env.GEMINI_API_KEY?.trim());
+    const hasResetProvider = Boolean(
+      process.env.FIREBASE_API_KEY?.trim() ||
+        process.env.VITE_FIREBASE_API_KEY?.trim() ||
+        fbCfg.apiKey,
+    );
+    const hasSigningSecret = this.certStore.hasConfiguredSigningSecret();
     const adminStoreMode = this.persistenceMode;
     const certStoreMode = this.certStore.getPersistenceMode();
+    const cloudIsConfigured = this.cloud.isEnabled();
 
-    // Lightweight read test on admin blob backend (no heavy writes/scans)
-    let adminStoreHealthy = false;
-    try {
-      await this.backend.getJSON<unknown>(this.settingsKey());
-      adminStoreHealthy = true;
-    } catch {
-      adminStoreHealthy = false;
-    }
+    const [checks, adminProbe, certProbe, pyTelemetryProbe, quotaUsageProbe] = await Promise.all([
+      this.cloud.probeCloud(),
+      this.backend
+        .getJSON<unknown>(this.settingsKey())
+        .then(() => ({ ok: true as const }))
+        .catch(() => ({ ok: false as const })),
+      // Bounded single-key health probe (never lists full 'cert/' bucket)
+      this.certStore
+        .getBackend()
+        .getJSON<unknown>('cert/__health_probe__')
+        .then(() => ({ ok: true as const }))
+        .catch(() => ({ ok: false as const })),
+      this.backend
+        .getJSON<unknown>(this.pythonTelemetryKey())
+        .then(() => ({ ok: true as const }))
+        .catch(() => ({ ok: false as const })),
+      this.quotaStore.getUsage('__health_probe__').catch(() => null),
+    ]);
 
-    let certStoreHealthy = false;
-    try {
-      await this.certStore.getBackend().list('cert/');
-      certStoreHealthy = true;
-    } catch {
-      certStoreHealthy = false;
-    }
+    const adminStoreHealthy = adminProbe.ok;
+    const certStoreHealthy = certProbe.ok;
+
+    const mapCloudFailureStatus = (
+      code?: string,
+    ): SystemServiceStatus => {
+      if (code === 'permission_denied') return 'PERMISSION_DENIED';
+      if (code === 'not_configured') return 'CONFIGURATION_REQUIRED';
+      if (code === 'malformed_credentials' || code === 'project_mismatch' || code === 'missing_named_database') {
+        return 'CONFIGURATION_REQUIRED';
+      }
+      return 'UNAVAILABLE';
+    };
+
+    const namedDbConfigured = Boolean(
+      namedDatabaseId && namedDatabaseId !== '(default)',
+    );
 
     const services: SystemServiceCheck[] = [
       {
@@ -1479,7 +1966,9 @@ export class AdminStore {
         name: 'Super Admin Bootstrap Config',
         status: hasBootstrapUid ? 'HEALTHY' : 'CONFIGURATION_REQUIRED',
         configured: hasBootstrapUid,
+        connected: hasBootstrapUid,
         connectivityVerified: hasBootstrapUid,
+        verifiedOperational: hasBootstrapUid,
         summary: hasBootstrapUid
           ? 'Server-only bootstrap UID is configured.'
           : 'LEARNBIT_SUPER_ADMIN_UID environment variable is not set.',
@@ -1493,24 +1982,106 @@ export class AdminStore {
         name: 'Firebase Token Verification',
         status: authDiag.hasProjectId || authDiag.hasApiKey ? 'HEALTHY' : 'CONFIGURATION_REQUIRED',
         configured: authDiag.hasProjectId || authDiag.hasApiKey,
-        connectivityVerified: authDiag.appInitialized,
+        connected: authDiag.appInitialized || authDiag.hasApiKey,
+        connectivityVerified: authDiag.appInitialized || authDiag.hasApiKey,
+        verifiedOperational: authDiag.appInitialized,
         summary: authDiag.appInitialized
-          ? 'Firebase project token verification is initialized.'
+          ? 'Firebase Admin token verification initialized cleanly.'
           : authDiag.hasApiKey
-            ? 'Project Web API key configured for server-side token lookup fallback.'
-            : 'Firebase project configuration missing.',
+            ? 'Firebase Identity Toolkit Web API verification fallback configured.'
+            : 'Firebase project configuration is missing.',
         details: authDiag.projectId ? `Project ID: ${authDiag.projectId}` : undefined,
         checkedAt: nowIso,
       },
       {
         id: 'firebase-admin-iam',
-        name: 'Firebase Admin IAM (Auth List / Server Firestore)',
-        status: checks.auth ? 'HEALTHY' : cloudEnabled() ? 'UNAVAILABLE' : 'CONFIGURATION_REQUIRED',
-        configured: cloudEnabled(),
+        name: 'Firebase Auth IAM Discovery',
+        status: checks.auth
+          ? 'HEALTHY'
+          : !cloudIsConfigured
+            ? 'CONFIGURATION_REQUIRED'
+            : mapCloudFailureStatus(checks.authErrorCode),
+        configured: cloudIsConfigured,
+        connected: checks.auth,
         connectivityVerified: checks.auth,
-        summary: checks.auth ? 'Firebase Authentication account listing verified.' :
-          cloudEnabled() ? 'Account listing failed.' : 'Only session, learning and certificate records are available.',
-        recoveryHint: checks.auth ? undefined : 'Configure the server identity with Firebase Authentication Viewer access.',
+        verifiedOperational: checks.auth,
+        errorCode: checks.authErrorCode,
+        summary: checks.auth
+          ? 'Firebase Authentication user listing verified via Google Identity Toolkit.'
+          : !cloudIsConfigured
+            ? 'Service account credentials not configured. Server falls back to Blobs/exam records.'
+            : checks.authErrorCode === 'permission_denied'
+              ? 'Service account authenticated, but Identity Toolkit user listing returned permission denied.'
+              : checks.authDetail || 'Firebase Authentication listing check failed.',
+        recoveryHint: checks.auth
+          ? undefined
+          : checks.authErrorCode === 'permission_denied'
+            ? 'Grant roles/firebaseauth.viewer to the configured service account in GCP IAM.'
+            : 'Verify FIREBASE_SERVICE_ACCOUNT_JSON or GOOGLE_APPLICATION_CREDENTIALS and matching project_id.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'named-firestore',
+        name: 'Named Firestore Database Read',
+        status: !namedDbConfigured
+          ? 'CONFIGURATION_REQUIRED'
+          : checks.firestore
+            ? 'HEALTHY'
+            : !cloudIsConfigured
+              ? 'CONFIGURATION_REQUIRED'
+              : mapCloudFailureStatus(checks.firestoreErrorCode),
+        configured: namedDbConfigured && cloudIsConfigured,
+        connected: checks.firestore,
+        connectivityVerified: checks.firestore,
+        verifiedOperational: checks.firestore,
+        errorCode: checks.firestoreErrorCode,
+        summary: !namedDbConfigured
+          ? 'Named Firestore database ID must be configured (default database is forbidden).'
+          : checks.firestore
+            ? 'Server read access to named Firestore database verified.'
+            : !cloudIsConfigured
+              ? 'Named database binding configured; server service account required for server-side reads.'
+              : checks.firestoreErrorCode === 'permission_denied'
+                ? 'Service account lacks Firestore read permission on the named database.'
+                : checks.firestoreDetail || 'Named Firestore read probe failed.',
+        details: `Database ID: ${namedDatabaseId}`,
+        recoveryHint: checks.firestore
+          ? undefined
+          : checks.firestoreErrorCode === 'permission_denied'
+            ? 'Grant roles/datastore.viewer (or roles/datastore.user for live signaling) to the service account.'
+            : 'Verify FIREBASE_SERVICE_ACCOUNT_JSON and Firestore API enablement on project quadratic-expanse-z3zd3.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'firestore-live-signal',
+        name: 'Firestore Live Signal Write',
+        status: !cloudIsConfigured
+          ? 'CONFIGURATION_REQUIRED'
+          : checks.firestoreWriteStatus === 'ok'
+            ? 'HEALTHY'
+            : checks.firestoreWriteStatus === 'permission_denied'
+              ? 'PERMISSION_DENIED'
+              : checks.firestoreWriteStatus === 'unavailable'
+                ? 'DEGRADED'
+                : 'NOT_TESTED',
+        configured: cloudIsConfigured && namedDbConfigured,
+        connected: checks.firestoreWriteStatus === 'ok',
+        connectivityVerified: checks.firestoreWriteStatus === 'ok',
+        verifiedOperational: checks.firestoreWriteStatus === 'ok',
+        summary: !cloudIsConfigured
+          ? 'Live revision push disabled without server credentials; client falls back to periodic polling.'
+          : checks.firestoreWriteStatus === 'ok'
+            ? 'Server live revision signaling write succeeded.'
+            : checks.firestoreWriteStatus === 'permission_denied'
+              ? 'Service account lacks write permission to learnbitLive/learnbitBroadcast.'
+              : checks.firestoreWriteStatus === 'unavailable'
+                ? 'Last live signal write encountered a transient failure; clients use polling fallback.'
+                : 'No live signal write executed in this process yet (tested on next mutation in production).',
+        details: checks.firestoreWriteAt ? `Last write attempt: ${checks.firestoreWriteAt}` : undefined,
+        recoveryHint:
+          checks.firestoreWriteStatus === 'permission_denied'
+            ? 'Grant roles/datastore.user to allow server revision writes to learnbitLive and learnbitBroadcast.'
+            : undefined,
         checkedAt: nowIso,
       },
       {
@@ -1522,13 +2093,15 @@ export class AdminStore {
             : 'DEGRADED'
           : 'UNAVAILABLE',
         configured: true,
+        connected: adminStoreHealthy,
         connectivityVerified: adminStoreHealthy,
+        verifiedOperational: adminStoreHealthy && adminStoreMode === 'netlify_blobs',
         summary: adminStoreHealthy
           ? `Connected (${adminStoreMode}).`
           : 'Unable to read from admin persistence backend.',
         details:
           adminStoreMode !== 'netlify_blobs'
-            ? 'Local/memory backend active — use Netlify Blobs for production persistence.'
+            ? 'Local/memory backend active — use Netlify Blobs (learnbit-cert-production) in production.'
             : undefined,
         checkedAt: nowIso,
       },
@@ -1541,34 +2114,96 @@ export class AdminStore {
             : 'DEGRADED'
           : 'UNAVAILABLE',
         configured: true,
+        connected: certStoreHealthy,
         connectivityVerified: certStoreHealthy,
+        verifiedOperational: certStoreHealthy && certStoreMode === 'netlify_blobs',
         summary: certStoreHealthy
           ? `Authoritative store reachable (${certStoreMode}).`
-          : 'Unable to query certification store.',
+          : 'Unable to read certification store probe key.',
         checkedAt: nowIso,
       },
       {
-        id: 'named-firestore',
-        name: 'Named Firestore Database Binding',
-        status: checks.firestore ? 'HEALTHY' : cloudEnabled() ? 'UNAVAILABLE' : 'CONFIGURATION_REQUIRED',
-        configured: cloudEnabled() && Boolean(namedDatabaseId),
-        connectivityVerified: checks.firestore,
-        summary: checks.firestore ? 'Named database read verified.' : 'Server read access to the named database has not been verified.',
-        details: `Database ID: ${namedDatabaseId}`,
+        id: 'cert-signing-secret',
+        name: 'Certificate HMAC Signing Secret',
+        status: hasSigningSecret ? 'HEALTHY' : isProductionDurableRequired() ? 'CONFIGURATION_REQUIRED' : 'DEGRADED',
+        configured: hasSigningSecret,
+        connected: true,
+        connectivityVerified: hasSigningSecret,
+        verifiedOperational: hasSigningSecret,
+        summary: hasSigningSecret
+          ? 'Persistent certificate HMAC signing secret is configured.'
+          : 'Using ephemeral/development signing secret; signed verification URL tokens require persistent secret.',
+        recoveryHint: hasSigningSecret
+          ? undefined
+          : 'Set CERT_SIGNING_SECRET (>= 16 chars) in server environment variables.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'password-reset-sender',
+        name: 'Password Reset Email Provider',
+        status: hasResetProvider ? 'HEALTHY' : 'CONFIGURATION_REQUIRED',
+        configured: hasResetProvider,
+        connected: false,
+        connectivityVerified: false,
+        verifiedOperational: false,
+        summary: hasResetProvider
+          ? 'Firebase Identity Toolkit OOB reset sender API key is configured (no reset email sent during probe).'
+          : 'Firebase Web API key is missing for password reset dispatch.',
+        recoveryHint: hasResetProvider
+          ? undefined
+          : 'Ensure Firebase API key is configured in server env or firebase-applet-config.json.',
         checkedAt: nowIso,
       },
       {
         id: 'gemini-tutor',
-        name: 'Ask Bitty AI Tutor (Server Proxy)',
-        status: hasGemini ? 'UNKNOWN' : 'CONFIGURATION_REQUIRED',
+        name: 'Ask Bitty AI Tutor Proxy',
+        status: hasGemini ? 'NOT_TESTED' : 'CONFIGURATION_REQUIRED',
         configured: hasGemini,
+        connected: false,
         connectivityVerified: false,
+        verifiedOperational: false,
         summary: hasGemini
-          ? 'API key is configured on the server. Live upstream call not executed during lightweight health check.'
+          ? 'Server Gemini API key is configured. Upstream model endpoint is intentionally not billed during health checks.'
           : 'GEMINI_API_KEY is not configured in this environment.',
+        details: quotaUsageProbe ? `Quota limiter mode: ${quotaUsageProbe.persistenceMode}` : undefined,
         recoveryHint: hasGemini
           ? undefined
           : 'Configure GEMINI_API_KEY in server environment variables to enable Ask Bitty live responses.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'python-telemetry-store',
+        name: 'Python Runtime Telemetry Store',
+        status: pyTelemetryProbe.ok ? 'HEALTHY' : 'UNAVAILABLE',
+        configured: true,
+        connected: pyTelemetryProbe.ok,
+        connectivityVerified: pyTelemetryProbe.ok,
+        verifiedOperational: pyTelemetryProbe.ok,
+        summary: pyTelemetryProbe.ok
+          ? 'Python telemetry store reachable (privacy-safe timing & error categories only).'
+          : 'Python telemetry store read probe failed.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'user-directory-sync',
+        name: 'Multi-Source User Directory Sync',
+        status: checks.auth && checks.firestore
+          ? 'HEALTHY'
+          : !cloudIsConfigured
+            ? 'DEGRADED'
+            : checks.authErrorCode === 'permission_denied' || checks.firestoreErrorCode === 'permission_denied'
+              ? 'PERMISSION_DENIED'
+              : 'DEGRADED',
+        configured: true,
+        connected: adminStoreHealthy && certStoreHealthy,
+        connectivityVerified: adminStoreHealthy && certStoreHealthy,
+        verifiedOperational: checks.auth && checks.firestore && adminStoreHealthy && certStoreHealthy,
+        summary: checks.auth && checks.firestore
+          ? 'Full Auth + Firestore + Blobs user discovery operational.'
+          : 'Partial user discovery active using server Blobs & certification records.',
+        details: this.lastSuccessfulSyncAt
+          ? `Last successful sync: ${this.lastSuccessfulSyncAt}`
+          : 'Sync executes when Admin Users or Dashboard telemetry is loaded.',
         checkedAt: nowIso,
       },
     ];
@@ -1578,7 +2213,14 @@ export class AdminStore {
       overallStatus = 'UNAVAILABLE';
     } else if (services.some((s) => s.status === 'CONFIGURATION_REQUIRED' && s.id === 'admin-bootstrap')) {
       overallStatus = 'CONFIGURATION_REQUIRED';
-    } else if (services.some((s) => s.status === 'DEGRADED' || s.status === 'CONFIGURATION_REQUIRED')) {
+    } else if (
+      services.some(
+        (s) =>
+          s.status === 'PERMISSION_DENIED' ||
+          s.status === 'DEGRADED' ||
+          s.status === 'CONFIGURATION_REQUIRED',
+      )
+    ) {
       overallStatus = 'DEGRADED';
     }
 
@@ -1614,8 +2256,8 @@ export class AdminStore {
     customTo?: string,
   ): Promise<AdminDashboardResponse> {
     const { windowStartMs, windowEndMs, days } = this.resolveTimeWindow(range, customFrom, customTo);
-    const { records: allUsers, certByUid, activityUids, blobDirectoryCount, certStoreDiscoveredUids, authComplete, discoveryMessage } =
-      await this.collectRealUsers();
+    const { records: allUsers, certByUid, activityUids, authComplete, discoveryMessage } =
+      await this.collectRealUsers({ includeAuth: false });
 
     const activeLearnersInWindow = allUsers.filter((u) => {
       const activeMs = Date.parse(u.lastActiveAt);
@@ -1820,8 +2462,10 @@ export class AdminStore {
           available: health.services.find((s) => s.id === 'cert-blob-store')?.connectivityVerified ?? false,
         },
         firestoreServerRead: {
-          available: false,
-          note: 'Direct server-side Firestore aggregation requires IAM roles/datastore.viewer.',
+          available: health.services.find((s) => s.id === 'named-firestore')?.connectivityVerified ?? false,
+          note:
+            health.services.find((s) => s.id === 'named-firestore')?.summary ||
+            'Direct server-side Firestore aggregation requires IAM roles/datastore.viewer.',
         },
       },
     };
@@ -1902,7 +2546,7 @@ export class AdminStore {
       return { users: [], certificates: [] };
     }
 
-    const { records, certByUid } = await this.collectRealUsers();
+    const { records, certByUid } = await this.collectRealUsers({ includeAuth: false });
     const users: Array<{ uid: string; displayName: string; email: string; role: string }> = [];
     const certificates: Array<{
       certificateId: string;
@@ -3624,8 +4268,8 @@ export class AdminStore {
       notifications: notifications.slice(0, 250),
     });
     if (fullNotice.targetAudience === 'USER') {
-      await signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
-    } else if (fullNotice.status === 'published') await signalChange([], 'platform', true);
+      await this.cloud.signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
+    } else if (fullNotice.status === 'published') await this.cloud.signalChange([], 'platform', true);
     return fullNotice;
   }
 
@@ -3734,8 +4378,8 @@ export class AdminStore {
       notifications: notifications.slice(0, 250),
     });
     if (fullNotice.targetAudience === 'USER') {
-      await signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
-    } else if (fullNotice.status === 'published') await signalChange([], 'platform', true);
+      await this.cloud.signalChange([fullNotice.targetUid || '', ...(fullNotice.targetUids || [])], fullNotice.category || 'notification');
+    } else if (fullNotice.status === 'published') await this.cloud.signalChange([], 'platform', true);
     return fullNotice;
   }
 
@@ -3761,7 +4405,7 @@ export class AdminStore {
       updatedBy: actorUid,
     });
     await this.backend.setJSON(this.notificationsKey(), { notifications: list.notifications });
-    await signalChange([], 'platform', true);
+    await this.cloud.signalChange([], 'platform', true);
     return item;
   }
 

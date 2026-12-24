@@ -19,6 +19,7 @@ import type {
   AdminUserDetailResponse,
   AdminUserNote,
   AdminUsersListResponse,
+  CertificationReconciliationReport,
   LessonContentOverride,
   MetricsTimeRange,
   PlatformNotification,
@@ -124,6 +125,7 @@ export interface FetchAdminUsersParams {
   dateFrom?: string;
   dateTo?: string;
   cursor?: string;
+  authStartPageToken?: string;
   page?: number;
   limit?: 10 | 25 | 50 | 100;
   sortBy?: 'createdAt' | 'lastActiveAt' | 'displayName';
@@ -141,11 +143,19 @@ export async function fetchAdminUsers(
   if (params.dateFrom) qs.set('dateFrom', params.dateFrom);
   if (params.dateTo) qs.set('dateTo', params.dateTo);
   if (params.cursor) qs.set('cursor', params.cursor);
+  if (params.authStartPageToken) qs.set('authStartPageToken', params.authStartPageToken);
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.sortBy) qs.set('sortBy', params.sortBy);
   if (params.sortOrder) qs.set('sortOrder', params.sortOrder);
   return adminFetch<AdminUsersListResponse>(`/users?${qs.toString()}`);
+}
+
+export async function fetchCertReconciliation(
+  sampleLimit = 500,
+): Promise<CertificationReconciliationReport> {
+  const qs = new URLSearchParams({ sampleLimit: String(sampleLimit) });
+  return adminFetch<CertificationReconciliationReport>(`/certificates/reconcile?${qs.toString()}`);
 }
 
 export async function fetchAdminUserDetail(uid: string): Promise<AdminUserDetailResponse> {
@@ -974,7 +984,16 @@ export async function downloadAdminReportCsv(
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new Error(`Export failed (${response.status}).`);
+    const ct = response.headers.get('content-type') || '';
+    if (ct.includes('application/json')) {
+      const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
+      throw new AdminApiError(
+        body.error || `Export failed (${response.status}).`,
+        response.status,
+        body.code || 'export_failed',
+      );
+    }
+    throw new AdminApiError(`Export failed (${response.status}).`, response.status, 'export_failed');
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

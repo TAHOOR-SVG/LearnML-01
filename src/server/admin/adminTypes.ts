@@ -329,6 +329,8 @@ export type SystemServiceStatus =
   | 'DEGRADED'
   | 'UNAVAILABLE'
   | 'CONFIGURATION_REQUIRED'
+  | 'PERMISSION_DENIED'
+  | 'NOT_TESTED'
   | 'UNKNOWN';
 
 export interface SystemServiceCheck {
@@ -336,7 +338,10 @@ export interface SystemServiceCheck {
   name: string;
   status: SystemServiceStatus;
   configured: boolean;
+  connected?: boolean;
   connectivityVerified: boolean;
+  verifiedOperational?: boolean;
+  errorCode?: string;
   summary: string;
   details?: string;
   recoveryHint?: string;
@@ -731,6 +736,7 @@ export interface AdminUserListItem {
   flagged?: boolean;
   flagReason?: string;
   emailVerified?: boolean;
+  providerIds?: string[];
   completedLessonsCount: number;
   examAttemptsCount: number;
   certificatesCount: number;
@@ -751,6 +757,22 @@ export interface AdminUsersListResponse {
     certStoreDiscoveredUids: number;
     firebaseAuthListAvailable: boolean;
     message: string;
+    environmentMode?: string;
+    authAccountsCount?: number;
+    firestoreUsersCount?: number;
+    certOwnerCount?: number;
+    examAttemptsUidsCount?: number;
+    progressUidsCount?: number;
+    supportTicketsUidsCount?: number;
+    totalUniqueUids?: number;
+    authConnectionStatus?: 'connected' | 'not_configured' | 'permission_denied' | 'unavailable';
+    firestoreConnectionStatus?: 'connected' | 'not_configured' | 'permission_denied' | 'unavailable';
+    blobsConnectionStatus?: 'connected' | 'unavailable';
+    isComplete?: boolean;
+    nextAuthPageToken?: string | null;
+    lastAttemptedSyncAt?: string | null;
+    lastSuccessfulSyncAt?: string | null;
+    recoveryGuidance?: string;
   };
 }
 
@@ -783,6 +805,7 @@ export interface AdminUserDetailResponse {
     dailyLearningGoal?: number;
     timezone?: string;
     emailVerified?: boolean;
+    providerIds?: string[];
     role: 'student' | 'admin';
     status: 'active' | 'suspended';
     suspensionReason?: string;
@@ -1078,3 +1101,56 @@ export interface PythonExecutionTelemetryLog {
   durationMs: number;
   sanitizedError?: string;
 }
+
+export interface CertificationReconciliationReport {
+  dryRun: true;
+  generatedAt: string;
+  storagePersistenceMode: string;
+  checkedCounts: {
+    certificates: number;
+    ownerLocks: number;
+    verifyIndexes: number;
+    userCertIndexes: number;
+    examBuckets: number;
+    attemptRefs: number;
+  };
+  missingIndexes: Array<{
+    type: 'verify' | 'user_certs' | 'owner_lock' | 'attempt_ref';
+    certificateId?: string;
+    verificationId?: string;
+    attemptId?: string;
+    uid?: string;
+    detail: string;
+  }>;
+  orphanedRecords: Array<{
+    type: 'verify' | 'owner_lock' | 'user_cert_entry';
+    key: string;
+    detail: string;
+  }>;
+  duplicateReferences: Array<{
+    key: string;
+    detail: string;
+  }>;
+  brokenVerificationMappings: Array<{
+    verificationId: string;
+    expectedCertificateId: string;
+    actualCertificateId?: string;
+    detail: string;
+  }>;
+  ownershipConflicts: Array<{
+    uid: string;
+    courseId: string;
+    lockCertificateId: string;
+    conflictingCertificateId: string;
+    detail: string;
+  }>;
+  statusInconsistencies: Array<{
+    certificateId: string;
+    detail: string;
+  }>;
+  summary: {
+    healthy: boolean;
+    totalFindings: number;
+  };
+}
+

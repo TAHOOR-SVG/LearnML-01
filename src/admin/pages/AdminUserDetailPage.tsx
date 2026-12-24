@@ -691,13 +691,28 @@ export function AdminUserDetailPage() {
                 ['Year of Study', p.yearOfStudy || 'Not provided'],
                 ['Experience Level', p.experienceLevel || 'Not provided'],
                 ['Preferred Language', p.preferredLanguage || 'English'],
-                ['Email Verified', p.emailVerified === undefined ? 'Unknown' : p.emailVerified ? 'Verified' : 'Unverified'],
+                ['Email Verified', p.emailVerified === undefined ? 'Not permitted / unavailable' : p.emailVerified ? 'Verified' : 'Unverified'],
               ].map(([label, val]) => (
                 <div key={label} className="flex justify-between py-2 border-b border-[#E4E0F0] last:border-b-0">
                   <span className="text-[#5C5A76]">{label}</span>
                   <span className="font-medium text-[#141329] capitalize">{val}</span>
                 </div>
               ))}
+              {Array.isArray(p.providerIds) && p.providerIds.length > 0 && (
+                <div className="flex justify-between items-center gap-3 py-2 border-t border-[#E4E0F0]">
+                  <span className="text-[#5C5A76]">Linked Providers</span>
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    {p.providerIds.map((pid) => (
+                      <span
+                        key={pid}
+                        className="px-2 py-0.5 rounded bg-[#F5F2FB] border border-[#E4E0F0] font-mono text-[11px] text-[#363450]"
+                      >
+                        {pid}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="space-y-4 text-sm">

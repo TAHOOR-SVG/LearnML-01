@@ -1,6 +1,6 @@
 import { watchRevisions } from './liveRefresh';
 import { fetchWithAuthRetry } from './authFetch';
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
@@ -140,6 +140,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const hasLocalProgressToMigrate = migrationSnapshot.totalItems > 0;
 
+  const lastSyncedSessionKeyRef = useRef<string | null>(null);
+  const signupInFlightRef = useRef<boolean>(false);
+
+  const syncAccountSession = useCallback(
+    async (fbUser: FirebaseUser, options?: { force?: boolean; refreshToken?: boolean }) => {
+      const signature = [
+        fbUser.uid,
+        fbUser.email || '',
+        fbUser.emailVerified ? '1' : '0',
+        fbUser.displayName || '',
+        fbUser.photoURL || '',
+      ].join('|');
+      if (!options?.force && lastSyncedSessionKeyRef.current === signature) {
+        return;
+      }
+      lastSyncedSessionKeyRef.current = signature;
+      try {
+        if (options?.refreshToken) {
+          await fbUser.getIdToken(true).catch(() => undefined);
+        }
+        await fetchWithAuthRetry('/api/account/session', { method: 'POST' }, { user: fbUser });
+      } catch {
+        // Allow retry on next auth/profile transition if session tracking temporarily fails
+        if (lastSyncedSessionKeyRef.current === signature) {
+          lastSyncedSessionKeyRef.current = null;
+        }
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     setMigrationSnapshot(inspectLocalProgress());
 
@@ -160,8 +191,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setFirebaseUser(fbUser);
         if (fbUser) {
           setSyncStatus('synced');
-          // No user fields in the request body. The server resolves the verified identity.
-          void fetchWithAuthRetry('/api/account/session', {method:'POST'}, {user:fbUser}).catch(()=>undefined);
+          // Wait for signup() to finish updateProfile before posting initial session snapshot
+          if (!signupInFlightRef.current) {
+            // No user fields in the request body. The server resolves the verified identity.
+            void syncAccountSession(fbUser);
+          }
           if (db) {
             try {
               const userDocRef = doc(db, 'users', fbUser.uid);
@@ -184,6 +218,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setMigrationSnapshot(evaluation.snapshot);
           setMigrationModalOpen(evaluation.shouldPrompt);
         } else {
+          lastSyncedSessionKeyRef.current = null;
           setMigrationModalOpen(false);
           setSyncStatus(hasConfig ? 'offline' : 'local');
         }
@@ -195,7 +230,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cancelled = true;
       if (unsubscribe) unsubscribe();
     };
-  }, []);
+  }, [syncAccountSession]);
 
   const logout = useCallback(async () => {
     if (auth && hasConfig) {
@@ -299,11 +334,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const fbAuth = ensureAuthReady();
     await applyAuthPersistenceMode(persistenceMode);
     setSyncStatus('syncing');
+    signupInFlightRef.current = true;
     try {
       const cleanName = name.trim().slice(0, 80) || 'Learnbit Student';
       const cred = await createUserWithEmailAndPassword(fbAuth, email.trim(), pass);
       if (cred.user) {
         await updateProfile(cred.user, { displayName: cleanName });
+        await cred.user.reload().catch(() => undefined);
         try {
           await sendEmailVerification(cred.user);
         } catch {
@@ -322,11 +359,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             // Non-blocking Firestore profile initialization
           }
         }
+        setFirebaseUser({ ...cred.user } as FirebaseUser);
+        void syncAccountSession(cred.user, { force: true, refreshToken: true });
       }
       setSyncStatus('synced');
     } catch (err) {
       setSyncStatus('offline');
       throw err;
+    } finally {
+      signupInFlightRef.current = false;
     }
   };
 
@@ -427,6 +468,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     setFirebaseUser({ ...fbAuth.currentUser } as FirebaseUser);
+    void syncAccountSession(fbAuth.currentUser, { force: true, refreshToken: true });
   };
 
   const deleteAccount = async (options?: {

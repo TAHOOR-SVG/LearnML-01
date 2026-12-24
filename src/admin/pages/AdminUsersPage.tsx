@@ -1,28 +1,66 @@
-import { useLiveRefresh } from '../../services/liveRefresh';
-import { useCallback, useEffect, useState } from 'react';
+import { useLiveRefresh, useLiveRefreshConnectivity } from '../../services/liveRefresh';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowUpDown,
   Award,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Database,
   Eye,
-  Info,
+  Lock,
   RefreshCw,
   Search,
+  ServerCrash,
   SlidersHorizontal,
   Users,
+  Wifi,
+  WifiOff,
+  Wrench,
 } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { fetchAdminUsers } from '../services/adminApi';
+import { AdminApiError, fetchAdminUsers } from '../services/adminApi';
 import type { AdminUsersListResponse } from '../../server/admin/adminTypes';
 
 const PAGE_SIZE_OPTIONS: Array<10 | 25 | 50 | 100> = [10, 25, 50, 100];
 
+function connectionBadge(
+  status: 'connected' | 'not_configured' | 'permission_denied' | 'unavailable' | undefined,
+): { label: string; cls: string } {
+  switch (status) {
+    case 'connected':
+      return { label: 'Connected', cls: 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]' };
+    case 'permission_denied':
+      return { label: 'Permission Denied', cls: 'bg-[#FDECF3] text-[#9F1239] border-[#F5C6D6]' };
+    case 'not_configured':
+      return { label: 'Not Configured', cls: 'bg-[#FFF1E6] text-[#B45309] border-[#F4CFAF]' };
+    case 'unavailable':
+      return { label: 'Unavailable', cls: 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]' };
+    default:
+      return { label: 'Unknown', cls: 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]' };
+  }
+}
+
+function formatIstTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
 export function AdminUsersPage() {
   const { preferences } = useAdminAuth();
+  const liveConnectivity = useLiveRefreshConnectivity();
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,11 +71,20 @@ export function AdminUsersPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [limit, setLimit] = useState<10 | 25 | 50 | 100>(preferences.defaultPageSize || 25);
   const [page, setPage] = useState(1);
+  const [authStartPageToken, setAuthStartPageToken] = useState<string | undefined>(undefined);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [data, setData] = useState<AdminUsersListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const dataRef = useRef<AdminUsersListResponse | null>(null);
+  dataRef.current = data;
+
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorState, setErrorState] = useState<{
+    message: string;
+    code?: string;
+    httpStatus?: number;
+  } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Debounced search
@@ -45,36 +92,53 @@ export function AdminUsersPage() {
     const t = window.setTimeout(() => {
       setSearchQuery(searchInput);
       setPage(1);
+      setAuthStartPageToken(undefined);
     }, 250);
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const loadUsers = useCallback(async (background=false) => {
-    if (!background) setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchAdminUsers({
-        search: searchQuery,
-        role,
-        status,
-        certifiedOnly,
-        sortBy,
-        sortOrder,
-        page,
-        limit,
-      });
-      setData(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load users directory.');
-    } finally {
-      setLoading(false);
-    }
-  }, [certifiedOnly, limit, page, role, searchQuery, sortBy, sortOrder, status]);
+  const loadUsers = useCallback(
+    async (background = false, overrideAuthToken?: string) => {
+      const hasExistingRows = Boolean(dataRef.current);
+      if (background || hasExistingRows) {
+        setRefreshing(true);
+      } else {
+        setInitialLoading(true);
+      }
+      setErrorState(null);
+      try {
+        const res = await fetchAdminUsers({
+          search: searchQuery,
+          role,
+          status,
+          certifiedOnly,
+          sortBy,
+          sortOrder,
+          page,
+          limit,
+          authStartPageToken: overrideAuthToken !== undefined ? overrideAuthToken : authStartPageToken,
+        });
+        setData(res);
+      } catch (err) {
+        if (err instanceof AdminApiError) {
+          setErrorState({ message: err.message, code: err.code, httpStatus: err.status });
+        } else {
+          setErrorState({
+            message: err instanceof Error ? err.message : 'Unable to load users directory.',
+          });
+        }
+      } finally {
+        setInitialLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [authStartPageToken, certifiedOnly, limit, page, role, searchQuery, sortBy, sortOrder, status],
+  );
 
   useLiveRefresh('users certificate account', () => loadUsers(true), 90);
 
   useEffect(() => {
-    void loadUsers();
+    void loadUsers(false);
   }, [loadUsers]);
 
   const handleCopy = (value: string, key: string) => {
@@ -95,6 +159,12 @@ export function AdminUsersPage() {
 
   const users = data?.users || [];
   const totalPages = data?.totalPages || 1;
+  const ds = data?.discoveryStatus;
+  const hasFilters = Boolean(searchQuery || role !== 'all' || status !== 'all' || certifiedOnly);
+
+  const authBadge = connectionBadge(ds?.authConnectionStatus);
+  const firestoreBadge = connectionBadge(ds?.firestoreConnectionStatus);
+  const blobsBadge = connectionBadge(ds?.blobsConnectionStatus);
 
   return (
     <div className="space-y-5">
@@ -105,25 +175,148 @@ export function AdminUsersPage() {
             Users Directory
           </h1>
           <p className="text-sm text-[#5C5A76] mt-1">
-            Accounts, learning activity and certificates matched by user ID.
+            Authoritative multi-source accounts, learning activity, and certificates merged by UID.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void loadUsers()}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer disabled:opacity-60 self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-mono ${
+              liveConnectivity === 'connected'
+                ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
+                : liveConnectivity === 'polling_fallback'
+                  ? 'bg-[#FFF7DA] text-[#B45309] border-[#F3D999]'
+                  : 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]'
+            }`}
+          >
+            {liveConnectivity === 'offline' ? (
+              <WifiOff className="w-3 h-3" />
+            ) : (
+              <Wifi className="w-3 h-3" />
+            )}
+            {liveConnectivity === 'connected'
+              ? 'Live Sync'
+              : liveConnectivity === 'polling_fallback'
+                ? 'Polling Fallback'
+                : 'Offline'}
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadUsers(true)}
+            disabled={initialLoading || refreshing}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${initialLoading || refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Syncing…' : 'Sync / Refresh'}
+          </button>
+        </div>
       </div>
 
-      {/* Honest Discovery Banner */}
-      {data?.discoveryStatus && (
-        <div className="p-3.5 rounded-xl bg-[#F5F2FB] border border-[#E4E0F0] flex items-start gap-2.5 text-xs text-[#363450]">
-          <Info className="w-4 h-4 text-[#522EE0] shrink-0 mt-0.5" />
-          <p className="leading-relaxed">{data.discoveryStatus.message}</p>
+      {/* Synchronization Status Panel */}
+      {ds && (
+        <div className="bg-white border border-[#E4E0F0] rounded-2xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Database className="w-4 h-4 text-[#522EE0]" />
+              <span className="text-xs font-bold text-[#141329]">Multi-Source Discovery Status</span>
+              <span
+                className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
+                  ds.isComplete
+                    ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
+                    : 'bg-[#FFF7DA] text-[#B45309] border-[#F3D999]'
+                }`}
+              >
+                {ds.isComplete ? 'Complete Sync' : 'Partial Discovery'}
+              </span>
+              {ds.environmentMode && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#F5F2FB] border border-[#E4E0F0] text-[#5C5A76]">
+                  Env: {ds.environmentMode}
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] font-mono text-[#5C5A76]">
+              Last Sync: {formatIstTime(ds.lastSuccessfulSyncAt || ds.lastAttemptedSyncAt)} (IST)
+            </div>
+          </div>
+
+          {/* Connection status badges */}
+          <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+            <span className={`px-2.5 py-1 rounded-lg border ${authBadge.cls}`}>
+              Firebase Auth: {authBadge.label}
+            </span>
+            <span className={`px-2.5 py-1 rounded-lg border ${firestoreBadge.cls}`}>
+              Firestore Users: {firestoreBadge.label}
+            </span>
+            <span className={`px-2.5 py-1 rounded-lg border ${blobsBadge.cls}`}>
+              Durable Blobs: {blobsBadge.label}
+            </span>
+          </div>
+
+          {/* Source UID counts */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-[11px]">
+            {[
+              ['Directory', ds.blobDirectoryCount],
+              ['Auth IAM', ds.authAccountsCount ?? 0],
+              ['Firestore', ds.firestoreUsersCount ?? 0],
+              ['Cert Owners', ds.certOwnerCount ?? ds.certStoreDiscoveredUids ?? 0],
+              ['Exams', ds.examAttemptsUidsCount ?? 0],
+              ['Progress', ds.progressUidsCount ?? 0],
+              ['Support', ds.supportTicketsUidsCount ?? 0],
+              ['Total Unique', ds.totalUniqueUids ?? data?.total ?? 0],
+            ].map(([label, val]) => (
+              <div
+                key={String(label)}
+                className="px-2.5 py-1.5 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0] flex items-center justify-between gap-1"
+              >
+                <span className="text-[#5C5A76] truncate">{label}</span>
+                <span className="font-mono font-bold text-[#141329] tabular-nums">{val}</span>
+              </div>
+            ))}
+          </div>
+
+          <p className="text-xs text-[#363450] leading-relaxed">{ds.message}</p>
+
+          {ds.recoveryGuidance && (
+            <div className="p-2.5 rounded-xl bg-[#FFF7DA] border border-[#F3D999] flex items-start gap-2 text-xs text-[#7C3A06]">
+              <Wrench className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{ds.recoveryGuidance}</span>
+            </div>
+          )}
+
+          {(ds.nextAuthPageToken || authStartPageToken) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#E4E0F0] text-xs">
+              <span className="text-[#5C5A76]">
+                {ds.nextAuthPageToken
+                  ? 'More Firebase Auth accounts exist beyond this Auth sync batch.'
+                  : 'Viewing a continued Firebase Auth discovery batch.'}
+              </span>
+              <div className="flex items-center gap-2">
+                {authStartPageToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthStartPageToken(undefined);
+                      setPage(1);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-[#E4E0F0] text-[#363450] hover:bg-[#F5F2FB] font-semibold cursor-pointer"
+                  >
+                    Reset to First Batch
+                  </button>
+                )}
+                {ds.nextAuthPageToken && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthStartPageToken(ds.nextAuthPageToken || undefined);
+                      setPage(1);
+                    }}
+                    className="px-3 py-1 rounded-lg bg-[#6842FA] hover:bg-[#522EE0] text-white font-semibold cursor-pointer"
+                  >
+                    Load Next Auth Batch
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -220,16 +413,36 @@ export function AdminUsersPage() {
         )}
       </div>
 
-      {error && (
-        <div role="alert" className="p-4 rounded-2xl bg-[#FDECF3] border border-[#F5C6D6] text-sm text-[#9F1239]">
-          {error}
+      {/* Explicit Error Banner (preserved alongside any existing rows on background refresh) */}
+      {errorState && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-[#FDECF3] border border-[#F5C6D6] flex items-start gap-3 text-sm text-[#9F1239]"
+        >
+          {errorState.httpStatus === 403 ? (
+            <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : errorState.httpStatus === 503 || errorState.code === 'storage_unavailable' ? (
+            <ServerCrash className="w-4 h-4 shrink-0 mt-0.5" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          )}
+          <div className="space-y-1">
+            <div className="font-semibold">
+              {errorState.httpStatus === 403
+                ? 'Permission Denied (403)'
+                : errorState.httpStatus === 503 || errorState.code === 'storage_unavailable'
+                  ? 'Durable Storage Unavailable (503)'
+                  : 'Unable to Synchronize Users Directory'}
+            </div>
+            <p className="text-xs leading-relaxed">{errorState.message}</p>
+          </div>
         </div>
       )}
 
       {/* Results Area */}
       <div className="bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden">
-        {loading ? (
-          <div className="p-6 space-y-3">
+        {initialLoading && !data ? (
+          <div className="p-6 space-y-3" aria-busy="true">
             {[1, 2, 3, 4].map((i) => (
               <div key={i} className="h-12 rounded-xl bg-[#F5F2FB] animate-pulse" />
             ))}
@@ -237,13 +450,35 @@ export function AdminUsersPage() {
         ) : users.length === 0 ? (
           <div className="py-14 px-6 text-center">
             <div className="w-12 h-12 mx-auto mb-3 rounded-xl bg-[#F5F2FB] border border-[#E4E0F0] flex items-center justify-center">
-              <Users className="w-5 h-5 text-[#5C5A76]" />
+              {errorState?.httpStatus === 403 ? (
+                <Lock className="w-5 h-5 text-[#9F1239]" />
+              ) : errorState?.httpStatus === 503 ? (
+                <ServerCrash className="w-5 h-5 text-[#B91C1C]" />
+              ) : (
+                <Users className="w-5 h-5 text-[#5C5A76]" />
+              )}
             </div>
-            <h2 className="text-base font-bold text-[#141329]">{data?.discoveryStatus?.firebaseAuthListAvailable ? 'No matching accounts' : 'No matching records in connected sources'}</h2>
-            <p className="text-xs text-[#5C5A76] max-w-md mx-auto mt-1">
-              {searchQuery || role !== 'all' || status !== 'all' || certifiedOnly
-                ? 'Try adjusting your search or filter criteria.'
-                : 'See the connection status above. Missing sources can hide existing accounts.'}
+            <h2 className="text-base font-bold text-[#141329]">
+              {errorState
+                ? 'Directory Unavailable'
+                : hasFilters
+                  ? 'No accounts match your search or filters'
+                  : ds?.isComplete
+                    ? 'Zero confirmed accounts found'
+                    : ds?.authConnectionStatus === 'not_configured' ||
+                        ds?.firestoreConnectionStatus === 'not_configured'
+                      ? 'Configuration required for complete user discovery'
+                      : 'No matching records in connected sources'}
+            </h2>
+            <p className="text-xs text-[#5C5A76] max-w-md mx-auto mt-1 leading-relaxed">
+              {errorState
+                ? 'Resolve the service error above and click Sync / Refresh.'
+                : hasFilters
+                  ? 'Clear or adjust your search query, role, status, or certification filter.'
+                  : ds?.isComplete
+                    ? 'All connected sources responded cleanly and currently contain 0 user records.'
+                    : ds?.recoveryGuidance ||
+                      'See the synchronization status panel above. Missing IAM or Firestore configuration can hide accounts that exist only in Auth.'}
             </p>
           </div>
         ) : (
@@ -281,12 +516,27 @@ export function AdminUsersPage() {
                 </thead>
                 <tbody className="divide-y divide-[#E4E0F0] text-sm">
                   {users.map((u) => (
-                    <tr key={u.uid} className={`hover:bg-[#FCFAF6] transition-colors ${preferences.compactTables ? 'text-xs' : ''}`}>
+                    <tr
+                      key={u.uid}
+                      className={`hover:bg-[#FCFAF6] transition-colors ${preferences.compactTables ? 'text-xs' : ''}`}
+                    >
                       <td className="py-3 px-4">
                         <div className="font-semibold text-[#141329]">{u.displayName || 'Learner'}</div>
-                        <div className="text-xs text-[#5C5A76] truncate max-w-[220px]">
+                        <div className="text-xs text-[#5C5A76] truncate max-w-[240px]">
                           {u.email || 'Email not synced'}
                         </div>
+                        {Array.isArray(u.providerIds) && u.providerIds.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {u.providerIds.map((pid) => (
+                              <span
+                                key={pid}
+                                className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F5F2FB] border border-[#E4E0F0] text-[#5C5A76]"
+                              >
+                                {pid}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <button
@@ -400,7 +650,7 @@ export function AdminUsersPage() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              disabled={page <= 1 || loading}
+              disabled={page <= 1 || initialLoading}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E0F0] text-[#363450] disabled:opacity-40 cursor-pointer"
             >
@@ -409,7 +659,7 @@ export function AdminUsersPage() {
             </button>
             <button
               type="button"
-              disabled={page >= totalPages || loading}
+              disabled={page >= totalPages || initialLoading}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E0F0] text-[#363450] disabled:opacity-40 cursor-pointer"
             >

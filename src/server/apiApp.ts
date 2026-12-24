@@ -778,6 +778,7 @@ export function createTutorApp(
   quotaStore: QuotaStore = defaultQuotaStore,
   certStore: CertificationStore = defaultCertStore,
   adminStore: AdminStore = defaultAdminStore,
+  principalVerifier?: typeof verifyRequestPrincipal,
 ) {
   const app = express();
   const allowedOrigins = buildAllowedOrigins();
@@ -826,12 +827,12 @@ export function createTutorApp(
   });
 
   const tutorRouter = createTutorRouter(quotaStore, certStore, adminStore, phase03Store);
-  const examRouter = createExamRouter(certStore, adminStore);
-  const certificatesRouter = createCertificatesRouter(certStore, adminStore);
+  const examRouter = createExamRouter(certStore, adminStore, principalVerifier);
+  const certificatesRouter = createCertificatesRouter(certStore, adminStore, principalVerifier);
   const verifyRouter = createVerifyRouter(certStore);
   const authRouter = createAuthRouter(certStore);
-  const adminRouter = createAdminRouter(adminStore, certStore, quotaStore, undefined, phase03Store);
-  const studentRouter = createStudentOperationalRouter(adminStore, certStore, phase03Store);
+  const adminRouter = createAdminRouter(adminStore, certStore, quotaStore, undefined, phase03Store, principalVerifier);
+  const studentRouter = createStudentOperationalRouter(adminStore, certStore, phase03Store, principalVerifier);
 
   // Mount under both standard /api/* paths and Netlify Functions redirected paths
   app.use('/api/tutor', tutorRouter);

@@ -95,6 +95,7 @@ function parseAnswerUpdates(raw: unknown): ExamAnswerUpdate[] {
 export function createExamRouter(
   store: CertificationStore = defaultCertStore,
   adminStore: AdminStore = defaultAdminStore,
+  verifyPrincipal: typeof verifyRequestPrincipal = verifyRequestPrincipal,
 ): Router {
   const router = express.Router();
 
@@ -109,7 +110,7 @@ export function createExamRouter(
    */
   router.get('/eligibility', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Please sign in to view your certification eligibility.');
       }
@@ -130,7 +131,7 @@ export function createExamRouter(
    */
   router.post('/record-completion', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -181,7 +182,7 @@ export function createExamRouter(
    */
   router.post('/confirm-name', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -200,7 +201,7 @@ export function createExamRouter(
    */
   router.post('/start', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal);
       }
@@ -253,7 +254,7 @@ export function createExamRouter(
    */
   router.get('/resume', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -274,7 +275,7 @@ export function createExamRouter(
    */
   router.post('/save-answer', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -325,7 +326,7 @@ export function createExamRouter(
    */
   router.post('/save-answers', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -363,7 +364,7 @@ export function createExamRouter(
    */
   router.post('/submit', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -392,7 +393,7 @@ export function createExamRouter(
    */
   router.get('/result', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -415,7 +416,7 @@ export function createExamRouter(
    */
   router.get('/history', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -436,6 +437,7 @@ export function createExamRouter(
 export function createCertificatesRouter(
   store: CertificationStore = defaultCertStore,
   adminStore: AdminStore = defaultAdminStore,
+  verifyPrincipal: typeof verifyRequestPrincipal = verifyRequestPrincipal,
 ): Router {
   const router = express.Router();
 
@@ -450,7 +452,7 @@ export function createCertificatesRouter(
    */
   router.get('/mine', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -471,7 +473,7 @@ export function createCertificatesRouter(
    */
   router.post('/issue', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal);
       }
@@ -529,7 +531,7 @@ export function createCertificatesRouter(
    */
   router.get('/:certificateId/pdf', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal);
       }
@@ -576,7 +578,7 @@ export function createCertificatesRouter(
    */
   router.post('/:certificateId/visibility', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -597,7 +599,7 @@ export function createCertificatesRouter(
    */
   router.post('/:certificateId/correction-request', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -628,7 +630,7 @@ export function createCertificatesRouter(
    */
   router.get('/corrections', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -645,7 +647,7 @@ export function createCertificatesRouter(
    */
   router.post('/corrections/:requestId/reply', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }
@@ -665,7 +667,7 @@ export function createCertificatesRouter(
    */
   router.post('/corrections/:requestId/withdraw', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       if (!principal.isAuthenticated || !principal.uid) {
         return rejectUnauthenticated(res, principal, 'Sign in required.');
       }

@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Cpu,
   HelpCircle,
+  Lock,
   RefreshCw,
   Server,
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { fetchAdminSystemHealth } from '../services/adminApi';
+import { AdminApiError, fetchAdminSystemHealth } from '../services/adminApi';
 import type {
   AdminSystemHealthResponse,
   SystemServiceStatus,
@@ -39,6 +41,16 @@ const STATUS_META: Record<
     badge: 'bg-[#FFF1E6] text-[#B45309] border-[#F4CFAF]',
     icon: Wrench,
   },
+  PERMISSION_DENIED: {
+    label: 'Permission Denied',
+    badge: 'bg-[#FDECF3] text-[#9F1239] border-[#F5C6D6]',
+    icon: Lock,
+  },
+  NOT_TESTED: {
+    label: 'Not Tested (Idle)',
+    badge: 'bg-[#F5F2FB] text-[#522EE0] border-[#CBC4E3]',
+    icon: Clock,
+  },
   UNKNOWN: {
     label: 'Unknown',
     badge: 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]',
@@ -58,26 +70,37 @@ function formatUptime(sec: number): string {
 export function AdminSystemHealthPage() {
   const [health, setHealth] = useState<AdminSystemHealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<{ message: string; code?: string; status?: number } | null>(null);
 
-  const loadHealth = useCallback(async () => {
-    setLoading(true);
+  const loadHealth = useCallback(async (background = false) => {
+    if (background && health) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await fetchAdminSystemHealth();
       setHealth(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to check system readiness.');
+      if (err instanceof AdminApiError) {
+        setError({ message: err.message, code: err.code, status: err.status });
+      } else {
+        setError({ message: err instanceof Error ? err.message : 'Unable to check system readiness.' });
+      }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [health]);
 
   useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
+    void loadHealth(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const overallMeta = health ? STATUS_META[health.overallStatus] : null;
+  const overallMeta = health ? STATUS_META[health.overallStatus] || STATUS_META.UNKNOWN : null;
   const OverallIcon = overallMeta?.icon || Server;
 
   return (
@@ -85,26 +108,33 @@ export function AdminSystemHealthPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#141329]">
-            System Health & Readiness
+            System Health &amp; Readiness
           </h1>
           <p className="text-sm text-[#5C5A76] mt-1">
-            Honest service readiness checks distinguishing configuration from verified connectivity. No secrets are displayed.
+            Readiness diagnostics distinguishing configuration, live IAM/database connectivity, and operational verification. Secrets are never exposed.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => void loadHealth()}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer self-start sm:self-auto"
+          onClick={() => void loadHealth(Boolean(health))}
+          disabled={loading || refreshing}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer disabled:opacity-60 self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Re-run checks
+          <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
+          {refreshing ? 'Refreshing…' : 'Re-run checks'}
         </button>
       </div>
 
       {error && (
-        <div role="alert" className="p-4 rounded-2xl bg-[#FDECF3] border border-[#F5C6D6] text-sm text-[#9F1239]">
-          {error}
+        <div role="alert" className="p-4 rounded-2xl bg-[#FDECF3] border border-[#F5C6D6] text-sm text-[#9F1239] space-y-1">
+          <div className="font-semibold">
+            {error.status === 403
+              ? 'Permission Denied (403)'
+              : error.code === 'storage_unavailable' || error.status === 503
+                ? 'Durable Storage Unavailable (503)'
+                : 'Health Check Failed'}
+          </div>
+          <p className="text-xs">{error.message}</p>
         </div>
       )}
 
@@ -123,7 +153,7 @@ export function AdminSystemHealthPage() {
                 </span>
               </div>
               <p className="text-xs text-[#5C5A76] font-mono mt-1">
-                Checked {new Date(health.timestamp).toLocaleString('en-IN')} ({health.timezone})
+                Checked {new Date(health.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} ({health.timezone})
               </p>
             </div>
           </div>
@@ -139,11 +169,13 @@ export function AdminSystemHealthPage() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {loading && !health
           ? [1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-36 rounded-2xl bg-white border border-[#E4E0F0] animate-pulse" />
+              <div key={i} className="h-40 rounded-2xl bg-white border border-[#E4E0F0] animate-pulse" />
             ))
           : (health?.services || []).map((svc) => {
-              const meta = STATUS_META[svc.status];
+              const meta = STATUS_META[svc.status] || STATUS_META.UNKNOWN;
               const Icon = meta.icon;
+              const connected = svc.connected ?? svc.connectivityVerified;
+              const verifiedOperational = svc.verifiedOperational ?? svc.connectivityVerified;
               return (
                 <div key={svc.id} className="bg-white border border-[#E4E0F0] rounded-2xl p-5 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -154,20 +186,46 @@ export function AdminSystemHealthPage() {
                     </span>
                   </div>
                   <p className="text-xs text-[#363450] leading-relaxed">{svc.summary}</p>
-                  <div className="flex flex-wrap gap-2 text-[11px] font-mono text-[#5C5A76]">
-                    <span className="px-2 py-0.5 rounded bg-[#F5F2FB] border border-[#E4E0F0]">
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                    <span
+                      className={`px-2 py-0.5 rounded border ${
+                        svc.configured
+                          ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
+                          : 'bg-[#FFF1E6] text-[#B45309] border-[#F4CFAF]'
+                      }`}
+                    >
                       Configured: {svc.configured ? 'Yes' : 'No'}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[#F5F2FB] border border-[#E4E0F0]">
-                      Verified Live: {svc.connectivityVerified ? 'Yes' : 'No'}
+                    <span
+                      className={`px-2 py-0.5 rounded border ${
+                        connected
+                          ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
+                          : 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]'
+                      }`}
+                    >
+                      Connected: {connected ? 'Yes' : 'No'}
                     </span>
+                    <span
+                      className={`px-2 py-0.5 rounded border ${
+                        verifiedOperational
+                          ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
+                          : 'bg-[#F5F2FB] text-[#5C5A76] border-[#E4E0F0]'
+                      }`}
+                    >
+                      Verified Operational: {verifiedOperational ? 'Yes' : 'No'}
+                    </span>
+                    {svc.errorCode && (
+                      <span className="px-2 py-0.5 rounded border bg-[#FDECF3] text-[#9F1239] border-[#F5C6D6]">
+                        Code: {svc.errorCode}
+                      </span>
+                    )}
                   </div>
                   {svc.details && (
                     <p className="text-[11px] font-mono text-[#5C5A76] break-all">{svc.details}</p>
                   )}
                   {svc.recoveryHint && (
                     <div className="p-2.5 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0] text-[11px] text-[#363450]">
-                      <span className="font-semibold text-[#141329]">Action: </span>
+                      <span className="font-semibold text-[#141329]">Recovery Hint: </span>
                       {svc.recoveryHint}
                     </div>
                   )}

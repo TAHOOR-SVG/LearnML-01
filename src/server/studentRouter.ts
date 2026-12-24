@@ -3,6 +3,7 @@ import { verifyRequestPrincipal } from './authVerify';
 import { defaultAdminStore, type AdminStore } from './admin/adminStore';
 import type { RecoveryCategory, SupportTicket } from './admin/adminTypes';
 import { defaultCertStore, type CertificationStore } from './certStore';
+import { isStorageUnavailableError } from './blobAdapter';
 import {
   AdminPhase03Store,
   type PythonEventKind,
@@ -54,6 +55,7 @@ export function createStudentOperationalRouter(
   adminStore: AdminStore = defaultAdminStore,
   certStore: CertificationStore = defaultCertStore,
   phase03Store?: AdminPhase03Store,
+  verifyPrincipal: typeof verifyRequestPrincipal = verifyRequestPrincipal,
 ): Router {
   const router = express.Router();
   const p03 =
@@ -153,7 +155,13 @@ export function createStudentOperationalRouter(
         ok: true,
         message: 'If an account matches your submission, our support team will review your request and follow up via email.',
       });
-    } catch {
+    } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({
+          error: 'Persistent storage is temporarily unavailable.',
+          code: 'storage_unavailable',
+        });
+      }
       return res.status(500).json({
         error: 'Could not submit recovery request right now. Please try again later.',
         code: 'recovery_submit_error',
@@ -174,7 +182,7 @@ export function createStudentOperationalRouter(
   // Python execution telemetry logging (privacy-preserving)
   router.post('/telemetry/python', async (req: Request, res: Response) => {
     try {
-      const principal = await verifyRequestPrincipal(req);
+      const principal = await verifyPrincipal(req);
       const uid = principal.uid || 'anonymous';
       const { lessonKey, status, durationMs, sanitizedError } = req.body || {};
 
@@ -202,7 +210,7 @@ export function createStudentOperationalRouter(
     res: Response,
     next: express.NextFunction,
   ) {
-    const principal = await verifyRequestPrincipal(req);
+    const principal = await verifyPrincipal(req);
     if (!principal.isAuthenticated || !principal.uid) {
       return res.status(401).json({
         error: 'Please sign in to access student operations.',
@@ -234,11 +242,18 @@ export function createStudentOperationalRouter(
   router.post('/account/session', requireStudentAuth, async (req: Request, res: Response) => {
     const principal = res.locals.studentPrincipal;
     try {
-      await adminStore.trackUserSession({ uid: principal.uid, email: principal.email || '',
-        displayName: principal.displayName || '' });
-      res.json({ recorded:true });
-    } catch {
-      res.status(503).json({code:'directory_unavailable'});
+      await adminStore.trackUserSession({
+        uid: principal.uid,
+        email: principal.email || '',
+        displayName: principal.displayName || '',
+        emailVerified: typeof principal.emailVerified === 'boolean' ? principal.emailVerified : undefined,
+      });
+      return res.json({ recorded: true });
+    } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ code: 'storage_unavailable', error: 'Persistent directory storage unavailable.' });
+      }
+      return res.status(503).json({ code: 'directory_unavailable' });
     }
   });
 
@@ -249,6 +264,9 @@ export function createStudentOperationalRouter(
       const result = await adminStore.getSupportTickets({ uid });
       return res.json({ tickets: result.tickets.map(sanitizeTicketForStudent) });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(500).json({ error: err instanceof Error ? err.message : 'Could not load tickets.', code: 'tickets_error' });
     }
   });
@@ -262,7 +280,10 @@ export function createStudentOperationalRouter(
         return res.status(404).json({ error: 'Support ticket not found.', code: 'not_found' });
       }
       return res.json({ ticket: sanitizeTicketForStudent(ticket) });
-    } catch {
+    } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(500).json({ error: 'Could not load support ticket.', code: 'ticket_error' });
     }
   });
@@ -296,6 +317,9 @@ export function createStudentOperationalRouter(
 
       return res.status(201).json({ ok: true, ticket: sanitizeTicketForStudent(ticket) });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(500).json({ error: err instanceof Error ? err.message : 'Could not create ticket.', code: 'ticket_create_error' });
     }
   });
@@ -325,6 +349,9 @@ export function createStudentOperationalRouter(
 
       return res.json({ ok: true, ticket: sanitizeTicketForStudent(updated) });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(400).json({ error: err instanceof Error ? err.message : 'Could not send reply.', code: 'reply_error' });
     }
   });
@@ -338,6 +365,9 @@ export function createStudentOperationalRouter(
       const updated = await adminStore.resolveTicketWithRating(ticketId, uid, rating);
       return res.json({ ok: true, ticket: sanitizeTicketForStudent(updated) });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(400).json({ error: err instanceof Error ? err.message : 'Could not resolve ticket.', code: 'resolve_error' });
     }
   });
@@ -351,6 +381,9 @@ export function createStudentOperationalRouter(
       const notifications = await adminStore.getUserNotifications(uid, isCertified, true);
       return res.json({ notifications });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(500).json({ error: err instanceof Error ? err.message : 'Could not load notifications.', code: 'notif_error' });
     }
   });
@@ -371,6 +404,9 @@ export function createStudentOperationalRouter(
 
       return res.json({ ok: true });
     } catch (err) {
+      if (isStorageUnavailableError(err)) {
+        return res.status(503).json({ error: 'Persistent storage unavailable.', code: 'storage_unavailable' });
+      }
       return res.status(400).json({ error: err instanceof Error ? err.message : 'Could not update notification state.', code: 'notif_read_error' });
     }
   });

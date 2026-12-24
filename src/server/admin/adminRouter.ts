@@ -15,6 +15,7 @@ import {
 import { defaultPasswordResetSender, type PasswordResetSender } from './recoveryService';
 import { defaultCertStore, type CertificationStore } from '../certStore';
 import { defaultQuotaStore, type QuotaStore } from '../quotaStore';
+import { isStorageUnavailableError } from '../blobAdapter';
 import { ML_FOUNDATIONS_COURSE_ID, resolvePublicSiteUrl } from '../exam/programs';
 import { generateCertificatePdfBuffer } from '../exam/certificatePdf';
 import {
@@ -66,6 +67,25 @@ function getActorMeta(req: Request): { uid: string; email: string; role: string;
 function safeParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) return String(value[0] || '').trim();
   return String(value || '').trim();
+}
+
+function sendAdminRouteError(
+  res: Response,
+  err: unknown,
+  status: number,
+  fallbackMessage: string,
+  code: string,
+) {
+  if (isStorageUnavailableError(err)) {
+    return res.status(503).json({
+      error: err instanceof Error ? err.message : 'Persistent backend storage is currently unavailable.',
+      code: 'storage_unavailable',
+    });
+  }
+  return res.status(status).json({
+    error: fallbackMessage,
+    code,
+  });
 }
 
 const REPORT_RESOURCE_READ_PERMISSION: Record<ReportType, AdminPermission> = {
@@ -288,10 +308,7 @@ export function createAdminRouter(
         return res.json(data);
       } catch (err) {
         console.error('[adminRouter] /dashboard error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load dashboard telemetry.',
-          code: 'dashboard_error',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load dashboard telemetry.', 'dashboard_error');
       }
     },
   );
@@ -310,10 +327,7 @@ export function createAdminRouter(
         return res.json(metrics);
       } catch (err) {
         console.error('[adminRouter] /metrics error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to aggregate platform metrics.',
-          code: 'metrics_error',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to aggregate platform metrics.', 'metrics_error');
       }
     },
   );
@@ -326,7 +340,10 @@ export function createAdminRouter(
       try {
         const counts = await adminStore.getNavCounts();
         return res.json(counts);
-      } catch {
+      } catch (err) {
+        if (isStorageUnavailableError(err)) {
+          return sendAdminRouteError(res, err, 503, 'Persistent storage unavailable.', 'storage_unavailable');
+        }
         return res.json({ pendingCorrections: 0, openSupportTickets: 0, pendingRecoveryRequests: 0 });
       }
     },
@@ -347,6 +364,10 @@ export function createAdminRouter(
         const dateFrom = typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined;
         const dateTo = typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined;
         const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : undefined;
+        const authStartPageToken =
+          typeof req.query.authStartPageToken === 'string'
+            ? req.query.authStartPageToken.slice(0, 512)
+            : undefined;
         const page = req.query.page ? parseInt(String(req.query.page), 10) : 1;
         const rawLimit = req.query.limit ? parseInt(String(req.query.limit), 10) : 25;
         const allowedLimits = [10, 25, 50, 100];
@@ -362,6 +383,7 @@ export function createAdminRouter(
 
         const result = await adminStore.getUsers({
           includeAuth: canReadAuthDirectory(req),
+          authStartPageToken,
           search,
           role,
           status,
@@ -378,10 +400,7 @@ export function createAdminRouter(
         return res.json(result);
       } catch (err) {
         console.error('[adminRouter] /users error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load user directory.',
-          code: 'users_load_failed',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load user directory.', 'users_load_failed');
       }
     },
   );
@@ -404,10 +423,7 @@ export function createAdminRouter(
         return res.json(detail);
       } catch (err) {
         console.error('[adminRouter] /users/:uid error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load user details.',
-          code: 'user_detail_error',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load user details.', 'user_detail_error');
       }
     },
   );
@@ -416,15 +432,19 @@ export function createAdminRouter(
     '/users/:uid/learning',
     requirePerm('users.read', adminStore),
     async (req: Request, res: Response) => {
-      const uid = safeParam(req.params.uid);
-      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
-        return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+      try {
+        const uid = safeParam(req.params.uid);
+        if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
+          return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+        }
+        const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
+        if (!detail) {
+          return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
+        }
+        return res.json({ uid, learning: detail.learning, aiUsage: detail.aiUsage });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to load user learning progress.', 'user_learning_error');
       }
-      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
-      if (!detail) {
-        return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
-      }
-      return res.json({ uid, learning: detail.learning, aiUsage: detail.aiUsage });
     },
   );
 
@@ -432,15 +452,19 @@ export function createAdminRouter(
     '/users/:uid/examinations',
     requireAllAdminPermissions(['users.read', 'examinations.read'], adminStore, principalVerifier),
     async (req: Request, res: Response) => {
-      const uid = safeParam(req.params.uid);
-      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
-        return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+      try {
+        const uid = safeParam(req.params.uid);
+        if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
+          return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+        }
+        const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
+        if (!detail) {
+          return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
+        }
+        return res.json({ uid, exams: detail.exams });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to load user examinations.', 'user_exams_error');
       }
-      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
-      if (!detail) {
-        return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
-      }
-      return res.json({ uid, exams: detail.exams });
     },
   );
 
@@ -448,15 +472,19 @@ export function createAdminRouter(
     '/users/:uid/certificates',
     requireAllAdminPermissions(['users.read', 'certificates.read'], adminStore, principalVerifier),
     async (req: Request, res: Response) => {
-      const uid = safeParam(req.params.uid);
-      if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
-        return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+      try {
+        const uid = safeParam(req.params.uid);
+        if (!uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
+          return res.status(400).json({ error: 'Invalid user ID format.', code: 'invalid_uid' });
+        }
+        const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
+        if (!detail) {
+          return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
+        }
+        return res.json({ uid, certificates: detail.certificates });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to load user certificates.', 'user_certs_error');
       }
-      const detail = await adminStore.getUserDetail(uid, canReadAuthDirectory(req));
-      if (!detail) {
-        return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
-      }
-      return res.json({ uid, certificates: detail.certificates });
     },
   );
 
@@ -482,10 +510,7 @@ export function createAdminRouter(
         return res.json(result);
       } catch (err) {
         console.error('[adminRouter] /activity error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load platform activity.',
-          code: 'activity_load_failed',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load platform activity.', 'activity_load_failed');
       }
     },
   );
@@ -523,10 +548,7 @@ export function createAdminRouter(
         return res.json(result);
       } catch (err) {
         console.error('[adminRouter] /audit error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load audit logs.',
-          code: 'audit_load_failed',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load audit logs.', 'audit_load_failed');
       }
     },
   );
@@ -544,10 +566,7 @@ export function createAdminRouter(
         return res.json(result);
       } catch (err) {
         console.error('[adminRouter] /notifications error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to load admin notifications.',
-          code: 'admin_notif_load_failed',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to load admin notifications.', 'admin_notif_load_failed');
       }
     },
   );
@@ -560,11 +579,8 @@ export function createAdminRouter(
         const actor = getActorMeta(req);
         const updatedCount = await adminStore.markAllAdminNotificationsRead(actor.uid);
         return res.json({ ok: true, updatedCount });
-      } catch {
-        return res.status(500).json({
-          error: 'Unable to mark notifications as read.',
-          code: 'admin_notif_update_failed',
-        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to mark notifications as read.', 'admin_notif_update_failed');
       }
     },
   );
@@ -581,11 +597,8 @@ export function createAdminRouter(
         }
         await adminStore.markAdminNotificationRead(actor.uid, notificationId);
         return res.json({ ok: true });
-      } catch {
-        return res.status(500).json({
-          error: 'Unable to mark notification as read.',
-          code: 'admin_notif_update_failed',
-        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to mark notification as read.', 'admin_notif_update_failed');
       }
     },
   );
@@ -601,11 +614,8 @@ export function createAdminRouter(
         const actor = getActorMeta(req);
         const preferences = await adminStore.getAdminPreferences(actor.uid);
         return res.json({ preferences });
-      } catch {
-        return res.status(500).json({
-          error: 'Unable to load admin preferences.',
-          code: 'preferences_load_failed',
-        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to load admin preferences.', 'preferences_load_failed');
       }
     },
   );
@@ -678,11 +688,8 @@ export function createAdminRouter(
 
         const preferences = await adminStore.updateAdminPreferences(actor.uid, updates);
         return res.json({ ok: true, preferences });
-      } catch {
-        return res.status(500).json({
-          error: 'Unable to update admin preferences.',
-          code: 'preferences_update_failed',
-        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to update admin preferences.', 'preferences_update_failed');
       }
     },
   );
@@ -710,11 +717,8 @@ export function createAdminRouter(
           limit: 6,
         });
         return res.json(results);
-      } catch {
-        return res.status(500).json({
-          error: 'Unable to complete search.',
-          code: 'search_failed',
-        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to complete search.', 'search_failed');
       }
     },
   );
@@ -731,10 +735,7 @@ export function createAdminRouter(
         return res.json(health);
       } catch (err) {
         console.error('[adminRouter] /system/health error:', err instanceof Error ? err.message : err);
-        return res.status(500).json({
-          error: 'Unable to check system readiness.',
-          code: 'health_check_failed',
-        });
+        return sendAdminRouteError(res, err, 500, 'Unable to check system readiness.', 'health_check_failed');
       }
     },
   );
@@ -746,8 +747,12 @@ export function createAdminRouter(
     '/settings',
     requirePerm('system.read', adminStore),
     async (_req: Request, res: Response) => {
-      const settings = await adminStore.getPlatformSettings();
-      return res.json(settings);
+      try {
+        const settings = await adminStore.getPlatformSettings();
+        return res.json(settings);
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to load platform settings.', 'settings_load_failed');
+      }
     },
   );
 
@@ -770,10 +775,13 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, settings: updated });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to update settings.',
-          code: 'settings_update_failed',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to update settings.',
+          'settings_update_failed',
+        );
       }
     },
   );
@@ -802,10 +810,13 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, settings: restored });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to restore platform version.',
-          code: 'settings_restore_failed',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to restore platform version.',
+          'settings_restore_failed',
+        );
       }
     },
   );
@@ -836,10 +847,13 @@ export function createAdminRouter(
         }
         return res.json({ ok: true, user: updated });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to update user status.',
-          code: 'status_update_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to update user status.',
+          'status_update_error',
+        );
       }
     },
   );
@@ -860,8 +874,8 @@ export function createAdminRouter(
           return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
         }
         return res.json({ ok: true, user: updated });
-      } catch {
-        return res.status(500).json({ error: 'Failed to flag user.', code: 'flag_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to flag user.', 'flag_error');
       }
     },
   );
@@ -874,8 +888,8 @@ export function createAdminRouter(
         const uid = safeParam(req.params.uid);
         const restrictions = await adminStore.getAccountRestrictions(uid);
         return res.json({ restrictions });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load restrictions.', code: 'restrictions_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load restrictions.', 'restrictions_error');
       }
     },
   );
@@ -915,10 +929,13 @@ export function createAdminRouter(
         });
         return res.status(201).json({ ok: true, restriction });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to apply restriction.',
-          code: 'restriction_create_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to apply restriction.',
+          'restriction_create_error',
+        );
       }
     },
   );
@@ -938,10 +955,13 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, restriction });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to lift restriction.',
-          code: 'restriction_revoke_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to lift restriction.',
+          'restriction_revoke_error',
+        );
       }
     },
   );
@@ -959,8 +979,8 @@ export function createAdminRouter(
         const actor = getActorMeta(req);
         const note = await adminStore.addUserNote(uid, content.trim(), actor.uid, actor.displayName);
         return res.status(201).json({ ok: true, note });
-      } catch {
-        return res.status(500).json({ error: 'Failed to add note.', code: 'note_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to add note.', 'note_error');
       }
     },
   );
@@ -987,10 +1007,13 @@ export function createAdminRouter(
         return res.json({ ok: true, note });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Failed to update note.';
-        return res.status(msg.includes('Only the note author') ? 403 : 400).json({
-          error: msg,
-          code: 'note_update_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          msg.includes('Only the note author') ? 403 : 400,
+          msg,
+          'note_update_error',
+        );
       }
     },
   );
@@ -1006,10 +1029,13 @@ export function createAdminRouter(
         const note = await adminStore.archiveUserNote(uid, noteId, actor.uid);
         return res.json({ ok: true, note });
       } catch (err) {
-        return res.status(400).json({
-          error: err instanceof Error ? err.message : 'Failed to archive note.',
-          code: 'note_archive_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to archive note.',
+          'note_archive_error',
+        );
       }
     },
   );
@@ -1029,8 +1055,8 @@ export function createAdminRouter(
           return res.status(404).json({ error: 'User record not found.', code: 'user_not_found' });
         }
         return res.json({ ok: true, user: updated });
-      } catch {
-        return res.status(500).json({ error: 'Failed to update profile.', code: 'profile_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to update profile.', 'profile_error');
       }
     },
   );
@@ -1048,8 +1074,8 @@ export function createAdminRouter(
           role: actor.role,
         });
         return res.json({ ok: true, aiRestricted: result });
-      } catch {
-        return res.status(500).json({ error: 'Failed to update AI restriction.', code: 'ai_restrict_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to update AI restriction.', 'ai_restrict_error');
       }
     },
   );
@@ -1066,8 +1092,8 @@ export function createAdminRouter(
           role: actor.role,
         });
         return res.json({ ok: true, message: 'Sessions revoked successfully.' });
-      } catch {
-        return res.status(500).json({ error: 'Failed to revoke sessions.', code: 'revoke_sessions_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to revoke sessions.', 'revoke_sessions_error');
       }
     },
   );
@@ -1084,8 +1110,8 @@ export function createAdminRouter(
         const search = typeof req.query.search === 'string' ? req.query.search : undefined;
         const result = await adminStore.getAllCertificates({ page, limit, status, search });
         return res.json(result);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load certificates.', code: 'certs_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load certificates.', 'certs_load_error');
       }
     },
   );
@@ -1098,8 +1124,8 @@ export function createAdminRouter(
         const status = typeof req.query.status === 'string' ? req.query.status : undefined;
         const list = await adminStore.getCorrectionRequests({ status });
         return res.json({ requests: list });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load correction requests.', code: 'corrections_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load correction requests.', 'corrections_load_error');
       }
     },
   );
@@ -1117,7 +1143,13 @@ export function createAdminRouter(
         });
         return res.json(result);
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to approve correction.', code: 'correction_approve_error' });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to approve correction.',
+          'correction_approve_error',
+        );
       }
     },
   );
@@ -1136,7 +1168,13 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, request });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to request information.', code: 'correction_info_error' });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to request information.',
+          'correction_info_error',
+        );
       }
     },
   );
@@ -1155,7 +1193,36 @@ export function createAdminRouter(
         });
         return res.json(result);
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reject correction.', code: 'correction_reject_error' });
+        return sendAdminRouteError(
+          res,
+          err,
+          400,
+          err instanceof Error ? err.message : 'Failed to reject correction.',
+          'correction_reject_error',
+        );
+      }
+    },
+  );
+
+  router.get(
+    '/certificates/reconcile',
+    requirePerm('certificates.read', adminStore),
+    async (req: Request, res: Response) => {
+      try {
+        const rawLimit = req.query.sampleLimit ? parseInt(String(req.query.sampleLimit), 10) : 500;
+        const report = await certStore.reconcileCertificationRecords({
+          dryRun: true,
+          sampleLimit: Number.isFinite(rawLimit) ? rawLimit : 500,
+        });
+        return res.json(report);
+      } catch (err) {
+        return sendAdminRouteError(
+          res,
+          err,
+          500,
+          'Failed to run read-only certification reconciliation check.',
+          'cert_reconcile_error',
+        );
       }
     },
   );
@@ -1171,8 +1238,8 @@ export function createAdminRouter(
           return res.status(404).json({ error: 'Certificate not found.', code: 'cert_not_found' });
         }
         return res.json(detail);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load certificate detail.', code: 'cert_detail_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load certificate detail.', 'cert_detail_error');
       }
     },
   );
@@ -1206,8 +1273,8 @@ export function createAdminRouter(
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         return res.send(buffer);
-      } catch {
-        return res.status(500).json({ error: 'Failed to generate certificate PDF.', code: 'pdf_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to generate certificate PDF.', 'pdf_error');
       }
     },
   );
@@ -1226,7 +1293,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, certificate: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to revoke certificate.', code: 'revoke_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to revoke certificate.', 'revoke_error');
       }
     },
   );
@@ -1245,7 +1312,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, certificate: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to restore certificate.', code: 'restore_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to restore certificate.', 'restore_error');
       }
     },
   );
@@ -1262,8 +1329,8 @@ export function createAdminRouter(
         const search = typeof req.query.search === 'string' ? req.query.search : undefined;
         const result = await adminStore.getAllExamAttempts({ page, limit, status, search });
         return res.json(result);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load exam attempts.', code: 'exams_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load exam attempts.', 'exams_load_error');
       }
     },
   );
@@ -1281,7 +1348,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, ...result });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to resolve exam attempt.', code: 'exam_resolve_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to resolve exam attempt.', 'exam_resolve_error');
       }
     },
   );
@@ -1304,7 +1371,7 @@ export function createAdminRouter(
         });
         return res.json(result);
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to reset cooldown.', code: 'cooldown_reset_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to reset cooldown.', 'cooldown_reset_error');
       }
     },
   );
@@ -1323,8 +1390,8 @@ export function createAdminRouter(
         const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 20;
         const result = await adminStore.getSupportTickets({ status, category, priority, search, page, limit });
         return res.json(result);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load support tickets.', code: 'tickets_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load support tickets.', 'tickets_load_error');
       }
     },
   );
@@ -1340,8 +1407,8 @@ export function createAdminRouter(
           return res.status(404).json({ error: 'Support ticket not found.', code: 'ticket_not_found' });
         }
         return res.json({ ticket });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load ticket.', code: 'ticket_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load ticket.', 'ticket_error');
       }
     },
   );
@@ -1365,7 +1432,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, ticket: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to send reply.', code: 'ticket_reply_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to send reply.', 'ticket_reply_error');
       }
     },
   );
@@ -1388,7 +1455,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, ticket: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to add internal note.', code: 'ticket_note_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to add internal note.', 'ticket_note_error');
       }
     },
   );
@@ -1404,7 +1471,7 @@ export function createAdminRouter(
         const updated = await adminStore.updateTicketStatus(ticketId, status, actor.uid);
         return res.json({ ok: true, ticket: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update ticket status.', code: 'ticket_status_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to update ticket status.', 'ticket_status_error');
       }
     },
   );
@@ -1417,8 +1484,8 @@ export function createAdminRouter(
         const status = typeof req.query.status === 'string' ? req.query.status : undefined;
         const requests = await adminStore.getAccountRecoveryRequests(status);
         return res.json({ requests });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load recovery requests.', code: 'recovery_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load recovery requests.', 'recovery_load_error');
       }
     },
   );
@@ -1433,7 +1500,7 @@ export function createAdminRouter(
         const resolved = await adminStore.resolveAccountRecoveryRequest(requestId, actor.uid, false);
         return res.json({ ok: true, request: resolved });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to resolve recovery request.', code: 'recovery_resolve_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to resolve recovery request.', 'recovery_resolve_error');
       }
     },
   );
@@ -1457,7 +1524,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, request: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to dismiss request.', code: 'recovery_dismiss_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to dismiss request.', 'recovery_dismiss_error');
       }
     },
   );
@@ -1541,10 +1608,13 @@ export function createAdminRouter(
           message: dispatch.message,
         });
       } catch (err) {
-        return res.status(500).json({
-          error: err instanceof Error ? err.message : 'Unable to process password reset request.',
-          code: 'reset_dispatch_error',
-        });
+        return sendAdminRouteError(
+          res,
+          err,
+          500,
+          err instanceof Error ? err.message : 'Unable to process password reset request.',
+          'reset_dispatch_error',
+        );
       }
     },
   );
@@ -1560,8 +1630,8 @@ export function createAdminRouter(
           members,
           availableRoles: ['SUPER_ADMIN', 'SUPPORT_ADMIN', 'CERTIFICATE_ADMIN', 'CONTENT_ADMIN', 'VIEWER'],
         });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load admin team.', code: 'team_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load admin team.', 'team_load_error');
       }
     },
   );
@@ -1594,7 +1664,7 @@ export function createAdminRouter(
         });
         return res.status(201).json({ ok: true, member });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save admin member.', code: 'team_save_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to save admin member.', 'team_save_error');
       }
     },
   );
@@ -1628,7 +1698,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, member });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update admin member.', code: 'team_update_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to update admin member.', 'team_update_error');
       }
     },
   );
@@ -1653,7 +1723,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, member });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to revoke admin member.', code: 'team_revoke_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to revoke admin member.', 'team_revoke_error');
       }
     },
   );
@@ -1666,8 +1736,8 @@ export function createAdminRouter(
       try {
         const notifications = await adminStore.getAllNotifications();
         return res.json({ notifications });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load announcements.', code: 'announcements_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load announcements.', 'announcements_load_error');
       }
     },
   );
@@ -1728,7 +1798,7 @@ export function createAdminRouter(
         });
         return res.status(201).json({ ok: true, notification: created });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create announcement.', code: 'announcement_create_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to create announcement.', 'announcement_create_error');
       }
     },
   );
@@ -1758,7 +1828,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, notification: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update announcement.', code: 'announcement_update_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to update announcement.', 'announcement_update_error');
       }
     },
   );
@@ -1782,7 +1852,7 @@ export function createAdminRouter(
         });
         return res.json({ ok: true, notification: updated });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to archive announcement.', code: 'announcement_archive_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to archive announcement.', 'announcement_archive_error');
       }
     },
   );
@@ -1795,8 +1865,8 @@ export function createAdminRouter(
         const notificationId = safeParam(req.params.notificationId);
         await adminStore.deleteNotification(notificationId);
         return res.json({ ok: true });
-      } catch {
-        return res.status(400).json({ error: 'Failed to delete announcement.', code: 'announcement_delete_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 400, 'Failed to delete announcement.', 'announcement_delete_error');
       }
     },
   );
@@ -1809,8 +1879,8 @@ export function createAdminRouter(
       try {
         const overrides = await adminStore.getLessonOverrides();
         return res.json({ overrides });
-      } catch {
-        return res.status(500).json({ error: 'Failed to load lesson overrides.', code: 'overrides_load_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load lesson overrides.', 'overrides_load_error');
       }
     },
   );
@@ -1842,7 +1912,7 @@ export function createAdminRouter(
         );
         return res.status(201).json({ ok: true, override: saved });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to save lesson override.', code: 'override_save_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to save lesson override.', 'override_save_error');
       }
     },
   );
@@ -1861,7 +1931,7 @@ export function createAdminRouter(
         const saved = await adminStore.restoreLessonOverrideVersion(lessonId, targetVersion, actor.uid);
         return res.json({ ok: true, override: saved });
       } catch (err) {
-        return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to rollback lesson override.', code: 'override_rollback_error' });
+        return sendAdminRouteError(res, err, 400, err instanceof Error ? err.message : 'Failed to rollback lesson override.', 'override_rollback_error');
       }
     },
   );
@@ -1875,8 +1945,8 @@ export function createAdminRouter(
         const actor = getActorMeta(req);
         await adminStore.deleteLessonOverride(lessonId, actor.uid);
         return res.json({ ok: true });
-      } catch {
-        return res.status(400).json({ error: 'Failed to delete lesson override.', code: 'override_delete_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 400, 'Failed to delete lesson override.', 'override_delete_error');
       }
     },
   );
@@ -1892,8 +1962,8 @@ export function createAdminRouter(
           Number.isFinite(limit) ? limit : 50,
         );
         return res.json(stats);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load telemetry.', code: 'telemetry_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load telemetry.', 'telemetry_error');
       }
     },
   );
@@ -1949,8 +2019,8 @@ export function createAdminRouter(
         const { preset, startDate, endDate } = parseRange(req);
         const report = await p03.buildAnalyticsReport(preset, startDate, endDate);
         return res.json(report);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load analytics report.', code: 'analytics_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load analytics report.', 'analytics_error');
       }
     },
   );
@@ -1963,8 +2033,8 @@ export function createAdminRouter(
         const { preset, startDate, endDate } = parseRange(req);
         const overview = await p03.getAiOpsOverview(preset, startDate, endDate);
         return res.json(overview);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load AI operations overview.', code: 'ai_ops_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load AI operations overview.', 'ai_ops_error');
       }
     },
   );
@@ -1977,8 +2047,8 @@ export function createAdminRouter(
         const { preset, startDate, endDate } = parseRange(req);
         const overview = await p03.getPythonRuntimeOverview(preset, startDate, endDate);
         return res.json(overview);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load Python runtime overview.', code: 'python_ops_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load Python runtime overview.', 'python_ops_error');
       }
     },
   );
@@ -1990,8 +2060,8 @@ export function createAdminRouter(
       try {
         const overview = await p03.getSecurityOverview();
         return res.json(overview);
-      } catch {
-        return res.status(500).json({ error: 'Failed to load security overview.', code: 'security_ops_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to load security overview.', 'security_ops_error');
       }
     },
   );
@@ -2027,8 +2097,8 @@ export function createAdminRouter(
           metadata: { securityAlertStatus: rawStatus },
         });
         return res.json({ ok: true, alert: updated });
-      } catch {
-        return res.status(400).json({ error: 'Unable to update alert review.', code: 'alert_review_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 400, 'Unable to update alert review.', 'alert_review_error');
       }
     },
   );
@@ -2070,8 +2140,8 @@ export function createAdminRouter(
         const { preset, startDate, endDate } = parseRange(req);
         const data = await p03.generateReportData(rawType, preset, startDate, endDate);
         return res.json({ reportType: rawType, ...data });
-      } catch {
-        return res.status(500).json({ error: 'Failed to generate report.', code: 'report_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to generate report.', 'report_error');
       }
     },
   );
@@ -2136,8 +2206,8 @@ export function createAdminRouter(
         res.setHeader('Content-Type', 'text/csv; charset=utf-8');
         res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"`);
         return res.status(200).send(csv);
-      } catch {
-        return res.status(500).json({ error: 'Failed to export report CSV.', code: 'report_export_error' });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Failed to export report CSV.', 'report_export_error');
       }
     },
   );

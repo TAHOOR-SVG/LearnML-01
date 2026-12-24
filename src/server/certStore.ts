@@ -11,6 +11,7 @@ import type {
   StudentCertificateRecord,
   StudentCorrectionRequestRecord,
 } from '../shared/certificationTypes';
+import type { CertificationReconciliationReport } from './admin/adminTypes';
 import {
   ATTEMPT_WINDOW_24H_MS,
   CERT_DISCLAIMER,
@@ -1685,8 +1686,36 @@ export class CertificationStore {
     // Reconcile primary course ownership first in case multi-key finalization was interrupted
     await this.getAccountCourseCertificate(uid, ML_FOUNDATIONS_COURSE_ID);
 
+    // Also inspect any historical cert-owner locks scoped strictly to this UID
+    const ownerPrefix = `cert-owner/${encodeURIComponent(uid)}/`;
+    const ownerKeys = await this.backend.list(ownerPrefix).catch(() => []);
+    const ownerDiscoveredIds = new Set<string>();
+    for (const oKey of ownerKeys) {
+      const coursePart = oKey.slice(ownerPrefix.length);
+      const owner = await this.backend.getJSON<Partial<CertOwnerLockRecord>>(oKey);
+      if (!owner) continue;
+      if (typeof owner.certificateId === 'string' && owner.certificateId.trim()) {
+        ownerDiscoveredIds.add(owner.certificateId.trim().toUpperCase());
+      }
+      if (
+        coursePart &&
+        coursePart !== encodeURIComponent(ML_FOUNDATIONS_COURSE_ID) &&
+        owner.uid === uid &&
+        owner.initialCertificate
+      ) {
+        await this.reconcileOwnerLock(
+          owner as CertOwnerLockRecord,
+          uid,
+          owner.courseId || decodeURIComponent(coursePart),
+        );
+      }
+    }
+
     const index = await this.backend.getJSON<UserCertsIndex>(this.userCertsKey(uid));
     const ids = new Set<string>(index?.certificateIds || []);
+    for (const cid of ownerDiscoveredIds) {
+      ids.add(cid);
+    }
     if (!ids.size) {
       // An interrupted older issuance can leave a link only on the student's exam.
       // Never match on display name/email and never mint credentials during recovery.
@@ -1721,6 +1750,24 @@ export class CertificationStore {
       const recovered = await this.getAccountCourseCertificate(uid, ML_FOUNDATIONS_COURSE_ID);
       if (recovered && recovered.certificateId === cleanId) {
         cert = recovered;
+      }
+    }
+    if (!cert) {
+      const ownerPrefix = `cert-owner/${encodeURIComponent(uid)}/`;
+      const ownerKeys = await this.backend.list(ownerPrefix).catch(() => []);
+      for (const oKey of ownerKeys) {
+        const owner = await this.backend.getJSON<Partial<CertOwnerLockRecord>>(oKey);
+        if (owner && owner.uid === uid && owner.certificateId === cleanId && owner.initialCertificate) {
+          const { certificate } = await this.reconcileOwnerLock(
+            owner as CertOwnerLockRecord,
+            uid,
+            owner.courseId || ML_FOUNDATIONS_COURSE_ID,
+          );
+          if (certificate.certificateId === cleanId) {
+            cert = certificate;
+            break;
+          }
+        }
       }
     }
     if (!cert || cert.uid !== uid || cert.isSample) return null;
@@ -2603,6 +2650,271 @@ export class CertificationStore {
 
   getAuditLogCount(): number {
     return this.auditCountHint;
+  }
+
+  /**
+   * Read-only integrity inspection across certificates, ownership locks,
+   * verification indexes, per-user certificate indexes, and exam attempt links.
+   * Never modifies records, IDs, dates, signatures, ownership, or statuses.
+   */
+  async reconcileCertificationRecords(options?: {
+    dryRun?: boolean;
+    sampleLimit?: number;
+  }): Promise<CertificationReconciliationReport> {
+    const maxItems = Math.max(20, Math.min(2000, options?.sampleLimit ?? 500));
+
+    async function readBounded<T>(keys: string[], reader: (k: string) => Promise<T | null>): Promise<Array<{ key: string; value: T | null }>> {
+      const out: Array<{ key: string; value: T | null }> = [];
+      for (let i = 0; i < keys.length; i += 10) {
+        const chunk = keys.slice(i, i + 10);
+        const vals = await Promise.all(chunk.map(async (key) => ({ key, value: await reader(key) })));
+        out.push(...vals);
+      }
+      return out;
+    }
+
+    const [certKeys, ownerKeys, verifyKeys, userCertKeys, examKeys, attemptRefKeys] = await Promise.all([
+      this.backend.list('cert/'),
+      this.backend.list('cert-owner/'),
+      this.backend.list('verify/'),
+      this.backend.list('user-certs/'),
+      this.backend.list('user-exams/'),
+      this.backend.list('attempt-ref/'),
+    ]);
+
+    const [certRows, ownerRows, verifyRows, userCertRows, examRows] = await Promise.all([
+      readBounded(certKeys.slice(0, maxItems), (k) => this.backend.getJSON<StoredCertificate>(k)),
+      readBounded(ownerKeys.slice(0, maxItems), (k) => this.backend.getJSON<CertOwnerLockRecord>(k)),
+      readBounded(verifyKeys.slice(0, maxItems), (k) => this.backend.getJSON<VerifyIndexRecord>(k)),
+      readBounded(userCertKeys.slice(0, maxItems), (k) => this.backend.getJSON<UserCertsIndex>(k)),
+      readBounded(examKeys.slice(0, maxItems), (k) => this.backend.getJSON<UserExamsBucket>(k)),
+    ]);
+
+    const missingIndexes: CertificationReconciliationReport['missingIndexes'] = [];
+    const orphanedRecords: CertificationReconciliationReport['orphanedRecords'] = [];
+    const duplicateReferences: CertificationReconciliationReport['duplicateReferences'] = [];
+    const brokenVerificationMappings: CertificationReconciliationReport['brokenVerificationMappings'] = [];
+    const ownershipConflicts: CertificationReconciliationReport['ownershipConflicts'] = [];
+    const statusInconsistencies: CertificationReconciliationReport['statusInconsistencies'] = [];
+
+    const certById = new Map<string, StoredCertificate>();
+    const verifyMap = new Map<string, { key: string; rec: VerifyIndexRecord }>();
+    const userCertSets = new Map<string, Set<string>>();
+    const ownerByUidCourse = new Map<string, { key: string; lock: CertOwnerLockRecord }>();
+    const attemptRefSet = new Set(attemptRefKeys);
+
+    for (const row of verifyRows) {
+      if (!row.value) continue;
+      const vid = row.value.verificationId?.toUpperCase() || row.key.slice('verify/'.length).toUpperCase();
+      verifyMap.set(vid, { key: row.key, rec: row.value });
+    }
+
+    for (const row of userCertRows) {
+      if (!row.value) continue;
+      const encodedUid = row.key.slice('user-certs/'.length);
+      const uid = decodeURIComponent(encodedUid);
+      const rawIds = Array.isArray(row.value.certificateIds) ? row.value.certificateIds : [];
+      const unique = new Set<string>();
+      for (const id of rawIds) {
+        const clean = id.trim().toUpperCase();
+        if (unique.has(clean)) {
+          duplicateReferences.push({
+            key: row.key,
+            detail: `Duplicate certificateId "${clean}" inside user-certs index for ${uid}.`,
+          });
+        }
+        unique.add(clean);
+      }
+      userCertSets.set(uid, unique);
+    }
+
+    for (const row of ownerRows) {
+      if (!row.value) continue;
+      const keyUid = decodeURIComponent(row.key.split('/')[1] || '');
+      const ownerUid = row.value.uid || keyUid;
+      if (!ownerUid) continue;
+      const canonical = canonicalizeCourseId(row.value.courseId || ML_FOUNDATIONS_COURSE_ID);
+      ownerByUidCourse.set(`${ownerUid}::${canonical}`, { key: row.key, lock: row.value });
+    }
+
+    const certsByVerificationId = new Map<string, string[]>();
+    for (const row of certRows) {
+      const cert = row.value;
+      if (!cert || cert.isSample) continue;
+      const cid = cert.certificateId.toUpperCase();
+      certById.set(cid, cert);
+
+      const vid = cert.verificationId.toUpperCase();
+      const vidList = certsByVerificationId.get(vid) || [];
+      vidList.push(cid);
+      certsByVerificationId.set(vid, vidList);
+
+      // 1. Check verify index
+      const vEntry = verifyMap.get(vid);
+      if (!vEntry) {
+        missingIndexes.push({
+          type: 'verify',
+          certificateId: cid,
+          verificationId: vid,
+          uid: cert.uid,
+          detail: `Missing verify/${vid} index pointing to ${cid}.`,
+        });
+      } else if (vEntry.rec.certificateId.toUpperCase() !== cid) {
+        brokenVerificationMappings.push({
+          verificationId: vid,
+          expectedCertificateId: cid,
+          actualCertificateId: vEntry.rec.certificateId,
+          detail: `verify/${vid} points to ${vEntry.rec.certificateId} instead of ${cid}.`,
+        });
+      }
+
+      // 2. Check user-certs index
+      const uidCertSet = userCertSets.get(cert.uid);
+      if (!uidCertSet || !uidCertSet.has(cid)) {
+        missingIndexes.push({
+          type: 'user_certs',
+          certificateId: cid,
+          uid: cert.uid,
+          detail: `Certificate ${cid} is missing from user-certs/${cert.uid}.`,
+        });
+      }
+
+      // 3. Check cert-owner lock for active/revoked credentials
+      const canonicalCourse = canonicalizeCourseId(cert.courseId || ML_FOUNDATIONS_COURSE_ID);
+      const lockEntry = ownerByUidCourse.get(`${cert.uid}::${canonicalCourse}`);
+      if (cert.status === 'valid' || cert.status === 'revoked') {
+        if (!lockEntry) {
+          missingIndexes.push({
+            type: 'owner_lock',
+            certificateId: cid,
+            uid: cert.uid,
+            detail: `Missing cert-owner/${cert.uid}/${canonicalCourse} lock for ${cert.status} certificate ${cid}.`,
+          });
+        } else if (lockEntry.lock.certificateId.toUpperCase() !== cid) {
+          ownershipConflicts.push({
+            uid: cert.uid,
+            courseId: canonicalCourse,
+            lockCertificateId: lockEntry.lock.certificateId,
+            conflictingCertificateId: cid,
+            detail: `Ownership lock references ${lockEntry.lock.certificateId}, but ${cid} is also marked ${cert.status} for the same UID & course.`,
+          });
+        } else if (lockEntry.lock.status !== cert.status) {
+          statusInconsistencies.push({
+            certificateId: cid,
+            detail: `Certificate ${cid} has status "${cert.status}", whereas cert-owner lock has "${lockEntry.lock.status}".`,
+          });
+        }
+      }
+
+      // 4. Superseded invariants
+      if (cert.status === 'superseded' && !cert.supersededByCertificateId) {
+        statusInconsistencies.push({
+          certificateId: cid,
+          detail: `Certificate ${cid} is marked superseded but supersededByCertificateId is null.`,
+        });
+      } else if (cert.status !== 'superseded' && cert.supersededByCertificateId) {
+        statusInconsistencies.push({
+          certificateId: cid,
+          detail: `Certificate ${cid} has supersededByCertificateId=${cert.supersededByCertificateId} while status is "${cert.status}".`,
+        });
+      }
+    }
+
+    for (const [vid, cids] of certsByVerificationId.entries()) {
+      if (cids.length > 1) {
+        duplicateReferences.push({
+          key: `verify/${vid}`,
+          detail: `Verification ID ${vid} appears on multiple certificates: ${cids.join(', ')}.`,
+        });
+      }
+    }
+
+    // Check orphaned verify indexes
+    for (const [vid, entry] of verifyMap.entries()) {
+      const targetCid = entry.rec.certificateId?.toUpperCase();
+      if (!targetCid || (!certById.has(targetCid) && !(await this.backend.getJSON(this.certKey(targetCid))))) {
+        orphanedRecords.push({
+          type: 'verify',
+          key: entry.key,
+          detail: `verify/${vid} points to missing certificate ${targetCid || '(empty)'}.`,
+        });
+      }
+    }
+
+    // Check orphaned owner locks
+    for (const entry of ownerRows) {
+      if (!entry.value) continue;
+      const cid = entry.value.certificateId?.toUpperCase();
+      if (!cid || (!certById.has(cid) && !(await this.backend.getJSON(this.certKey(cid))))) {
+        orphanedRecords.push({
+          type: 'owner_lock',
+          key: entry.key,
+          detail: `Owner lock ${entry.key} references missing certificate ${cid || '(empty)'}.`,
+        });
+      }
+    }
+
+    // Check orphaned user-certs entries
+    for (const [uid, cids] of userCertSets.entries()) {
+      for (const cid of cids) {
+        if (!certById.has(cid) && !(await this.backend.getJSON(this.certKey(cid)))) {
+          orphanedRecords.push({
+            type: 'user_cert_entry',
+            key: `user-certs/${uid}`,
+            detail: `user-certs/${uid} references missing certificate ${cid}.`,
+          });
+        }
+      }
+    }
+
+    // Check missing attempt-ref for exam buckets
+    for (const row of examRows) {
+      if (!row.value || !Array.isArray(row.value.attempts)) continue;
+      for (const att of row.value.attempts) {
+        const refKey = this.attemptRefKey(att.attemptId);
+        if (!attemptRefSet.has(refKey)) {
+          missingIndexes.push({
+            type: 'attempt_ref',
+            attemptId: att.attemptId,
+            uid: att.uid,
+            certificateId: att.certificateId || undefined,
+            detail: `Exam attempt ${att.attemptId} for ${att.uid} is missing ${refKey}.`,
+          });
+        }
+      }
+    }
+
+    const totalFindings =
+      missingIndexes.length +
+      orphanedRecords.length +
+      duplicateReferences.length +
+      brokenVerificationMappings.length +
+      ownershipConflicts.length +
+      statusInconsistencies.length;
+
+    return {
+      dryRun: true,
+      generatedAt: new Date().toISOString(),
+      storagePersistenceMode: this.persistenceMode,
+      checkedCounts: {
+        certificates: certById.size,
+        ownerLocks: ownerRows.filter((r) => Boolean(r.value)).length,
+        verifyIndexes: verifyMap.size,
+        userCertIndexes: userCertSets.size,
+        examBuckets: examRows.filter((r) => Boolean(r.value)).length,
+        attemptRefs: attemptRefKeys.length,
+      },
+      missingIndexes,
+      orphanedRecords,
+      duplicateReferences,
+      brokenVerificationMappings,
+      ownershipConflicts,
+      statusInconsistencies,
+      summary: {
+        healthy: totalFindings === 0,
+        totalFindings,
+      },
+    };
   }
 }
 
