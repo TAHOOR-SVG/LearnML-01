@@ -384,7 +384,7 @@ export function AdminRevenue() {
             <li>
               3. Add a dedicated production webhook at
               https://learnbitofficial.netlify.app/api/billing/webhook for payment.captured,
-              payment.failed, payment.refunded and refund.processed. Set the matching server secret in
+              payment.failed and refund.processed. Set the matching server secret in
               Netlify as LEARNBIT_RAZORPAY_WEBHOOK_SECRET (16+ characters). Never paste secrets here.
             </li>
             <li>
