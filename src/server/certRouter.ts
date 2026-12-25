@@ -20,7 +20,7 @@ import {
   toActiveExamPayload,
   toExamResultSummary,
 } from './exam/examEngine';
-import { generateCertificatePdfBuffer } from './exam/certificatePdf';
+import { getCertificatePdf } from './exam/certificatePdfFiles';
 import { defaultAdminStore, type AdminStore } from './admin/adminStore';
 
 function setNoStore(res: Response) {
@@ -557,22 +557,7 @@ export function createCertificatesRouter(
       if (!cert) {
         return res.status(404).json({ error: 'Certificate not found.', code: 'not_found' });
       }
-      // Keep the printed QR compact. The public registry checks status by ID.
-      const { buffer, filename } = await generateCertificatePdfBuffer({
-        certificateId: cert.certificateId,
-        verificationId: cert.verificationId,
-        recipientName: cert.recipientName,
-        courseTitle: cert.courseTitle,
-        issuedAt: cert.issuedAt,
-        scorePercent: cert.scorePercent,
-        showScoreOnPdf: cert.showScorePublicly,
-        issuerName: cert.issuerName,
-        issuerTitle: cert.issuerTitle,
-        disclaimer: cert.disclaimer,
-        templateVersion: cert.templateVersion,
-        isSample: false,
-        verificationBaseUrl: resolvePublicSiteUrl(),
-      });
+      const { buffer, filename } = await getCertificatePdf(cert, cert.issuedAt);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

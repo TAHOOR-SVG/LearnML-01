@@ -17,8 +17,8 @@ import { defaultPasswordResetSender, type PasswordResetSender } from './recovery
 import { defaultCertStore, type CertificationStore } from '../certStore';
 import { defaultQuotaStore, type QuotaStore } from '../quotaStore';
 import { isStorageUnavailableError } from '../blobAdapter';
-import { ML_FOUNDATIONS_COURSE_ID, resolvePublicSiteUrl } from '../exam/programs';
-import { generateCertificatePdfBuffer } from '../exam/certificatePdf';
+import { ML_FOUNDATIONS_COURSE_ID } from '../exam/programs';
+import { getCertificatePdf } from '../exam/certificatePdfFiles';
 import {
   AdminPhase03Store,
   formatCsvReport,
@@ -1263,21 +1263,7 @@ export function createAdminRouter(
         if (!cert || cert.isSample) {
           return res.status(404).json({ error: 'Certificate not found.', code: 'cert_not_found' });
         }
-        const { buffer, filename } = await generateCertificatePdfBuffer({
-          certificateId: cert.certificateId,
-          verificationId: cert.verificationId,
-          recipientName: cert.recipientName,
-          courseTitle: cert.courseTitle,
-          issuedAt: cert.originalIssuedAt || cert.issuedAt,
-          scorePercent: cert.scorePercent,
-          showScoreOnPdf: cert.showScorePublicly,
-          issuerName: cert.issuerName,
-          issuerTitle: cert.issuerTitle,
-          disclaimer: cert.disclaimer,
-          templateVersion: cert.templateVersion,
-          isSample: false,
-          verificationBaseUrl: resolvePublicSiteUrl(),
-        });
+        const { buffer, filename } = await getCertificatePdf(cert, cert.originalIssuedAt || cert.issuedAt);
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
         res.setHeader('X-Content-Type-Options', 'nosniff');
