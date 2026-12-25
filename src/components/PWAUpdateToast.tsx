@@ -19,8 +19,9 @@ export const PWAUpdateToast: React.FC = () => {
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     let checked = 0;
-    const check = async () => {
-      if (document.hidden || !navigator.onLine || Date.now() - checked < 15 * 60_000) return;
+    const check = async (force = false) => {
+      if (document.hidden || !navigator.onLine) return;
+      if (!force && Date.now() - checked < 2 * 60_000) return;
       checked = Date.now();
       try {
         const registration = await navigator.serviceWorker.getRegistration();
@@ -28,15 +29,17 @@ export const PWAUpdateToast: React.FC = () => {
         else if (registration?.active) await registration.update();
       } catch { /* Stay usable offline. */ }
     };
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('pageshow', check);
-    window.addEventListener('online', check);
+    void check(true);
+    const onCheck = () => void check(false);
+    document.addEventListener('visibilitychange', onCheck);
+    window.addEventListener('pageshow', onCheck);
+    window.addEventListener('online', onCheck);
     return () => {
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('pageshow', check);
-      window.removeEventListener('online', check);
+      document.removeEventListener('visibilitychange', onCheck);
+      window.removeEventListener('pageshow', onCheck);
+      window.removeEventListener('online', onCheck);
     };
-  }, [setNeedRefresh]);
+  }, [setNeedRefresh, pathname]);
 
   if (!needRefresh || pathname.startsWith('/certificates/final-exam')) return null;
 
