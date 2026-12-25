@@ -70,6 +70,7 @@ import { sanitizeInternalLinkUrl } from './recoveryService';
 import { defaultCertStore, type CertificationStore, type StoredCertificate, type StoredCorrectionRequest } from '../certStore';
 import { defaultQuotaStore, type QuotaStore } from '../quotaStore';
 import { getProgramById, ML_FOUNDATIONS_COURSE_ID } from '../exam/programs';
+import { probeCertificatePdfStorage } from '../exam/certificatePdfFiles';
 import { markUidTokensRevokedLocally } from '../authVerify';
 import { getFirebaseAdminDiagnostic, readFirebaseProjectConfig } from '../firebaseAdmin';
 
@@ -1923,7 +1924,7 @@ export class AdminStore {
     const certStoreMode = this.certStore.getPersistenceMode();
     const cloudIsConfigured = this.cloud.isEnabled();
 
-    const [checks, adminProbe, certProbe, pyTelemetryProbe, quotaUsageProbe] = await Promise.all([
+    const [checks, adminProbe, certProbe, pdfStorage, pyTelemetryProbe, quotaUsageProbe] = await Promise.all([
       this.cloud.probeCloud(),
       this.backend
         .getJSON<unknown>(this.settingsKey())
@@ -1935,6 +1936,7 @@ export class AdminStore {
         .getJSON<unknown>('cert/__health_probe__')
         .then(() => ({ ok: true as const }))
         .catch(() => ({ ok: false as const })),
+      probeCertificatePdfStorage(),
       this.backend
         .getJSON<unknown>(this.pythonTelemetryKey())
         .then(() => ({ ok: true as const }))
@@ -2120,6 +2122,20 @@ export class AdminStore {
         summary: certStoreHealthy
           ? `Authoritative store reachable (${certStoreMode}).`
           : 'Unable to read certification store probe key.',
+        checkedAt: nowIso,
+      },
+      {
+        id: 'cert-pdf-blob-store',
+        name: 'Certificate PDF Storage',
+        status: pdfStorage === 'reachable' ? 'HEALTHY' : pdfStorage === 'unavailable' ? 'DEGRADED' : 'NOT_TESTED',
+        configured: pdfStorage !== 'disabled',
+        connected: pdfStorage === 'reachable',
+        connectivityVerified: pdfStorage === 'reachable',
+        summary: pdfStorage === 'reachable'
+          ? 'Netlify Blobs read access verified for certificate PDFs.'
+          : pdfStorage === 'unavailable'
+            ? 'Netlify Blobs is unreachable. Downloads render PDFs on demand.'
+            : 'Downloads render PDFs on demand in this environment.',
         checkedAt: nowIso,
       },
       {

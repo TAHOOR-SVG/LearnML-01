@@ -25,7 +25,7 @@ Production and Netlify preview/branch environments persist all certification and
 | Netlify `branch-deploy` | `learnbit-cert-branch-<slug>` | `NetlifyBlobsBackend` (`consistency: 'strong'`) | **Fail closed HTTP `503`** |
 | Netlify Dev / Local Node | `learnbit-cert-dev` / `.learnml-cert-store.json` | `FileBlobBackend` (or `MemoryBlobBackend` in tests) | Local dev/test only |
 
-- **No deploy-scoped stores**: `getDeployStore()` is never used, so records persist across production redeployments and rollbacks.
+- Certification and exam records use site-wide stores, so they persist across production redeployments and rollbacks.
 - **No `/tmp` or silent memory fallback in production**: The legacy `/tmp/learnml-cert-store.json` path is completely removed. When `isProductionDurableRequired()` is true, `FileBlobBackend` and in-memory fallback throw `StorageUnavailableError` (`503`).
 - **Functions v2 Native Blobs Context**: `netlify/functions/tutor.ts` uses the Netlify Functions v2 `export default` Web `Request -> Response` handler so Netlify injects native `NETLIFY_BLOBS_CONTEXT` (`uncachedEdgeURL`) required for `consistency: 'strong'`.
 
@@ -56,6 +56,12 @@ Production and Netlify preview/branch environments persist all certification and
 - **Autosave Batching**: `FinalExamPage.tsx` batches answer & flag changes via a 1200ms debounced queue (`POST /api/exam/save-answers`), flushes on tab hide, Review modal open, online reconnect, and attaches any remaining unsaved edits (`finalUpdates`) onto `POST /api/exam/submit`.
 
 ---
+
+## Certificate PDF Downloads
+
+The first authorized download of an issued certificate generates its PDF and saves it to Netlify Blobs. Later student downloads, staff downloads, and student PNG exports can reuse the PDF. Existing certificates are saved on demand. Production files persist in a site-wide store, while previews and branch deploys write files to their own deploy stores.
+
+The download routes check ownership or staff permissions before accessing the file. PDF keys change when rendering inputs change, including the student's score visibility setting. If the PDF store is unavailable, the routes generate the file from the certificate record. The admin System Health page checks whether the PDF store accepts reads.
 
 ## Safe Legacy Migration Strategy
 

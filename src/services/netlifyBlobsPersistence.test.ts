@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import http from 'node:http';
 import {
@@ -18,6 +19,8 @@ import { QuotaStore } from '../server/quotaStore';
 import { ML_FOUNDATIONS_COURSE_ID, RETEST_COOLDOWN_MS } from '../server/exam/programs';
 import { getServerQuestionById } from '../server/exam/questionBank';
 import { createWebRequestBridge } from '../../netlify/functions/tutor';
+import { AdminStore } from '../server/admin/adminStore';
+import { probeCertificatePdfStorage } from '../server/exam/certificatePdfFiles';
 
 function pickAnswers(
   attempt: Awaited<ReturnType<CertificationStore['startExamAttempt']>>['attempt'],
@@ -385,4 +388,109 @@ test('Netlify Functions v2 web request bridge handles health, public verify 404/
   const nfJson = (await notFoundRes.json()) as { state: string; verified: boolean };
   assert.equal(nfJson.state, 'invalid');
   assert.equal(nfJson.verified, false);
+});
+
+test('Netlify certificate PDF downloads reuse private files and respect score visibility', async (t) => {
+  const backend = new MemoryBlobBackend();
+  const store = new CertificationStore({ blobBackend: backend });
+  const quota = new QuotaStore({ filePath: null });
+  const admin = new AdminStore({ blobBackend: backend, certStore: store, quotaStore: quota });
+  const ownerUid = 'pdf-owner';
+  const staffUid = 'pdf-staff';
+  t.mock.method(admin, 'getSuperAdminUid', () => staffUid);
+  const { attempt } = await store.startExamAttempt(ownerUid, true, ML_FOUNDATIONS_COURSE_ID, true);
+  await store.submitAttempt(ownerUid, attempt.attemptId, Date.now(), pickAnswers(attempt, 40));
+  const { certificate } = await store.issueCertificateForAttempt(ownerUid, true, attempt.attemptId, {
+    confirmedName: 'Certificate Learner',
+    showScorePublicly: true,
+  });
+
+  const runtimeKeys = ['CONTEXT', 'DEPLOY_ID', 'NETLIFY_DEV'];
+  const previousEnv = runtimeKeys.map((key) => [key, process.env[key]] as const);
+  const previousBlobContext = globalThis.netlifyBlobsContext;
+  t.after(() => {
+    for (const [key, value] of previousEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    globalThis.netlifyBlobsContext = previousBlobContext;
+  });
+
+  const deployID = randomUUID().replaceAll('-', '').slice(0, 24);
+  delete process.env.NETLIFY_DEV;
+  globalThis.netlifyBlobsContext = Buffer.from(JSON.stringify({
+    siteID: randomUUID(),
+    deployID,
+    token: randomUUID(),
+    edgeURL: 'https://blobs.invalid',
+    primaryRegion: 'us-east-2',
+  })).toString('base64');
+
+  const files = new Map<string, ArrayBuffer>();
+  let unavailable = false;
+  const blobFetch = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const key = new URL(url).pathname;
+    if (unavailable) return new Response(null, { status: 403 });
+    if (init.method?.toUpperCase() === 'PUT') {
+      assert.equal(new Headers(init.headers).get('if-none-match'), '*');
+      assert.ok(init.body instanceof Blob);
+      files.set(key, await init.body.arrayBuffer());
+      return new Response(null, { status: 201 });
+    }
+    const bytes = files.get(key);
+    return new Response(bytes || null, { status: bytes ? 200 : 404 });
+  });
+
+  const app = createTutorApp(quota, store, admin, async (req) => {
+    const uid = req.get('x-test-uid') || null;
+    return {
+      uid,
+      isAuthenticated: Boolean(uid),
+      emailVerified: Boolean(uid),
+      clientKey: uid || 'anonymous',
+      tier: uid ? 'authenticated' : 'unauthenticated',
+    };
+  });
+  const request = (uid?: string, staff = false) => new Request(
+    `https://learnbitofficial.netlify.app/.netlify/functions/tutor/${staff ? 'admin/' : ''}certificates/${certificate.certificateId}/pdf`,
+    { headers: uid ? { 'x-test-uid': uid } : undefined },
+  );
+  const production = { deploy: { context: 'production', id: deployID } };
+  const handle = createWebRequestBridge(app);
+  assert.equal((await handle(request(), production)).status, 401);
+  assert.equal((await handle(request('another-student'), production)).status, 404);
+  assert.equal((await handle(request(ownerUid, true), production)).status, 403);
+  assert.equal(blobFetch.mock.callCount(), 0);
+
+  const first = await handle(request(ownerUid), production);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'application/pdf');
+  assert.match(first.headers.get('cache-control') || '', /no-store/);
+  const firstBytes = Buffer.from(await first.arrayBuffer());
+  assert.match(firstBytes.subarray(0, 8).toString(), /^%PDF-/);
+  assert.equal(files.size, 1);
+
+  const staff = await createWebRequestBridge(app)(request(staffUid, true), production);
+  assert.equal(staff.status, 200);
+  assert.deepEqual(Buffer.from(await staff.arrayBuffer()), firstBytes);
+  assert.equal(blobFetch.mock.callCount(), 3);
+
+  await store.updateScoreVisibility(ownerUid, certificate.certificateId, false);
+  const next = await handle(request(ownerUid), production);
+  assert.equal(next.status, 200);
+  assert.notDeepEqual(Buffer.from(await next.arrayBuffer()), firstBytes);
+  assert.equal(files.size, 2);
+  assert.ok([...files.keys()].every((key) => key.includes('learnbit-certificate-files-production')));
+
+  const preview = await handle(request(ownerUid), { deploy: { context: 'deploy-preview', id: deployID } });
+  assert.equal(preview.status, 200);
+  assert.equal(files.size, 3);
+  assert.ok([...files.keys()].some((key) => key.includes(deployID)));
+  assert.equal(await probeCertificatePdfStorage(), 'reachable');
+
+  unavailable = true;
+  assert.equal(await probeCertificatePdfStorage(), 'unavailable');
+  const fallback = await handle(request(ownerUid), production);
+  assert.equal(fallback.status, 200);
+  assert.match(Buffer.from(await fallback.arrayBuffer()).subarray(0, 8).toString(), /^%PDF-/);
 });

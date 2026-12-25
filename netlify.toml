@@ -7,7 +7,7 @@
   NODE_VERSION = "24"
 
 [functions]
-  included_files = ["firebase-applet-config.json"]
+  included_files = ["firebase-applet-config.json", "public/assets/brand/learnbit-logo-horizontal.png"]
 
 [[redirects]]
   from = "/api/*"

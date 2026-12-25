@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { Express } from 'express';
 import serverless from 'serverless-http';
 import { createTutorApp } from '../../src/server/apiApp';
+import { AdminStore } from '../../src/server/admin/adminStore';
+import { CertificationStore } from '../../src/server/certStore';
 
 export interface NetlifyV2Context {
   ip?: string;
@@ -20,25 +22,25 @@ interface ServerlessV2Result {
   isBase64Encoded?: boolean;
 }
 
-const defaultApp = createTutorApp();
-const defaultServerless = serverless(defaultApp, {
-  binary: ['application/pdf', 'application/octet-stream', 'image/*'],
-});
+const serverlessOptions = { binary: ['application/pdf', 'application/octet-stream', 'image/*'] };
+
+function createDefaultApp() {
+  const certStore = new CertificationStore();
+  return createTutorApp(undefined, certStore, new AdminStore({ certStore }));
+}
 
 export function createWebRequestBridge(app?: Express) {
-  const sls = app
-    ? serverless(app, {
-        binary: ['application/pdf', 'application/octet-stream', 'image/*'],
-      })
-    : defaultServerless;
+  let sls = app ? serverless(app, serverlessOptions) : undefined;
 
   return async (req: Request, context: NetlifyV2Context = {}): Promise<Response> => {
-    if (context.deploy?.context && !process.env.CONTEXT) {
+    if (context.deploy?.context) {
       process.env.CONTEXT = context.deploy.context;
     }
-    if (context.deploy?.id && !process.env.DEPLOY_ID) {
+    if (context.deploy?.id) {
       process.env.DEPLOY_ID = context.deploy.id;
     }
+    // The certification and admin stores choose their namespace at construction.
+    sls ??= serverless(createDefaultApp(), serverlessOptions);
 
     const url = new URL(req.url);
     const headersObj: Record<string, string> = {};
