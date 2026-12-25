@@ -1,4 +1,4 @@
-import {manageBilling} from '../billingRouter';
+import { manageBilling, manageBillingUser } from '../billingRouter';
 import express, { type Request, type Response, type Router } from 'express';
 import { requireAdminPermission, verifyAdminRequest, type PrincipalVerifier } from './adminAuth';
 import { sendAuthFailureResponse } from '../authVerify';
@@ -233,13 +233,23 @@ export function createAdminRouter(
   // ------------------------------------------------------------------
   // SESSION VERIFICATION (/session and backward-compatible /me alias)
   // ------------------------------------------------------------------
-  const billingHandler = (req: Request,res: Response) => {
-    const actor=(req as AdminAuthedRequest).adminPrincipal;
-    if(actor?.membership.role!=='SUPER_ADMIN')return res.status(403).json({error:'Super Admin access required.'});
-    return manageBilling(req,res,certStore,actor.membership.uid);
+  const billingHandler = (req: Request, res: Response) => {
+    const actor = (req as AdminAuthedRequest).adminPrincipal;
+    if (actor?.membership.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Super Admin access required.' });
+    }
+    return manageBilling(req, res, certStore, actor.membership.uid, adminStore, actor.membership.email);
   };
-  router.get('/billing',requirePerm('system.manage',adminStore),billingHandler);
-  router.post('/billing',requirePerm('system.manage',adminStore),billingHandler);
+  router.get('/billing', requirePerm('system.manage', adminStore), billingHandler);
+  router.post('/billing', requirePerm('system.manage', adminStore), billingHandler);
+  router.get('/billing/user/:uid', requirePerm('system.manage', adminStore), async (req: Request, res: Response) => {
+    const actor = (req as AdminAuthedRequest).adminPrincipal;
+    if (actor?.membership.role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ error: 'Super Admin access required.' });
+    }
+    const uid = safeParam(req.params.uid);
+    return manageBillingUser(req, res, certStore, uid);
+  });
 
   async function handleSession(req: Request, res: Response) {
     const verified = await verifyAdminRequest(req, 'dashboard.read', adminStore, principalVerifier);

@@ -12,6 +12,7 @@ import {
   Edit3,
   Flag,
   History,
+  IndianRupee,
   Info,
   KeyRound,
   LogOut,
@@ -23,6 +24,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import { LearnerAccessControl } from '../../billing/LearnerAccessControl';
 import {
   AdminApiError,
   addAdminUserNote,
@@ -54,13 +56,14 @@ import type {
   AdminUserNote,
 } from '../../server/admin/adminTypes';
 
-type DetailTab = 'overview' | 'learning' | 'exams' | 'certificates' | 'restrictions' | 'notes' | 'activity';
+type DetailTab = 'overview' | 'learning' | 'exams' | 'certificates' | 'billing' | 'restrictions' | 'notes' | 'activity';
 
-const TABS: Array<{ id: DetailTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+const TABS: Array<{ id: DetailTab; label: string; icon: React.ComponentType<{ className?: string }>; superAdminOnly?: boolean }> = [
   { id: 'overview', label: 'Overview', icon: User },
   { id: 'learning', label: 'Learning', icon: BookOpen },
   { id: 'exams', label: 'Examinations', icon: ClipboardCheck },
   { id: 'certificates', label: 'Certificates', icon: Award },
+  { id: 'billing', label: 'Payments & Access', icon: IndianRupee, superAdminOnly: true },
   { id: 'restrictions', label: 'Restrictions', icon: ShieldAlert },
   { id: 'notes', label: 'Internal Notes', icon: MessageSquarePlus },
   { id: 'activity', label: 'Activity', icon: History },
@@ -78,7 +81,8 @@ const RESTRICTION_CATEGORIES: Array<{ value: AccountRestrictionCategory; label: 
 
 export function AdminUserDetailPage() {
   const { uid = '' } = useParams<{ uid: string }>();
-  const { hasPermission } = useAdminAuth();
+  const { adminUser, hasPermission } = useAdminAuth();
+  const isSuperAdmin = adminUser?.role === 'SUPER_ADMIN';
 
   const canEditProfile = hasPermission('users.update_profile');
   const canManageAccess = hasPermission('users.manage_access');
@@ -650,7 +654,7 @@ export function AdminUserDetailPage() {
 
       {/* Tabs */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {TABS.map((t) => {
+        {TABS.filter((t) => !t.superAdminOnly || isSuperAdmin).map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
           return (
@@ -854,6 +858,16 @@ export function AdminUserDetailPage() {
               </div>
             )}
           </div>
+        )}
+
+        {activeTab === 'billing' && isSuperAdmin && (
+          <LearnerAccessControl
+            uid={uid}
+            onUpdated={(kind, msg) => {
+              showToast(kind, msg);
+              if (kind === 'success') void loadDetail();
+            }}
+          />
         )}
 
         {activeTab === 'restrictions' && (

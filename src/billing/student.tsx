@@ -188,6 +188,8 @@ function label(d: Status) {
       return 'Your free place is reserved';
     case 'waiting':
       return 'All free places are currently reserved';
+    case 'suspended':
+      return 'Exam access paused · Contact support';
     case 'free':
       return d.available + ' of ' + d.limit + ' free places available';
     default:
@@ -241,7 +243,7 @@ export function AssessmentButton({
     [total, setTotal] = useState<number>(),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState('');
-  const blocked = data?.access === 'checkout' || data?.access === 'waiting';
+  const blocked = data?.access === 'checkout' || data?.access === 'waiting' || data?.access === 'suspended';
   const amount = total ?? data?.price ?? 0;
   const activeCode = code.trim().length > 0;
   const pending = data?.history.some((q) => !q.payments.length && q.at > Date.now() - 30 * 60000);
@@ -350,6 +352,17 @@ export function AssessmentButton({
               <button className="lb-cta" onClick={() => dialog.current?.close()}>
                 Continue to assessment
               </button>
+            ) : data.access === 'suspended' ? (
+              <div className="space-y-3">
+                <p>
+                  Your final exam access is temporarily paused for review. <b>Do not pay again.</b>{' '}
+                  Please contact Learnbit Support with your account email or payment receipt so we can
+                  review and restore access.
+                </p>
+                <Link to="/support/new" className="lb-cta inline-flex justify-center">
+                  Contact Support
+                </Link>
+              </div>
             ) : data.access === 'waiting' ? (
               <p>
                 Places reopen after unsuccessful attempts. You can keep learning for free and check back

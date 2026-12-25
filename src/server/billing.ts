@@ -14,6 +14,20 @@ export class BillingError extends Error {
 }
 export type Mode = 'open' | 'launch' | 'paid';
 type Quote = { ref: string; uid: string; amount: number; at: number; code: string; page: string };
+export type GrantSource = 'complimentary' | 'manual_payment' | 'razorpay_manual_link';
+export type GrantMeta = {
+  grantedAt: number;
+  grantedBy: string;
+  reason: string;
+  source: GrantSource;
+  paymentRef?: string;
+  amount?: number;
+};
+export type SuspendedMeta = {
+  at: number;
+  by: string;
+  reason: string;
+};
 type Receipt = {
   ref: string;
   id: string;
@@ -22,6 +36,8 @@ type Receipt = {
   status: 'captured' | 'failed' | 'review';
   refunded: number;
   refunds?: { id: string; amount: number }[];
+  source?: 'webhook' | 'razorpay_lookup' | 'razorpay_manual_link' | 'manual_offline';
+  note?: string;
 };
 type Hold = { uid: string; at: number; until: number; passed?: boolean; certificate?: string };
 export type Ledger = {
@@ -32,6 +48,8 @@ export type Ledger = {
   page: string;
   coupons: { code: string; discount: number }[];
   grants: string[];
+  grantMeta?: Record<string, GrantMeta>;
+  suspendedAccess?: Record<string, SuspendedMeta>;
   holds: Hold[];
   quotes: Quote[];
   receipts: Receipt[];
@@ -45,6 +63,8 @@ const initial = (): Ledger => ({
   page: '',
   coupons: [],
   grants: [],
+  grantMeta: {},
+  suspendedAccess: {},
   holds: [],
   quotes: [],
   receipts: [],
@@ -55,6 +75,7 @@ const validPage =
   /^https:\/\/(?:pages\.razorpay\.com\/pl_[a-zA-Z0-9]+(?:\/view)?|rzp\.io\/[a-zA-Z0-9_-]+)$/;
 const validRef = /^lb[a-f0-9]{32}$/;
 const validId = /^pay_[A-Za-z0-9]{5,50}$/;
+const validUid = /^[a-zA-Z0-9_-]{1,128}$/;
 const MAX_AUDIT_ENTRIES = 200;
 
 const webhookSecret = () =>
@@ -88,19 +109,22 @@ export function offer(l: Ledger, uid: string) {
   const issued = l.holds.filter((h) => h.certificate).length,
     held = l.holds.length - issued;
   const available = Math.max(0, l.limit - issued - held);
-  const access = paid(l, uid)
-    ? 'paid'
-    : l.grants.includes(uid)
-      ? 'grant'
-      : l.holds.some((h) => h.uid === uid)
-        ? 'reserved'
-        : l.mode === 'open'
-          ? 'open'
-          : l.mode === 'launch' && available
-            ? 'free'
-            : l.mode === 'launch' && issued < l.limit
-              ? 'waiting'
-              : 'checkout';
+  const suspendedMeta = uid ? l.suspendedAccess?.[uid] : undefined;
+  const access = suspendedMeta
+    ? 'suspended'
+    : paid(l, uid)
+      ? 'paid'
+      : l.grants.includes(uid)
+        ? 'grant'
+        : l.holds.some((h) => h.uid === uid)
+          ? 'reserved'
+          : l.mode === 'open'
+            ? 'open'
+            : l.mode === 'launch' && available
+              ? 'free'
+              : l.mode === 'launch' && issued < l.limit
+                ? 'waiting'
+                : 'checkout';
   return {
     access,
     issued,
@@ -110,6 +134,34 @@ export function offer(l: Ledger, uid: string) {
     price: l.price,
     mode: l.mode,
     ready: configured().webhook && validPage.test(l.page),
+    ...(suspendedMeta ? { suspendedReason: suspendedMeta.reason } : {}),
+  };
+}
+
+export function summarizeUserBilling(l: Ledger, uid: string) {
+  const quotes = l.quotes.filter((q) => q.uid === uid);
+  const refs = new Set(quotes.map((q) => q.ref));
+  const receipts = l.receipts
+    .filter((r) => refs.has(r.ref))
+    .sort((a, b) => b.at - a.at);
+  const hold = l.holds.find((h) => h.uid === uid) || null;
+  const grantMeta = l.grantMeta?.[uid] || null;
+  const suspendedMeta = l.suspendedAccess?.[uid] || null;
+  const status = offer(l, uid);
+  return {
+    uid,
+    version: l.version,
+    mode: l.mode,
+    price: l.price,
+    access: status.access,
+    hasPaidReceipt: paid(l, uid),
+    hasGrant: l.grants.includes(uid),
+    grantMeta,
+    isSuspended: Boolean(suspendedMeta),
+    suspendedMeta,
+    hold,
+    quotes: [...quotes].reverse(),
+    receipts,
   };
 }
 
@@ -243,10 +295,114 @@ export class Billing {
         case 'grant':
         case 'remove': {
           const uid = String(b.uid ?? '').trim();
-          if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) throw new BillingError('Invalid learner UID.');
+          if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
           l.grants = l.grants.filter((u) => u !== uid);
-          if (action === 'grant') l.grants.push(uid);
-          action += ' · ' + uid;
+          l.grantMeta ??= {};
+          if (action === 'grant') {
+            l.grants.push(uid);
+            const rawSource = String(b.source ?? 'complimentary');
+            const source: GrantSource =
+              rawSource === 'manual_payment' || rawSource === 'razorpay_manual_link'
+                ? rawSource
+                : 'complimentary';
+            const paymentRef = typeof b.paymentRef === 'string' ? b.paymentRef.trim().slice(0, 80) : '';
+            const amountNum =
+              typeof b.amount === 'number' && Number.isSafeInteger(b.amount) && b.amount > 0 && b.amount <= 10000000
+                ? b.amount
+                : undefined;
+            l.grantMeta[uid] = {
+              grantedAt: Date.now(),
+              grantedBy: actor,
+              reason,
+              source,
+              ...(paymentRef ? { paymentRef } : {}),
+              ...(amountNum ? { amount: amountNum } : {}),
+            };
+            // Granting access explicitly lifts any prior billing pause for this learner.
+            if (l.suspendedAccess?.[uid]) delete l.suspendedAccess[uid];
+            action = `grant (${source}) · ${uid}${paymentRef ? ' · ' + paymentRef : ''}`;
+          } else {
+            delete l.grantMeta[uid];
+            action += ' · ' + uid;
+          }
+          break;
+        }
+        case 'suspendAccess': {
+          const uid = String(b.uid ?? '').trim();
+          if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
+          l.suspendedAccess ??= {};
+          l.suspendedAccess[uid] = { at: Date.now(), by: actor, reason };
+          action = 'suspendAccess · ' + uid;
+          break;
+        }
+        case 'restoreAccess': {
+          const uid = String(b.uid ?? '').trim();
+          if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
+          if (l.suspendedAccess) delete l.suspendedAccess[uid];
+          action = 'restoreAccess · ' + uid;
+          break;
+        }
+        case 'releaseHold': {
+          const uid = String(b.uid ?? '').trim();
+          if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
+          const hold = l.holds.find((h) => h.uid === uid);
+          if (!hold) throw new BillingError('No active seat reservation found for this learner.', 404);
+          if (hold.certificate) throw new BillingError('Cannot release a hold that already issued a certificate.', 409);
+          l.holds = l.holds.filter((h) => h.uid !== uid);
+          action = 'releaseHold · ' + uid;
+          break;
+        }
+        case 'manualRefund': {
+          const paymentId = String(b.paymentId ?? '').trim();
+          const receipt = l.receipts.find((r) => r.id === paymentId);
+          if (!receipt) throw new BillingError('Receipt not found.', 404);
+          const refundAmount =
+            typeof b.amount === 'number' && Number.isSafeInteger(b.amount) && b.amount > 0
+              ? Math.min(receipt.amount, b.amount)
+              : receipt.amount;
+          receipt.refunded = Math.min(receipt.amount, Math.max(receipt.refunded, refundAmount));
+          receipt.refunds ??= [];
+          receipt.refunds.push({ id: `manual_${Date.now()}`, amount: refundAmount });
+          receipt.note = reason;
+          action = `manualRefund · ${paymentId} · ₹${refundAmount / 100}`;
+          break;
+        }
+        case 'linkOfflinePayment': {
+          const uid = String(b.uid ?? '').trim();
+          if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
+          const rawRefId = String(b.paymentRef ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+          if (rawRefId.length < 4 || rawRefId.length > 50) {
+            throw new BillingError('Enter a valid payment / UTR / receipt reference (4–50 characters).');
+          }
+          const receiptId = rawRefId.startsWith('pay_') || rawRefId.startsWith('manual_')
+            ? rawRefId
+            : `manual_${rawRefId}`;
+          const existing = l.receipts.find((r) => r.id === receiptId);
+          if (existing) {
+            throw new BillingError('This payment reference is already recorded in Learnbit.', 409);
+          }
+          const amount = money(b.amount);
+          const ref = 'lb' + randomBytes(16).toString('hex');
+          l.quotes.push({
+            ref,
+            uid,
+            amount,
+            at: Date.now(),
+            code: 'MANUAL',
+            page: l.page || 'manual',
+          });
+          l.receipts.push({
+            ref,
+            id: receiptId,
+            amount,
+            at: Date.now(),
+            status: 'captured',
+            refunded: 0,
+            source: 'manual_offline',
+            note: reason,
+          });
+          if (l.suspendedAccess?.[uid]) delete l.suspendedAccess[uid];
+          action = `linkOfflinePayment · ${uid} · ${receiptId} · ₹${amount / 100}`;
           break;
         }
         case 'coupon':
@@ -277,9 +433,101 @@ export class Billing {
     });
     await signalChange([], 'billing', true).catch(() => {});
   }
+  async linkPaymentToUser(
+    actor: string,
+    params: { payment: GatewayPayment; uid: string; reason: string; version?: number },
+  ) {
+    const uid = params.uid.trim();
+    const reason = params.reason.trim();
+    const p = params.payment;
+    if (!validUid.test(uid)) throw new BillingError('Invalid learner UID.');
+    if (reason.length < 5 || reason.length > 200)
+      throw new BillingError('Enter a reason (5–200 characters).');
+    if (!validId.test(p?.id || ''))
+      throw new BillingError('Enter a valid Razorpay payment ID beginning with pay_.');
+    const captured = (p.status === 'captured' && p.captured === true) || p.status === 'refunded';
+    if (!captured)
+      throw new BillingError(`Payment is "${p.status}" and not yet captured. Verify capture in Razorpay first.`, 409);
+    if (p.currency !== 'INR' || !Number.isSafeInteger(p.amount) || p.amount <= 0)
+      throw new BillingError('Only captured INR payments can be linked.', 409);
+
+    await this.change((l) => {
+      if (typeof params.version === 'number' && l.version !== params.version)
+        throw new BillingError('Settings changed. Refresh and try again.', 409);
+
+      const existing = l.receipts.find((r) => r.id === p.id);
+      if (existing) {
+        const ownerQuote = l.quotes.find((q) => q.ref === existing.ref);
+        if (ownerQuote && ownerQuote.uid !== uid) {
+          throw new BillingError(
+            `This Razorpay payment is already linked to another learner (${ownerQuote.uid}).`,
+            409,
+          );
+        }
+        existing.status = p.status === 'refunded' ? 'captured' : existing.status;
+        existing.refunded = Math.min(
+          p.amount,
+          Math.max(
+            existing.refunded,
+            p.status === 'refunded' ? p.amount : Number.isSafeInteger(p.amount_refunded) ? p.amount_refunded! : 0,
+          ),
+        );
+        existing.source = 'razorpay_manual_link';
+        existing.note = reason;
+      } else {
+        const ref = referenceOf(p);
+        let q = validRef.test(ref) ? l.quotes.find((x) => x.ref === ref && x.uid === uid) : undefined;
+        if (!q) {
+          const newRef = 'lb' + randomBytes(16).toString('hex');
+          q = {
+            ref: newRef,
+            uid,
+            amount: p.amount,
+            at: Date.now(),
+            code: 'LINKED',
+            page: l.page || 'razorpay_manual_link',
+          };
+          l.quotes.push(q);
+        }
+        const refunded =
+          p.status === 'refunded'
+            ? p.amount
+            : Number.isSafeInteger(p.amount_refunded)
+              ? p.amount_refunded!
+              : 0;
+        l.receipts.push({
+          ref: q.ref,
+          id: p.id,
+          amount: p.amount,
+          at: Date.now(),
+          status: 'captured',
+          refunded: Math.min(p.amount, refunded),
+          source: 'razorpay_manual_link',
+          note: reason,
+        });
+      }
+      if (l.suspendedAccess?.[uid]) delete l.suspendedAccess[uid];
+      l.version++;
+      l.audit.unshift({
+        actor,
+        action: `linkPayment · ${uid} · ${p.id} · ₹${p.amount / 100}`,
+        reason,
+        at: Date.now(),
+      });
+      if (l.audit.length > MAX_AUDIT_ENTRIES) {
+        l.audit = l.audit.slice(0, MAX_AUDIT_ENTRIES);
+      }
+    });
+    await signalChange([uid], 'billing', true).catch(() => {});
+  }
   // Only fresh server-created attempts enter the launch pool. Existing attempts always resume.
   async reserve(uid: string, now: number, until: number) {
     const first = await this.read();
+    if (offer(first, uid).access === 'suspended')
+      throw new BillingError(
+        'Your exam access is currently paused. Do not pay again — please contact support.',
+        403,
+      );
     if (first.mode === 'open') return;
     // Preserve a previously earned, unclaimed pass across the cutover.
     const { attempts } = await this.store.readLearningSnapshot(uid);
@@ -291,6 +539,11 @@ export class Billing {
     if (first.mode === 'launch') await this.reap(first, now);
     const reserved = await this.change((l) => {
       const { access } = offer(l, uid);
+      if (access === 'suspended')
+        throw new BillingError(
+          'Your exam access is currently paused. Do not pay again — please contact support.',
+          403,
+        );
       if (access === 'checkout')
         throw new BillingError('Complete checkout before starting the assessment.', 402);
       if (access === 'waiting')

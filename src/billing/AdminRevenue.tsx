@@ -24,9 +24,14 @@ import {
 } from '../admin/components/AdminPageShell';
 import { useLiveRefresh, useLiveRefreshConnectivity } from '../services/liveRefresh';
 import type { Ledger, offer, configured } from '../server/billing';
+import { LearnerAccessControl } from './LearnerAccessControl';
 import { cash, when } from './student';
 
-type Data = Ledger & { connection: ReturnType<typeof configured>; summary: ReturnType<typeof offer> };
+type Data = Ledger & {
+  connection: ReturnType<typeof configured>;
+  summary: ReturnType<typeof offer>;
+  users?: Record<string, { displayName: string; email: string }>;
+};
 
 const day = (ms: number) => new Date(ms + 19800000).toISOString().slice(0, 10);
 
@@ -93,6 +98,8 @@ export function AdminRevenue() {
   const [discount, reduce] = useState('');
   const [id, receipt] = useState('');
   const [count, more] = useState(25);
+  const [selectedLearnerUid, setSelectedLearnerUid] = useState('');
+  const resolverRef = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
 
   const load = async (action?: string, fields: object = {}) => {
@@ -188,7 +195,14 @@ export function AdminRevenue() {
   const filtered = all.filter(
     (r) =>
       (!filter || filter === r.status) &&
-      [r.uid, r.reference, r.payment, r.coupon]
+      [
+        r.uid,
+        d.users?.[r.uid]?.displayName || '',
+        d.users?.[r.uid]?.email || '',
+        r.reference,
+        r.payment,
+        r.coupon,
+      ]
         .join(' ')
         .toLowerCase()
         .includes(term.trim().toLowerCase()),
@@ -245,6 +259,23 @@ export function AdminRevenue() {
           { label: 'Total refunds', value: cash(totalRefunds), hint: 'Processed refunds' },
         ]}
       />
+
+      <div ref={resolverRef}>
+        <LearnerAccessControl
+          selectedUid={selectedLearnerUid}
+          onSelectUid={setSelectedLearnerUid}
+          onUpdated={(kind, msg) => {
+            if (kind === 'success') {
+              notify(msg);
+              fail('');
+              void load();
+              window.setTimeout(() => notify(''), 4000);
+            } else {
+              fail(msg);
+            }
+          }}
+        />
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <section className={`${ADMIN_SURFACE} lg:col-span-2 p-5 sm:p-6`}>
@@ -384,13 +415,22 @@ export function AdminRevenue() {
                   <th className="px-5 py-2.5">Payment / Reference</th>
                   <th className="px-5 py-2.5">Status</th>
                   <th className="px-5 py-2.5 text-right">Amount</th>
+                  <th className="px-5 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EAE8F2]">
-                {filtered.slice(0, count).map((x) => (
+                {filtered.slice(0, count).map((x) => {
+                  const person = d.users?.[x.uid];
+                  return (
                   <tr key={x.payment || x.reference} className="hover:bg-[#FAF9FC]">
                     <td className="px-5 py-3">
-                      <div className="font-mono text-[12px] text-[#141329]">{x.uid}</div>
+                      {person ? (
+                        <>
+                          <div className="font-medium text-[#141329] text-[13px]">{person.displayName}</div>
+                          {person.email && <div className="text-[11px] text-[#64617A]">{person.email}</div>}
+                        </>
+                      ) : null}
+                      <div className="font-mono text-[11px] text-[#7D7A94]">{x.uid}</div>
                       <div className="text-[11px] text-[#7D7A94] tabular-nums">{when(x.at)}</div>
                     </td>
                     <td className="px-5 py-3">
@@ -413,8 +453,21 @@ export function AdminRevenue() {
                         <div className="text-[11px] text-[#B45309]">Expected {cash(x.expected)}</div>
                       ) : null}
                     </td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedLearnerUid(x.uid);
+                          resolverRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="text-[12px] font-medium text-[#4C2DD8] hover:underline cursor-pointer"
+                      >
+                        Manage
+                      </button>
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -605,26 +658,81 @@ export function AdminRevenue() {
             </button>
           </div>
           {d.grants.length === 0 ? (
-            <p className="text-[12px] text-[#7D7A94]">No complimentary grants active.</p>
+            <p className="text-[12px] text-[#7D7A94]">No complimentary or manual grants active.</p>
           ) : (
             <div className="divide-y divide-[#EAE8F2] border-t border-[#EAE8F2]">
-              {d.grants.map((x) => (
-                <div key={x} className="py-2.5 flex items-center justify-between text-[13px]">
-                  <span className="font-mono text-[12px] text-[#141329] truncate">{x}</span>
-                  <button
-                    type="button"
-                    className="text-[12px] text-[#B91C1C] hover:underline cursor-pointer disabled:opacity-50 shrink-0 ml-3"
-                    disabled={locked}
-                    onClick={() => void load('remove', { uid: x })}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ))}
+              {d.grants.map((x) => {
+                const meta = d.grantMeta?.[x];
+                const person = d.users?.[x];
+                return (
+                  <div key={x} className="py-2.5 flex items-start justify-between gap-3 text-[13px]">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-medium text-[#141329] truncate">
+                        {person?.displayName || x}
+                        {person?.email ? <span className="text-[11px] font-normal text-[#64617A]"> · {person.email}</span> : null}
+                      </div>
+                      <div className="font-mono text-[11px] text-[#7D7A94] truncate">
+                        {x}
+                        {meta ? ` · ${meta.source.replace(/_/g, ' ')}` : ''}
+                        {meta?.paymentRef ? ` · ${meta.paymentRef}` : ''}
+                        {meta?.amount ? ` · ${cash(meta.amount)}` : ''}
+                      </div>
+                      {meta?.reason && (
+                        <div className="text-[11px] text-[#64617A] truncate">{meta.reason}</div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="text-[12px] text-[#B91C1C] hover:underline cursor-pointer disabled:opacity-50 shrink-0"
+                      disabled={locked}
+                      onClick={() => void load('remove', { uid: x })}
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
       </div>
+
+      {/* Paused / Revoked Exam Access List */}
+      {d.suspendedAccess && Object.keys(d.suspendedAccess).length > 0 && (
+        <section className={`${ADMIN_SURFACE} p-5 sm:p-6 space-y-3`}>
+          <h2 className="text-[15px] font-semibold text-[#141329]">
+            Paused / Revoked Exam Access ({Object.keys(d.suspendedAccess).length})
+          </h2>
+          <div className="divide-y divide-[#EAE8F2] border-t border-[#EAE8F2]">
+            {Object.entries(d.suspendedAccess).map(([sUid, meta]) => {
+              const person = d.users?.[sUid];
+              return (
+                <div key={sUid} className="py-2.5 flex items-start justify-between gap-3 text-[13px]">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-medium text-[#141329] truncate">
+                      {person?.displayName || sUid}
+                      {person?.email ? <span className="text-[11px] font-normal text-[#64617A]"> · {person.email}</span> : null}
+                    </div>
+                    <div className="font-mono text-[11px] text-[#7D7A94] truncate">{sUid} · {when(meta.at)}</div>
+                    <div className="text-[11px] text-[#B91C1C]">{meta.reason}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-[12px] font-medium text-[#4C2DD8] hover:underline cursor-pointer disabled:opacity-50 shrink-0"
+                    disabled={busy}
+                    onClick={() => {
+                      setSelectedLearnerUid(sUid);
+                      resolverRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                  >
+                    Manage / Restore
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Change History */}
       <details className={`${ADMIN_SURFACE} px-5 py-4`}>

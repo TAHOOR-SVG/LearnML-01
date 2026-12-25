@@ -10,6 +10,7 @@ import {
   fetchPayment,
   offer,
   publicHistory,
+  summarizeUserBilling,
   validWebhook,
 } from './billing';
 import { ML_FOUNDATIONS_COURSE_ID } from './exam/programs';
@@ -182,27 +183,230 @@ export function mountBilling(
   app.use(base, api);
 }
 
+async function notifyBillingAction(
+  staff: AdminStore | undefined,
+  actorUid: string,
+  actorEmail: string | undefined,
+  action: string,
+  targetUid: string | undefined,
+  reason: string,
+  studentNotice?: { type: 'INFO' | 'IMPORTANT' | 'UPDATE'; title: string; message: string; linkUrl?: string; linkText?: string },
+) {
+  if (!staff) return;
+  await staff
+    .logAuditEvent({
+      timestamp: new Date().toISOString(),
+      actorUid,
+      actorEmail: actorEmail || '',
+      actorRole: 'SUPER_ADMIN',
+      action: 'BILLING_ACCESS_UPDATED',
+      targetType: targetUid ? 'user' : 'system',
+      targetId: targetUid || 'billing',
+      outcome: 'SUCCESS',
+      metadata: { billingAction: action, reason: reason.slice(0, 200) },
+    })
+    .catch(() => {});
+  if (targetUid && studentNotice) {
+    await staff
+      .notifyStudentEvent({
+        uid: targetUid,
+        type: studentNotice.type,
+        category: 'examination',
+        title: studentNotice.title,
+        message: studentNotice.message,
+        linkUrl: studentNotice.linkUrl || '/certificates',
+        linkText: studentNotice.linkText || 'Open Certification',
+        dedupeKey: `billing:${action}:${targetUid}:${Date.now()}`,
+      })
+      .catch(() => {});
+  }
+}
+
+export async function manageBillingUser(
+  _req: Request,
+  res: Response,
+  store: CertificationStore,
+  uid: string,
+) {
+  try {
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(uid)) {
+      throw new BillingError('Invalid learner UID.');
+    }
+    const billing = new Billing(store);
+    let l = await billing.read();
+    if (l.mode === 'launch' && (await billing.reap(l))) l = await billing.read();
+    const eligibility = await store.checkEligibility(uid, true, ML_FOUNDATIONS_COURSE_ID).catch(() => null);
+    res.json({
+      ...summarizeUserBilling(l, uid),
+      connection: configured(),
+      eligibility: eligibility
+        ? {
+            eligible: eligibility.eligible,
+            reasonCode: eligibility.reasonCode,
+            statusMessage: eligibility.statusMessage,
+            cooldownUntil: eligibility.cooldownEndsAt || null,
+          }
+        : null,
+    });
+  } catch (e) {
+    reject(res, e);
+  }
+}
+
 export async function manageBilling(
   req: Request,
   res: Response,
   store: CertificationStore,
   actor: string,
+  staff?: AdminStore,
+  actorEmail?: string,
 ) {
   try {
     const billing = new Billing(store);
+    let inspectedPayment: Record<string, unknown> | undefined;
+
     if (req.method === 'POST') {
-      if (req.body?.action === 'verify') {
+      const action = String(req.body?.action || '');
+      const reason = String(req.body?.reason ?? '').trim();
+      const targetUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+
+      if (action === 'inspectPayment') {
+        const paymentId = String(req.body?.id ?? '').trim();
+        const payment = await fetchPayment(paymentId);
+        const ledger = await billing.read();
+        const existingReceipt = ledger.receipts.find((r) => r.id === payment.id);
+        const existingOwnerUid = existingReceipt
+          ? ledger.quotes.find((q) => q.ref === existingReceipt.ref)?.uid || null
+          : null;
+        inspectedPayment = {
+          id: payment.id,
+          amount: payment.amount,
+          currency: payment.currency,
+          status: payment.status,
+          captured: Boolean(payment.captured),
+          refunded: payment.amount_refunded || 0,
+          email: payment.email || '',
+          notes: payment.notes || {},
+          alreadyLinkedUid: existingOwnerUid,
+          alreadyRecordedStatus: existingReceipt?.status || null,
+        };
+      } else if (action === 'verify') {
         let payment = await fetchPayment(String(req.body?.id ?? '').trim());
         if (payment.status === 'authorized' && (await billing.matchesOpenQuoteAmount(payment))) {
           payment = await capturePayment(payment).catch(() => payment);
         }
-        if (!(await billing.record(payment)))
-          throw new BillingError('No matching Learnbit reference on this receipt.', 409);
-      } else await billing.configure(actor, req.body || {});
+        const matchedUid = await billing.record(payment);
+        if (!matchedUid) {
+          throw new BillingError(
+            'No matching Learnbit reference on this receipt. Use "Inspect & Link to Learner" to attach it directly.',
+            409,
+          );
+        }
+        await notifyBillingAction(staff, actor, actorEmail, `verify:${payment.id}`, matchedUid, 'Verified via Razorpay API', {
+          type: 'UPDATE',
+          title: 'Payment confirmed',
+          message: 'Your payment has been verified and your final assessment access is unlocked.',
+        });
+      } else if (action === 'linkPayment') {
+        const paymentId = String(req.body?.id ?? '').trim();
+        let payment = await fetchPayment(paymentId);
+        if (payment.status === 'authorized') {
+          payment = await capturePayment(payment).catch(() => payment);
+        }
+        await billing.linkPaymentToUser(actor, {
+          payment,
+          uid: targetUid,
+          reason,
+          version: typeof req.body?.version === 'number' ? req.body.version : undefined,
+        });
+        await notifyBillingAction(staff, actor, actorEmail, `linkPayment:${payment.id}`, targetUid, reason, {
+          type: 'UPDATE',
+          title: 'Exam access unlocked',
+          message: `Your payment (${payment.id}) was verified by Learnbit Admin and your final assessment is now unlocked.`,
+        });
+      } else {
+        await billing.configure(actor, req.body || {});
+        if (action === 'grant') {
+          await notifyBillingAction(staff, actor, actorEmail, 'grant', targetUid, reason, {
+            type: 'UPDATE',
+            title: 'Final exam access granted',
+            message: 'An administrator has unlocked your final certification assessment access. You can start whenever you are ready.',
+          });
+        } else if (action === 'remove') {
+          await notifyBillingAction(staff, actor, actorEmail, 'remove', targetUid, reason, {
+            type: 'INFO',
+            title: 'Exam access grant updated',
+            message: 'Your complimentary or manual final exam access grant has been removed. Contact support if you need help.',
+            linkUrl: '/support',
+            linkText: 'Contact Support',
+          });
+        } else if (action === 'suspendAccess') {
+          await notifyBillingAction(staff, actor, actorEmail, 'suspendAccess', targetUid, reason, {
+            type: 'IMPORTANT',
+            title: 'Exam access paused for review',
+            message: 'Your final exam access has been temporarily paused. Do not pay again — contact support if you have questions.',
+            linkUrl: '/support',
+            linkText: 'Contact Support',
+          });
+        } else if (action === 'restoreAccess') {
+          await notifyBillingAction(staff, actor, actorEmail, 'restoreAccess', targetUid, reason, {
+            type: 'UPDATE',
+            title: 'Exam access restored',
+            message: 'Your final certification assessment access has been restored. You can continue now.',
+          });
+        } else if (action === 'releaseHold') {
+          await notifyBillingAction(staff, actor, actorEmail, 'releaseHold', targetUid, reason);
+        } else if (action === 'linkOfflinePayment') {
+          await notifyBillingAction(staff, actor, actorEmail, 'linkOfflinePayment', targetUid, reason, {
+            type: 'UPDATE',
+            title: 'Payment recorded & exam unlocked',
+            message: 'Your payment has been verified manually by Learnbit Admin and your final assessment access is unlocked.',
+          });
+        } else if (action === 'manualRefund') {
+          const lAfter = await billing.read();
+          const receipt = lAfter.receipts.find((r) => r.id === String(req.body?.paymentId || '').trim());
+          const ownerUid = receipt ? lAfter.quotes.find((q) => q.ref === receipt.ref)?.uid : undefined;
+          await notifyBillingAction(staff, actor, actorEmail, 'manualRefund', ownerUid, reason, ownerUid
+            ? {
+                type: 'INFO',
+                title: 'Payment refund recorded',
+                message: 'A refund has been recorded on your certification payment. Contact support for any questions.',
+                linkUrl: '/payments',
+                linkText: 'View Payments',
+              }
+            : undefined);
+        } else {
+          await notifyBillingAction(staff, actor, actorEmail, action, undefined, reason);
+        }
+      }
     }
+
     let l = await billing.read();
     if (await billing.reap(l)) l = await billing.read();
-    res.json({ ...l, connection: configured(), summary: offer(l, '') });
+
+    // Enrich learner UIDs with display name & email from the admin user directory for easy verification.
+    const users: Record<string, { displayName: string; email: string }> = {};
+    if (staff) {
+      const directory = await staff
+        .getUsers({ page: 1, limit: 100, includeAuth: false })
+        .catch(() => ({ users: [] as Array<{ uid: string; displayName?: string; email?: string }> }));
+      for (const u of directory.users || []) {
+        if (u?.uid) {
+          users[u.uid] = {
+            displayName: u.displayName || 'Learnbit Student',
+            email: u.email || '',
+          };
+        }
+      }
+    }
+
+    res.json({
+      ...l,
+      users,
+      connection: configured(),
+      summary: offer(l, ''),
+      ...(inspectedPayment ? { inspectedPayment } : {}),
+    });
   } catch (e) {
     reject(res, e);
   }

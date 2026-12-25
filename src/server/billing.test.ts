@@ -211,3 +211,124 @@ test('Launch continues without a payment connection, selling stays disabled and 
     process.env.LEARNBIT_RAZORPAY_WEBHOOK_SECRET = secret;
   }
 });
+
+test('Manual payment grant, suspend/restore access, force-link Razorpay receipt, offline payment, refund, and hold release', async () => {
+  const { b, store } = fixture();
+  const { summarizeUserBilling } = await import('./billing');
+  await b.configure('operator', { ...settings, mode: 'paid' });
+
+  // 1. Grant with manual payment metadata unlocks exam and clears when removed
+  await b.configure('operator', {
+    version: 1,
+    action: 'grant',
+    uid: 'student_a',
+    source: 'manual_payment',
+    paymentRef: 'UTR123456789',
+    amount: 9900,
+    reason: 'Verified Rs 99 UPI screenshot',
+  });
+  let sumA = summarizeUserBilling(await b.read(), 'student_a');
+  assert.equal(sumA.access, 'grant');
+  assert.equal(sumA.grantMeta?.source, 'manual_payment');
+  assert.equal(sumA.grantMeta?.paymentRef, 'UTR123456789');
+  assert.equal(sumA.grantMeta?.amount, 9900);
+
+  // 2. Suspend pauses exam even after grant, blocks reserve() with 403, restore brings access back
+  await b.configure('operator', {
+    version: 2,
+    action: 'suspendAccess',
+    uid: 'student_a',
+    reason: 'Payment under dispute review',
+  });
+  assert.equal(offer(await b.read(), 'student_a').access, 'suspended');
+  await assert.rejects(store.startExamAttempt('student_a', true, course, true), /paused/);
+  await b.configure('operator', {
+    version: 3,
+    action: 'restoreAccess',
+    uid: 'student_a',
+    reason: 'Dispute resolved cleanly',
+  });
+  assert.equal(offer(await b.read(), 'student_a').access, 'grant');
+
+  // 3. Remove grant locks again
+  await b.configure('operator', {
+    version: 4,
+    action: 'remove',
+    uid: 'student_a',
+    reason: 'Revoking temporary access',
+  });
+  sumA = summarizeUserBilling(await b.read(), 'student_a');
+  assert.equal(sumA.access, 'checkout');
+  assert.equal(sumA.grantMeta, null);
+
+  // 4. Force-link Razorpay payment WITHOUT Learnbit Reference note unlocks chosen student & blocks cross-account reuse
+  const orphanPayment = {
+    id: 'pay_OrphanNoteFree1',
+    amount: 9900,
+    currency: 'INR',
+    status: 'captured',
+    captured: true,
+    notes: {},
+  };
+  await b.linkPaymentToUser('operator', {
+    payment: orphanPayment,
+    uid: 'student_a',
+    reason: 'Verified email and UTR on Razorpay dashboard',
+    version: 5,
+  });
+  assert.equal(offer(await b.read(), 'student_a').access, 'paid');
+  await assert.rejects(
+    b.linkPaymentToUser('operator', {
+      payment: orphanPayment,
+      uid: 'student_b',
+      reason: 'Trying duplicate assignment',
+      version: 6,
+    }),
+    /already linked/,
+  );
+
+  // 5. Manual refund locks paid access cleanly once refunded >= amount
+  await b.configure('operator', {
+    version: 6,
+    action: 'manualRefund',
+    paymentId: 'pay_OrphanNoteFree1',
+    amount: 9900,
+    reason: 'Refunded via bank transfer',
+  });
+  assert.equal(offer(await b.read(), 'student_a').access, 'checkout');
+
+  // 6. Offline payment unlocks and rejects duplicate reference
+  await b.configure('operator', {
+    version: 7,
+    action: 'linkOfflinePayment',
+    uid: 'student_b',
+    paymentRef: 'UPI99887766',
+    amount: 9900,
+    reason: 'Direct UPI confirmed on bank statement',
+  });
+  assert.equal(offer(await b.read(), 'student_b').access, 'paid');
+  await assert.rejects(
+    b.configure('operator', {
+      version: 8,
+      action: 'linkOfflinePayment',
+      uid: 'student_c',
+      paymentRef: 'UPI99887766',
+      amount: 9900,
+      reason: 'Duplicate ref should fail',
+    }),
+    /already recorded/,
+  );
+
+  // 7. Release hold clears stuck seat reservation
+  await b.configure('operator', { ...settings, mode: 'launch', version: 8, limit: 1 });
+  const now = Date.now();
+  await b.reserve('seat_holder', now, now + 60000);
+  assert.equal(offer(await b.read(), 'other_student').access, 'waiting');
+  await b.configure('operator', {
+    version: 9,
+    action: 'releaseHold',
+    uid: 'seat_holder',
+    reason: 'Clearing stuck launch reservation',
+  });
+  assert.equal(offer(await b.read(), 'other_student').access, 'free');
+});

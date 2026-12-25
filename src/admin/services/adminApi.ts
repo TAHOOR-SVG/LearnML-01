@@ -1018,4 +1018,60 @@ export async function downloadAdminReportCsv(
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+export interface AdminUserBillingSummary {
+  uid: string;
+  version: number;
+  mode: 'open' | 'launch' | 'paid';
+  price: number;
+  access: 'open' | 'free' | 'waiting' | 'reserved' | 'grant' | 'paid' | 'checkout' | 'suspended';
+  hasPaidReceipt: boolean;
+  hasGrant: boolean;
+  grantMeta: {
+    grantedAt: number;
+    grantedBy: string;
+    reason: string;
+    source: 'complimentary' | 'manual_payment' | 'razorpay_manual_link';
+    paymentRef?: string;
+    amount?: number;
+  } | null;
+  isSuspended: boolean;
+  suspendedMeta: { at: number; by: string; reason: string } | null;
+  hold: { uid: string; at: number; until: number; passed?: boolean; certificate?: string } | null;
+  quotes: Array<{ ref: string; uid: string; amount: number; at: number; code: string; page: string }>;
+  receipts: Array<{
+    ref: string;
+    id: string;
+    amount: number;
+    at: number;
+    status: 'captured' | 'failed' | 'review';
+    refunded: number;
+    source?: 'webhook' | 'razorpay_lookup' | 'razorpay_manual_link' | 'manual_offline';
+    note?: string;
+  }>;
+  connection: { webhook: boolean; lookup: boolean };
+  eligibility: {
+    eligible: boolean;
+    reasonCode: string;
+    statusMessage: string;
+    cooldownUntil: string | null;
+  } | null;
+}
+
+export interface InspectedRazorpayPayment {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  captured: boolean;
+  refunded: number;
+  email: string;
+  notes: Record<string, string>;
+  alreadyLinkedUid: string | null;
+  alreadyRecordedStatus: string | null;
+}
+
+export async function fetchAdminUserBilling(uid: string): Promise<AdminUserBillingSummary> {
+  return adminFetch<AdminUserBillingSummary>(`/billing/user/${encodeURIComponent(uid)}`);
+}
+
 

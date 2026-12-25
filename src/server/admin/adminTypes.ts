@@ -449,7 +449,8 @@ export interface AdminAuditEvent {
     | 'ADMIN_MEMBER_UPDATED'
     | 'ADMIN_MEMBER_REVOKED'
     | 'STORAGE_MIGRATION_EXECUTED'
-    | 'CERTIFICATES_RECONCILED';
+    | 'CERTIFICATES_RECONCILED'
+    | 'BILLING_ACCESS_UPDATED';
   targetType:
     | 'user'
     | 'system'
