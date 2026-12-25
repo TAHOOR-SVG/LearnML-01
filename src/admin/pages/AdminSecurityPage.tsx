@@ -7,6 +7,7 @@ import {
 } from '../services/adminApi';
 import { StatusBadge } from '../components/AdminActionPrimitives';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 
 export function AdminSecurityPage() {
   const { hasPermission } = useAdminAuth();
@@ -38,6 +39,8 @@ export function AdminSecurityPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('account system users billing certificate', load, 90);
 
   const handleReview = async (alertId: string, status: 'reviewed' | 'resolved') => {
     setBusyId(alertId);

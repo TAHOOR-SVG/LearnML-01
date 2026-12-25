@@ -7,6 +7,7 @@ import {
   Search,
 } from 'lucide-react';
 import { fetchAdminActivity } from '../services/adminApi';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import type { AdminActivityEvent } from '../../server/admin/adminTypes';
 
 const CATEGORIES = ['all', 'CERTIFICATE', 'EXAM', 'ACCOUNT', 'SUPPORT', 'SYSTEM'];
@@ -48,6 +49,8 @@ export function AdminActivityPage() {
   useEffect(() => {
     void loadActivity();
   }, [loadActivity]);
+
+  useLiveRefresh('*', loadActivity, 90);
 
   return (
     <div className="space-y-5">

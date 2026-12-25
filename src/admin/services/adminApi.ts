@@ -453,6 +453,18 @@ export async function fetchAdminCertificates(params: {
   }>(`/certificates?${qs.toString()}`);
 }
 
+export async function reconcileAdminCertificates() {
+  return adminFetch<{
+    ok: boolean;
+    scannedCerts: number;
+    scannedOwnerLocks: number;
+    repairedUserIndexes: number;
+    repairedVerifyLinks: number;
+    repairedOwnerLocks: number;
+    affectedUids: string[];
+  }>('/certificates/reconcile', { method: 'POST' });
+}
+
 export async function fetchAdminCertificateDetail(certificateId: string) {
   return adminFetch<{
     certificate: AdminCertificateListItem;

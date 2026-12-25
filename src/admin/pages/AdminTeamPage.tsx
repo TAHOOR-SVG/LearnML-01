@@ -7,6 +7,7 @@ import {
   updateAdminTeamMember,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { ActionDrawer, ConfirmActionModal, StatusBadge } from '../components/AdminActionPrimitives';
 import type { AdminMembership, AdminMembershipStatus, AdminRole } from '../../server/admin/adminTypes';
 
@@ -61,6 +62,8 @@ export function AdminTeamPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('account system', load, 120);
 
   const openCreate = () => {
     setEditing(null);

@@ -51,22 +51,39 @@ const initial = (): Ledger => ({
   audit: [],
 });
 const key = 'billing/learnbit-v1';
-const validPage = /^https:\/\/pages\.razorpay\.com\/pl_[a-zA-Z0-9]+\/view$/;
+const validPage =
+  /^https:\/\/(?:pages\.razorpay\.com\/pl_[a-zA-Z0-9]+(?:\/view)?|rzp\.io\/[a-zA-Z0-9_-]+)$/;
 const validRef = /^lb[a-f0-9]{32}$/;
 const validId = /^pay_[A-Za-z0-9]{5,50}$/;
-const secret = () => process.env.LEARNBIT_RAZORPAY_WEBHOOK_SECRET || '';
+const MAX_AUDIT_ENTRIES = 200;
+
+const webhookSecret = () =>
+  (process.env.LEARNBIT_RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+const razorpayKeyId = () =>
+  (process.env.LEARNBIT_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || '').trim();
+const razorpayKeySecret = () =>
+  (process.env.LEARNBIT_RAZORPAY_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET || '').trim();
+
+export function extractPageId(url: string): string | null {
+  const m = /pages\.razorpay\.com\/(pl_[a-zA-Z0-9]+)(?:\/view)?\/?$/i.exec((url || '').trim());
+  return m ? m[1] : null;
+}
+
 export const configured = () => ({
-  webhook: secret().length >= 16,
-  lookup: !!(process.env.LEARNBIT_RAZORPAY_KEY_ID && process.env.LEARNBIT_RAZORPAY_KEY_SECRET),
+  webhook: webhookSecret().length >= 16,
+  lookup: Boolean(razorpayKeyId() && razorpayKeySecret()),
 });
-export function validWebhook(raw: Buffer, header: string, token = secret()) {
+
+export function validWebhook(raw: Buffer, header: string, token = webhookSecret()) {
   if (token.length < 16 || !Buffer.isBuffer(raw) || !/^[a-f0-9]{64}$/i.test(header)) return false;
   return timingSafeEqual(createHmac('sha256', token).update(raw).digest(), Buffer.from(header, 'hex'));
 }
+
 function paid(l: Ledger, uid: string) {
   const refs = new Set(l.quotes.filter((q) => q.uid === uid).map((q) => q.ref));
   return l.receipts.some((r) => refs.has(r.ref) && r.status === 'captured' && r.refunded < r.amount);
 }
+
 export function offer(l: Ledger, uid: string) {
   const issued = l.holds.filter((h) => h.certificate).length,
     held = l.holds.length - issued;
@@ -95,6 +112,7 @@ export function offer(l: Ledger, uid: string) {
     ready: configured().webhook && validPage.test(l.page),
   };
 }
+
 export function publicHistory(l: Ledger, uid: string) {
   return l.quotes
     .filter((q) => q.uid === uid)
@@ -107,6 +125,7 @@ export function publicHistory(l: Ledger, uid: string) {
     }))
     .reverse();
 }
+
 function money(value: unknown) {
   if (
     typeof value !== 'number' ||
@@ -118,6 +137,49 @@ function money(value: unknown) {
     throw new BillingError('Enter a whole rupee amount between ₹1 and ₹1,00,000.');
   return value;
 }
+
+export type GatewayPayment = {
+  payment_page_id?: string;
+  id: string;
+  amount: number;
+  currency: string;
+  email?: string;
+  notes?: Record<string, string>;
+  status: string;
+  captured?: boolean;
+  amount_refunded?: number;
+};
+
+function referenceOf(p: GatewayPayment) {
+  const entries = Object.entries(p?.notes || {}).map(
+    ([k, v]) => [k.trim().toLowerCase().replace(/[\s-]+/g, '_'), v] as const,
+  );
+  const preferredKeys = ['learnbit_reference', 'learnbit_ref', 'reference', 'order_ref'];
+  for (const keyName of preferredKeys) {
+    const pair = entries.find(([k]) => k === keyName);
+    if (typeof pair?.[1] === 'string' && validRef.test(pair[1].trim())) {
+      return pair[1].trim();
+    }
+  }
+  // Also tolerate a valid lb<32-hex> reference stored under any custom Razorpay note field
+  for (const [, v] of entries) {
+    if (typeof v === 'string' && validRef.test(v.trim())) {
+      return v.trim();
+    }
+  }
+  return '';
+}
+
+function pageMatches(quotePage: string, paymentPageId?: string): boolean {
+  if (!paymentPageId) return true;
+  const expectedId = extractPageId(quotePage);
+  if (!expectedId) {
+    // rzp.io short links don't expose pl_... ID in the URL; don't silently drop genuine receipts
+    return quotePage.includes('rzp.io/');
+  }
+  return expectedId.toLowerCase() === paymentPageId.trim().toLowerCase();
+}
+
 export class Billing {
   constructor(readonly store: CertificationStore) {}
   async read() {
@@ -155,7 +217,9 @@ export class Billing {
             .trim()
             .replace(/\/$/, '');
           if (page && !validPage.test(page))
-            throw new BillingError('Use the full https://pages.razorpay.com/pl_…/view URL.');
+            throw new BillingError(
+              'Use a valid Razorpay Payment Page URL (https://pages.razorpay.com/pl_… or https://rzp.io/…).',
+            );
           if (b.mode === 'paid' && (!page || !configured().webhook))
             throw new BillingError('Connect the Payment Page and webhook before enabling paid access.');
           const limit = b.limit;
@@ -207,6 +271,9 @@ export class Billing {
       }
       l.version++;
       l.audit.unshift({ actor, action, reason, at: Date.now() });
+      if (l.audit.length > MAX_AUDIT_ENTRIES) {
+        l.audit = l.audit.slice(0, MAX_AUDIT_ENTRIES);
+      }
     });
     await signalChange([], 'billing', true).catch(() => {});
   }
@@ -362,15 +429,49 @@ export class Billing {
     if (uid) await signalChange([uid], 'billing').catch(() => {});
     return uid;
   }
-  async record(p: GatewayPayment, forUid?: string) {
+
+  /**
+   * Matches a Razorpay payment entity against a quote and records it atomically.
+   *
+   * Primary match: `notes.learnbit_reference` (or normalized variants).
+   * Authenticated fallback (only when server supplies BOTH `forUid` AND `verifiedEmail`
+   * from a verified Firebase session during API lookup/reconciliation): if notes were stripped
+   * by a Payment Page redirect, match the learner's latest unpaid quote ONLY when
+   * `p.email === verifiedEmail`, `p.amount === q.amount`, and `p.id` is not claimed elsewhere.
+   */
+  async record(p: GatewayPayment, forUid?: string, verifiedEmail?: string) {
+    if (!validId.test(p?.id || '')) return;
     const ref = referenceOf(p);
-    if (!validId.test(p.id) || !validRef.test(ref)) return;
+    const normalizedEmail = (verifiedEmail || '').trim().toLowerCase();
+    const paymentEmail = (p.email || '').trim().toLowerCase();
+
     const uid = await this.change((l) => {
-      const q = l.quotes.find((x) => x.ref === ref);
-      if (!q || (forUid && q.uid !== forUid)) return;
-      if (p.payment_page_id && !q.page.includes('/' + p.payment_page_id + '/view')) return;
+      let q: Quote | undefined;
+      if (validRef.test(ref)) {
+        q = l.quotes.find((x) => x.ref === ref);
+        if (!q || (forUid && q.uid !== forUid)) return;
+      } else if (forUid && normalizedEmail && paymentEmail && paymentEmail === normalizedEmail) {
+        const alreadyClaimed = l.receipts.find((x) => x.id === p.id);
+        if (alreadyClaimed) {
+          q = l.quotes.find((x) => x.ref === alreadyClaimed.ref && x.uid === forUid);
+        } else {
+          q = [...l.quotes]
+            .reverse()
+            .find(
+              (x) =>
+                x.uid === forUid &&
+                x.amount === p.amount &&
+                !l.receipts.some((r) => r.ref === x.ref && r.status === 'captured' && r.refunded < r.amount),
+            );
+        }
+        if (!q) return;
+      } else {
+        return;
+      }
+
+      if (!pageMatches(q.page, p.payment_page_id)) return;
       const old = l.receipts.find((x) => x.id === p.id);
-      if (old && old.ref !== ref) return;
+      if (old && old.ref !== q.ref) return;
       if (!Number.isSafeInteger(p.amount) || p.amount < 0 || p.currency !== 'INR') return;
       const captured = (p.status === 'captured' && p.captured === true) || p.status === 'refunded';
       if (!captured && p.status !== 'failed') return;
@@ -383,7 +484,7 @@ export class Billing {
             : 0;
       const status = !captured ? 'failed' : p.amount === q.amount ? 'captured' : 'review';
       const row: Receipt = {
-        ref,
+        ref: q.ref,
         id: p.id,
         amount: p.amount,
         status,
@@ -397,32 +498,81 @@ export class Billing {
     if (uid) await signalChange([uid], 'billing').catch(() => {});
     return uid;
   }
+
+  /**
+   * Checks whether an `authorized` payment matches an open quote amount (so server can safely auto-capture).
+   */
+  async matchesOpenQuoteAmount(p: GatewayPayment, forUid?: string, verifiedEmail?: string): Promise<boolean> {
+    if (p.status !== 'authorized' || p.currency !== 'INR' || !Number.isSafeInteger(p.amount)) {
+      return false;
+    }
+    const l = await this.read();
+    const ref = referenceOf(p);
+    if (validRef.test(ref)) {
+      const q = l.quotes.find((x) => x.ref === ref);
+      return Boolean(q && (!forUid || q.uid === forUid) && q.amount === p.amount && pageMatches(q.page, p.payment_page_id));
+    }
+    const normEmail = (verifiedEmail || '').trim().toLowerCase();
+    const payEmail = (p.email || '').trim().toLowerCase();
+    if (forUid && normEmail && payEmail && normEmail === payEmail) {
+      return l.quotes.some(
+        (x) =>
+          x.uid === forUid &&
+          x.amount === p.amount &&
+          pageMatches(x.page, p.payment_page_id) &&
+          !l.receipts.some((r) => r.ref === x.ref && r.status === 'captured' && r.refunded < r.amount),
+      );
+    }
+    return false;
+  }
+
+  /**
+   * Server-side reconciliation for a learner returning from Razorpay when webhook delivery
+   * is delayed, missed, or redirected without query parameters.
+   */
+  async reconcileUserPayments(
+    uid: string,
+    verifiedEmail?: string,
+    listFn: () => Promise<GatewayPayment[]> = listRecentPayments,
+    captureFn: (p: GatewayPayment) => Promise<GatewayPayment> = capturePayment,
+  ): Promise<boolean> {
+    if (!configured().lookup) return false;
+    const ledger = await this.read();
+    if (offer(ledger, uid).access !== 'checkout') return false;
+    const recentCutoff = Date.now() - 7 * 24 * 3600_000;
+    const hasOpenQuote = ledger.quotes.some((q) => q.uid === uid && q.at >= recentCutoff);
+    if (!hasOpenQuote) return false;
+
+    const payments = await listFn().catch(() => [] as GatewayPayment[]);
+    let unlocked = false;
+    for (const raw of payments) {
+      if (!raw || !validId.test(raw.id) || raw.currency !== 'INR') continue;
+      let candidate = raw;
+      if (candidate.status === 'authorized' && (await this.matchesOpenQuoteAmount(candidate, uid, verifiedEmail))) {
+        candidate = await captureFn(candidate).catch(() => candidate);
+      }
+      if ((candidate.status === 'captured' && candidate.captured === true) || candidate.status === 'failed') {
+        const matchedUid = await this.record(candidate, uid, verifiedEmail);
+        if (matchedUid === uid && candidate.status === 'captured') {
+          unlocked = true;
+          break;
+        }
+      }
+    }
+    return unlocked;
+  }
 }
-type GatewayPayment = {
-  payment_page_id?: string;
-  id: string;
-  amount: number;
-  currency: string;
-  notes?: Record<string, string>;
-  status: string;
-  captured: boolean;
-  amount_refunded?: number;
-};
-function referenceOf(p: GatewayPayment) {
-  const pair = Object.entries(p?.notes || {}).find(
-    ([key]) => key.trim().toLowerCase().replace(/\s+/g, '_') === 'learnbit_reference',
-  );
-  return typeof pair?.[1] === 'string' ? pair[1].trim() : '';
+
+function razorpayAuthHeader(): string {
+  return 'Basic ' + Buffer.from(`${razorpayKeyId()}:${razorpayKeySecret()}`).toString('base64');
 }
+
 export async function fetchPayment(id: string): Promise<GatewayPayment> {
   if (!validId.test(id)) throw new BillingError('Enter a Razorpay payment ID beginning with pay_.');
   if (!configured().lookup)
     throw new BillingError('Automatic lookup is not configured. Please contact support.', 503);
-  const auth = Buffer.from(
-    process.env.LEARNBIT_RAZORPAY_KEY_ID + ':' + process.env.LEARNBIT_RAZORPAY_KEY_SECRET,
-  ).toString('base64');
   const response = await fetch('https://api.razorpay.com/v1/payments/' + id, {
-    headers: { Authorization: 'Basic ' + auth },
+    headers: { Authorization: razorpayAuthHeader() },
     signal: AbortSignal.timeout(5000),
     redirect: 'error',
   });
@@ -431,4 +581,38 @@ export async function fetchPayment(id: string): Promise<GatewayPayment> {
   const entity = await response.json();
   if (entity.id !== id) throw new BillingError('Invalid receipt.');
   return entity;
+}
+
+export async function capturePayment(p: GatewayPayment): Promise<GatewayPayment> {
+  if (!validId.test(p.id)) throw new BillingError('Invalid Razorpay payment ID.');
+  if (!configured().lookup) return p;
+  if (p.status !== 'authorized') return p;
+  const response = await fetch(`https://api.razorpay.com/v1/payments/${p.id}/capture`, {
+    method: 'POST',
+    headers: {
+      Authorization: razorpayAuthHeader(),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ amount: p.amount, currency: p.currency || 'INR' }),
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+  });
+  if (!response.ok) {
+    // Re-fetch in case another worker or auto-capture already captured it.
+    return fetchPayment(p.id).catch(() => p);
+  }
+  const entity = await response.json();
+  return entity?.id === p.id ? entity : p;
+}
+
+export async function listRecentPayments(): Promise<GatewayPayment[]> {
+  if (!configured().lookup) return [];
+  const response = await fetch('https://api.razorpay.com/v1/payments?count=25', {
+    headers: { Authorization: razorpayAuthHeader() },
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+  });
+  if (!response.ok) return [];
+  const data = (await response.json()) as { items?: GatewayPayment[] };
+  return Array.isArray(data?.items) ? data.items : [];
 }

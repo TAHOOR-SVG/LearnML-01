@@ -6,6 +6,19 @@ import { canonicalizeCourseId } from './exam/programs';
 
 export type StoragePersistenceMode = 'netlify_blobs' | 'firestore' | 'file' | 'memory';
 
+export function isDurableStorageMode(mode: StoragePersistenceMode | string | undefined): boolean {
+  return mode === 'firestore' || mode === 'netlify_blobs';
+}
+
+export function resolveStoragePreference(
+  env: NodeJS.ProcessEnv = process.env,
+): 'auto' | 'firestore' | 'netlify_blobs' {
+  const raw = String(env.LEARNBIT_STORAGE_BACKEND || '').trim().toLowerCase();
+  if (raw === 'firestore') return 'firestore';
+  if (raw === 'netlify_blobs' || raw === 'netlify-blobs' || raw === 'blobs') return 'netlify_blobs';
+  return 'auto';
+}
+
 export class StorageUnavailableError extends Error {
   readonly statusCode = 503;
   readonly code = 'storage_unavailable';
@@ -43,7 +56,7 @@ export interface BlobWithETag<T> {
 }
 
 export interface BlobBackend {
-  readonly mode: 'netlify_blobs' | 'file' | 'memory';
+  readonly mode: StoragePersistenceMode;
   readonly storeName: string;
   getJSON<T>(key: string): Promise<T | null>;
   getWithETag<T>(key: string): Promise<BlobWithETag<T> | null>;
@@ -265,13 +278,13 @@ interface StoredBlobEntry {
  * Faithful implementation of `onlyIfNew`, `onlyIfMatch`, ETag generation, and failure injection.
  */
 export class MemoryBlobBackend implements BlobBackend {
-  readonly mode: 'netlify_blobs' | 'file' | 'memory';
+  readonly mode: StoragePersistenceMode;
   readonly storeName: string;
   protected entries = new Map<string, StoredBlobEntry>();
   private beforeSetHook?: (key: string, data: unknown, options?: BlobWriteOptions) => void;
 
   constructor(options?: {
-    mode?: 'netlify_blobs' | 'file' | 'memory';
+    mode?: StoragePersistenceMode;
     storeName?: string;
   }) {
     this.mode = options?.mode ?? 'memory';
@@ -560,8 +573,10 @@ export class FileBlobBackend extends MemoryBlobBackend {
  * or shared local application store files (`.learnml-*-store.json`).
  */
 export function assertSafeTestBackend(backend: BlobBackend, label = 'test backend'): void {
-  if (backend.mode === 'netlify_blobs') {
-    throw new Error(`Unsafe ${label}: automated tests must never target production Netlify Blobs.`);
+  if (isDurableStorageMode(backend.mode)) {
+    throw new Error(
+      `Unsafe ${label}: automated tests must never target production durable storage (${backend.mode}).`,
+    );
   }
   if (backend instanceof FileBlobBackend) {
     const base = path.basename(backend.filePath);

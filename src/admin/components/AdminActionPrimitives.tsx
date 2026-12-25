@@ -4,28 +4,45 @@ import { X } from 'lucide-react';
 export type StatusTone = 'neutral' | 'violet' | 'emerald' | 'amber' | 'rose';
 
 const TONE_MAP: Record<StatusTone, string> = {
-  neutral: 'bg-[#F5F2FB] text-[#363450] border-[#E4E0F0]',
-  violet: 'bg-[#F1EDFF] text-[#522EE0] border-[#CBC4E3]',
-  emerald: 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]',
-  amber: 'bg-[#FFF7DA] text-[#7C3A06] border-[#F3D999]',
-  rose: 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]',
+  neutral: 'bg-[#F3F2F7] text-[#45425C]',
+  violet: 'bg-[#F1EEFF] text-[#4C2DD8]',
+  emerald: 'bg-[#ECFDF5] text-[#047857]',
+  amber: 'bg-[#FFFBEB] text-[#B45309]',
+  rose: 'bg-[#FEF2F2] text-[#B91C1C]',
+};
+
+const DOT_MAP: Record<StatusTone, string> = {
+  neutral: 'bg-[#7D7A94]',
+  violet: 'bg-[#5B38F5]',
+  emerald: 'bg-[#059669]',
+  amber: 'bg-[#D97706]',
+  rose: 'bg-[#DC2626]',
 };
 
 export function inferStatusTone(status: string): StatusTone {
   const s = status.toLowerCase();
-  if (['valid', 'active', 'approved', 'passed', 'published', 'resolved', 'success', 'request_accepted'].includes(s)) {
+  if (['valid', 'active', 'approved', 'passed', 'published', 'resolved', 'success', 'request_accepted', 'healthy', 'captured'].includes(s)) {
     return 'emerald';
   }
-  if (['pending', 'in_review', 'information_required', 'waiting_on_student', 'warning', 'draft', 'scheduled', 'temporary_restriction', 'rate_limited'].includes(s)) {
+  if (['pending', 'in_review', 'information_required', 'waiting_on_student', 'warning', 'draft', 'scheduled', 'temporary_restriction', 'rate_limited', 'degraded', 'configuration_required'].includes(s)) {
     return 'amber';
   }
-  if (['revoked', 'suspended', 'rejected', 'failed', 'failed_retryable', 'suspension', 'urgent', 'high', 'closed', 'provider_unavailable'].includes(s)) {
+  if (['revoked', 'suspended', 'rejected', 'failed', 'failed_retryable', 'suspension', 'urgent', 'high', 'closed', 'provider_unavailable', 'unavailable', 'permission_denied', 'refunded'].includes(s)) {
     return 'rose';
   }
-  if (['in_progress', 'processing', 'superseded', 'open', 'super_admin'].includes(s)) {
+  if (['in_progress', 'processing', 'superseded', 'open', 'super_admin', 'not_tested'].includes(s)) {
     return 'violet';
   }
   return 'neutral';
+}
+
+function formatStatusText(raw: string): string {
+  const cleaned = raw.replace(/_/g, ' ').trim();
+  if (!cleaned) return '';
+  return cleaned
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
 }
 
 export function StatusBadge({
@@ -40,9 +57,10 @@ export function StatusBadge({
   const resolved = tone ?? inferStatusTone(label);
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wide border whitespace-nowrap ${TONE_MAP[resolved]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${TONE_MAP[resolved]} ${className}`}
     >
-      {label.replace(/_/g, ' ')}
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${DOT_MAP[resolved]}`} aria-hidden="true" />
+      {formatStatusText(label)}
     </span>
   );
 }

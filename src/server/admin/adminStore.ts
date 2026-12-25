@@ -15,14 +15,14 @@ import path from 'node:path';
 import {
   FileBlobBackend,
   MemoryBlobBackend,
-  NetlifyBlobsBackend,
   StorageUnavailableError,
   hasExplicitNetlifyBlobsEnv,
+  isDurableStorageMode,
   isProductionDurableRequired,
-  resolveBlobStoreName,
   type BlobBackend,
   type StoragePersistenceMode,
 } from '../blobAdapter';
+import { createProductionDurableBackend } from '../firestoreBlobBackend';
 import type {
   AccountRecoveryRequest,
   AccountRestriction,
@@ -159,7 +159,7 @@ export function selectAdminBackend(options?: {
   }
 
   if (prodRequired || hasExplicitNetlifyBlobsEnv()) {
-    return new NetlifyBlobsBackend({ storeName: resolveBlobStoreName() });
+    return createProductionDurableBackend();
   }
 
   return new FileBlobBackend(DEFAULT_DEV_ADMIN_STORE_FILE, 'learnbit-admin-dev');
@@ -1499,9 +1499,11 @@ export class AdminStore {
       (process.env.NETLIFY === 'true' ? 'netlify' : process.env.NODE_ENV || 'development');
 
     const scope =
-      storage.mode === 'netlify_blobs'
-        ? 'Production Netlify Blobs'
-        : 'Preview/local storage (production records remain isolated)';
+      storage.mode === 'firestore'
+        ? 'Production Firebase Firestore (named DB)'
+        : storage.mode === 'netlify_blobs'
+          ? 'Production Netlify Blobs'
+          : 'Preview/local storage (production records remain isolated)';
 
     let discoveryMessage = '';
     let recoveryGuidance: string | undefined;
@@ -2088,35 +2090,34 @@ export class AdminStore {
         id: 'admin-blob-store',
         name: 'Admin Persistence Store',
         status: adminStoreHealthy
-          ? adminStoreMode === 'netlify_blobs'
+          ? isDurableStorageMode(adminStoreMode)
             ? 'HEALTHY'
             : 'DEGRADED'
           : 'UNAVAILABLE',
         configured: true,
         connected: adminStoreHealthy,
         connectivityVerified: adminStoreHealthy,
-        verifiedOperational: adminStoreHealthy && adminStoreMode === 'netlify_blobs',
+        verifiedOperational: adminStoreHealthy && isDurableStorageMode(adminStoreMode),
         summary: adminStoreHealthy
           ? `Connected (${adminStoreMode}).`
           : 'Unable to read from admin persistence backend.',
-        details:
-          adminStoreMode !== 'netlify_blobs'
-            ? 'Local/memory backend active — use Netlify Blobs (learnbit-cert-production) in production.'
-            : undefined,
+        details: !isDurableStorageMode(adminStoreMode)
+          ? 'Local/memory backend active — configure Firebase Firestore (FIREBASE_SERVICE_ACCOUNT_JSON) or Netlify Blobs in production.'
+          : undefined,
         checkedAt: nowIso,
       },
       {
         id: 'cert-blob-store',
         name: 'Certification & Exam Store',
         status: certStoreHealthy
-          ? certStoreMode === 'netlify_blobs'
+          ? isDurableStorageMode(certStoreMode)
             ? 'HEALTHY'
             : 'DEGRADED'
           : 'UNAVAILABLE',
         configured: true,
         connected: certStoreHealthy,
         connectivityVerified: certStoreHealthy,
-        verifiedOperational: certStoreHealthy && certStoreMode === 'netlify_blobs',
+        verifiedOperational: certStoreHealthy && isDurableStorageMode(certStoreMode),
         summary: certStoreHealthy
           ? `Authoritative store reachable (${certStoreMode}).`
           : 'Unable to read certification store probe key.',

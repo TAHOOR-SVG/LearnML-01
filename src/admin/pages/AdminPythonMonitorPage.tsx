@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { fetchAdminPythonOverview, type AdminPythonOverview } from '../services/adminApi';
 import { StatusBadge } from '../components/AdminActionPrimitives';
+import { useLiveRefresh } from '../../services/liveRefresh';
 
 export function AdminPythonMonitorPage() {
   const [data, setData] = useState<AdminPythonOverview | null>(null);
@@ -33,6 +34,8 @@ export function AdminPythonMonitorPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('platform system', load, 120);
 
   return (
     <div className="space-y-5">

@@ -17,6 +17,53 @@ export const when = (at: number) =>
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+
+function extractRedirectPaymentParams(): { paymentId: string; hasReturnSignal: boolean } {
+  if (typeof window === 'undefined') return { paymentId: '', hasReturnSignal: false };
+  const params = new URLSearchParams(window.location.search);
+  const paymentId = (
+    params.get('razorpay_payment_id') ||
+    params.get('payment_id') ||
+    params.get('razorpay_payment_link_payment_id') ||
+    ''
+  ).trim();
+  const hasReturnSignal = Boolean(
+    paymentId ||
+      params.get('razorpay_payment_link_status') ||
+      params.get('razorpay_signature') ||
+      params.get('learnbit_reference') ||
+      params.get('paid') === '1' ||
+      params.get('return') === '1',
+  );
+  return { paymentId, hasReturnSignal };
+}
+
+function stripPaymentParamsFromUrl() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  const keys = [
+    'razorpay_payment_id',
+    'payment_id',
+    'razorpay_payment_link_id',
+    'razorpay_payment_link_reference_id',
+    'razorpay_payment_link_status',
+    'razorpay_payment_link_payment_id',
+    'razorpay_signature',
+    'learnbit_reference',
+    'paid',
+  ];
+  let changed = false;
+  for (const k of keys) {
+    if (url.searchParams.has(k)) {
+      url.searchParams.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) {
+    window.history.replaceState({}, '', url.pathname + (url.search || '') + (url.hash || ''));
+  }
+}
+
 async function request<T>(path: string, body?: object): Promise<T> {
   const { response } = await fetchWithAuthRetry(
     '/api/billing/' + path,
@@ -25,48 +72,110 @@ async function request<T>(path: string, body?: object): Promise<T> {
       : { cache: 'no-store' },
   );
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data)
+  if (!response.ok && response.status !== 202) {
     throw new Error(data?.error || 'Unable to check payment status. Retry before paying.');
+  }
+  if (!data) throw new Error('Unable to check payment status. Retry before paying.');
   return data;
 }
+
 function useOffer(enabled = true) {
   const { user } = useAuth();
   const [data, set] = useState<Status>();
   const [error, fail] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const seq = useRef(0);
-  const refresh = useCallback(async () => {
-    if (!enabled) return;
-    const id = ++seq.current;
-    try {
-      const result = await request<Status>('status');
-      if (seq.current === id) {
-        set(result);
-        fail('');
+
+  const refresh = useCallback(
+    async (sync = false) => {
+      if (!enabled) return undefined;
+      const id = ++seq.current;
+      try {
+        const result = await request<Status>(sync ? 'status?sync=1' : 'status');
+        if (seq.current === id) {
+          set(result);
+          fail('');
+          return result;
+        }
+      } catch (e) {
+        if (seq.current === id) fail((e as Error).message);
       }
-    } catch (e) {
-      if (seq.current === id) fail((e as Error).message);
-    }
-  }, [enabled, user?.uid]);
+      return undefined;
+    },
+    [enabled, user?.uid],
+  );
+
+  // Auto-detect Razorpay return params on mount and reconcile immediately.
   useEffect(() => {
+    if (!enabled) return;
     set(undefined);
-    refresh();
+    let cancelled = false;
+    const { paymentId, hasReturnSignal } = extractRedirectPaymentParams();
+
+    const bootstrap = async () => {
+      if (paymentId && /^pay_[A-Za-z0-9]{5,50}$/.test(paymentId)) {
+        setConfirming(true);
+        try {
+          const verified = await request<Partial<Status> & { ok?: boolean; pendingCapture?: boolean; message?: string }>(
+            'verify',
+            { id: paymentId },
+          );
+          if (!cancelled && verified?.access) {
+            set(verified as Status);
+            fail('');
+            stripPaymentParamsFromUrl();
+            setConfirming(false);
+            return;
+          }
+          if (!cancelled && verified?.pendingCapture && verified?.message) {
+            fail(verified.message);
+          }
+        } catch {
+          // Fall through to status?sync=1 reconciliation
+        } finally {
+          stripPaymentParamsFromUrl();
+        }
+      } else if (hasReturnSignal) {
+        setConfirming(true);
+        stripPaymentParamsFromUrl();
+      }
+      await refresh(hasReturnSignal);
+      if (!cancelled) setConfirming(false);
+    };
+
+    void bootstrap();
     return () => {
+      cancelled = true;
       seq.current++;
     };
-  }, [refresh]);
+  }, [enabled, refresh]);
+
+  // Active short-lived poll while user has a recent unpaid checkout (<15m) so webhook latency never blocks exam unlock.
+  const hasRecentPendingQuote =
+    data?.access === 'checkout' && data.history.some((q) => q.at > Date.now() - 900000);
+
+  useEffect(() => {
+    if (!enabled || !hasRecentPendingQuote) return;
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks += 1;
+      if (ticks > 12) {
+        window.clearInterval(timer);
+        return;
+      }
+      void refresh(ticks % 2 === 1);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [enabled, hasRecentPendingQuote, refresh]);
+
   useLiveRefresh(
     'billing',
-    refresh,
-    enabled
-      ? data?.access === 'checkout' && data.history.some((q) => q.at > Date.now() - 900000)
-        ? 20
-        : data?.mode === 'open'
-          ? 180
-          : 60
-      : 0,
+    () => refresh(false),
+    enabled ? (hasRecentPendingQuote ? 20 : data?.mode === 'open' ? 180 : 60) : 0,
   );
-  return { data, error, refresh };
+  return { data, error, confirming, refresh };
 }
+
 function label(d: Status) {
   switch (d.access) {
     case 'paid':
@@ -85,6 +194,7 @@ function label(d: Status) {
       return cash(d.price) + ' · One-time exam fee';
   }
 }
+
 export function OfferStrip({ existing = false }: { existing?: boolean }) {
   const { data, error, refresh } = useOffer(!existing);
   return (
@@ -94,7 +204,7 @@ export function OfferStrip({ existing = false }: { existing?: boolean }) {
         {existing ? (
           'Your certificate is ready'
         ) : error ? (
-          <button onClick={refresh}>Check access again</button>
+          <button onClick={() => void refresh(true)}>Check access again</button>
         ) : data ? (
           label(data)
         ) : (
@@ -110,6 +220,7 @@ export function OfferStrip({ existing = false }: { existing?: boolean }) {
     </div>
   );
 }
+
 export function AssessmentButton({
   disabled,
   starting,
@@ -123,9 +234,10 @@ export function AssessmentButton({
   name: string;
   demo?: boolean;
 }) {
-  const { data, error, refresh } = useOffer(!demo);
+  const { data, error, confirming, refresh } = useOffer(!demo);
   const dialog = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState(''),
+    [receiptId, setReceiptId] = useState(''),
     [total, setTotal] = useState<number>(),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState('');
@@ -134,7 +246,9 @@ export function AssessmentButton({
   const activeCode = code.trim().length > 0;
   const pending = data?.history.some((q) => !q.payments.length && q.at > Date.now() - 30 * 60000);
   const [confirmedRetry, setConfirmedRetry] = useState(false);
+
   useEffect(() => setTotal(undefined), [data?.price]);
+
   const checkout = async (apply = false) => {
     setBusy(true);
     setProblem('');
@@ -148,14 +262,49 @@ export function AssessmentButton({
     } catch (e) {
       setProblem((e as Error).message);
       setTotal(undefined);
-      void refresh();
+      void refresh(true);
     } finally {
       setBusy(false);
     }
   };
+
+  const recheckPaid = async () => {
+    setBusy(true);
+    setProblem('');
+    try {
+      if (receiptId.trim()) {
+        const res = await request<Partial<Status> & { ok?: boolean; pendingCapture?: boolean; message?: string }>(
+          'verify',
+          { id: receiptId.trim() },
+        );
+        if (res.pendingCapture && res.message) {
+          setProblem(res.message);
+          return;
+        }
+        if (res.ok) {
+          setReceiptId('');
+          await refresh(false);
+          return;
+        }
+      }
+      const updated = await refresh(true);
+      if (updated && updated.access !== 'checkout' && updated.access !== 'waiting') {
+        setProblem('');
+      } else {
+        setProblem(
+          'Payment not confirmed yet. If your account was debited, do not pay again — wait a minute or paste your pay_… receipt ID.',
+        );
+      }
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const click = async () => {
     if (!demo && (!data || error)) {
-      await refresh();
+      await refresh(true);
       return;
     }
     if (blocked) {
@@ -163,25 +312,28 @@ export function AssessmentButton({
       return;
     }
     await start();
-    void refresh();
+    void refresh(false);
   };
+
   return (
     <div className="lb-pay">
       <button
         className="lb-cta"
-        disabled={disabled || starting || (!demo && !data && !error)}
+        disabled={disabled || starting || confirming || (!demo && !data && !error)}
         onClick={click}
       >
         <ShieldCheck size={16} />
         {starting
           ? 'Starting…'
-          : error
-            ? 'Retry access check'
-            : !demo && !data
-              ? 'Checking…'
-              : blocked
-                ? 'Review access'
-                : 'Start Assessment'}
+          : confirming
+            ? 'Confirming payment…'
+            : error
+              ? 'Retry access check'
+              : !demo && !data
+                ? 'Checking…'
+                : blocked
+                  ? 'Review access'
+                  : 'Start Assessment'}
       </button>
       {error && <small role="alert">{error}</small>}
       <dialog className="lb-dialog" ref={dialog} aria-labelledby="lb-title">
@@ -245,19 +397,43 @@ export function AssessmentButton({
                     {total !== undefined && <p>You save {cash(data.price - total)}</p>}
                     <p className="my-3">
                       Pay exactly <b>{cash(amount)}</b> and leave the Learnbit Reference unchanged on
-                      Razorpay. Already paid? <Link to="/payments">Check status first.</Link>
+                      Razorpay. Already paid? Check status below before paying again.
                     </p>
                     {pending && (
-                      <label className="mb-3">
-                        <span>
+                      <div className="space-y-2 mb-3 rounded-xl border border-[#DDD5FE] bg-[#F5F2FF] p-3">
+                        <p className="text-xs font-semibold text-[#141329]">
+                          Already completed payment?
+                        </p>
+                        {data.lookup && (
                           <input
-                            type="checkbox"
-                            checked={confirmedRetry}
-                            onChange={(e) => setConfirmedRetry(e.target.checked)}
-                          />{' '}
-                          My earlier checkout is unpaid. I checked my bank before retrying.
-                        </span>
-                      </label>
+                            className="w-full"
+                            disabled={busy}
+                            placeholder="Optional: paste Razorpay pay_… ID"
+                            aria-label="Razorpay payment ID"
+                            value={receiptId}
+                            onChange={(e) => setReceiptId(e.target.value)}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="lb-secondary w-full"
+                          disabled={busy}
+                          onClick={recheckPaid}
+                        >
+                          <RefreshCw size={14} />
+                          {busy ? 'Checking…' : 'I already paid — check & unlock exam'}
+                        </button>
+                        <label className="block pt-1">
+                          <span>
+                            <input
+                              type="checkbox"
+                              checked={confirmedRetry}
+                              onChange={(e) => setConfirmedRetry(e.target.checked)}
+                            />{' '}
+                            My earlier checkout is unpaid. I checked my bank before retrying.
+                          </span>
+                        </label>
+                      </div>
                     )}
                     <button
                       className="lb-cta w-full"
@@ -280,7 +456,7 @@ export function AssessmentButton({
             )}
             <small className="mt-3">
               <Link to="/terms">Terms</Link> · <Link to="/refunds">Refunds & delivery</Link> ·{' '}
-              <Link to="/contact">Help</Link>
+              <Link to="/contact">Help</Link> · <Link to="/payments">My payments</Link>
             </small>
           </>
         )}
@@ -288,35 +464,63 @@ export function AssessmentButton({
     </div>
   );
 }
+
 export function Payments() {
-  const { data, error, refresh } = useOffer();
+  const { data, error, confirming, refresh } = useOffer();
   const [id, set] = useState(''),
     [msg, say] = useState(''),
     [busy, spin] = useState(false);
+
   const check = async () => {
     spin(true);
     say('');
     try {
-      await request('verify', { id: id.trim() });
-      say('Receipt checked. See status below.');
-      set('');
+      const res = await request<Partial<Status> & { ok?: boolean; pendingCapture?: boolean; message?: string }>(
+        'verify',
+        { id: id.trim() },
+      );
+      if (res.pendingCapture && res.message) {
+        say(res.message);
+      } else {
+        say('Payment verified! Your exam access is updated below.');
+        set('');
+      }
     } catch (e) {
       say((e as Error).message);
     } finally {
-      await refresh();
+      await refresh(true);
       spin(false);
     }
   };
+
+  const recentPending =
+    data?.access === 'checkout' && data.history.some((q) => !q.payments.length && q.at > Date.now() - 900000);
+
   return (
-    <main className="lb-pay max-w-3xl mx-auto py-8 space-y-4">
+    <main className="lb-pay max-w-3xl mx-auto py-8 px-4 space-y-4">
       <Link to="/certificates">← Certificates</Link>
       <div className="flex justify-between items-center gap-3">
         <h1>My payments</h1>
-        <button className="lb-secondary" onClick={refresh}>
-          <RefreshCw size={15} /> Refresh
+        <button
+          className="lb-secondary"
+          disabled={busy || confirming}
+          onClick={() => {
+            spin(true);
+            void refresh(true).finally(() => spin(false));
+          }}
+        >
+          <RefreshCw size={15} className={busy || confirming ? 'animate-spin' : ''} /> Refresh
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      {(confirming || recentPending) && data?.access !== 'paid' && (
+        <div className="lb-strip" role="status">
+          <RefreshCw size={18} className="animate-spin shrink-0" />
+          <span>
+            Checking with Razorpay for your payment confirmation. Please do not pay again — this page updates automatically.
+          </span>
+        </div>
+      )}
       {data ? (
         <>
           <div className="lb-strip">
@@ -329,27 +533,27 @@ export function Payments() {
           </div>
           {data.access === 'paid' && (
             <Link className="lb-cta" to="/certificates/final-exam/ml-foundations-and-applications">
-              Continue to assessment →
+              Start Final Assessment Now →
             </Link>
           )}
           <p>
-            Payment updates arrive automatically. If your account was debited, please don't pay twice.
+            Payment updates arrive automatically. If your account was debited, please don&apos;t pay twice.
             Keep your Razorpay receipt for support.
           </p>
           {data.lookup && data.history.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <input
-                placeholder="Razorpay payment ID"
+                placeholder="Razorpay payment ID (pay_…)"
                 aria-label="Razorpay payment ID"
                 value={id}
                 onChange={(e) => set(e.target.value)}
               />
-              <button className="lb-secondary" onClick={check} disabled={!id || busy}>
+              <button className="lb-secondary" onClick={check} disabled={!id.trim() || busy}>
                 Verify receipt
               </button>
             </div>
           )}
-          <p role="status">{msg}</p>
+          {msg && <p role="status">{msg}</p>}
           {!data.history.length && (
             <div className="lb-card">
               <ReceiptText />
@@ -378,7 +582,9 @@ export function Payments() {
       ) : (
         !error && 'Checking payment records…'
       )}
-      <Link to="/refunds">Refunds & delivery</Link> · <Link to="/contact">Get help</Link>
+      <div className="pt-2">
+        <Link to="/refunds">Refunds &amp; delivery</Link> · <Link to="/contact">Get help</Link>
+      </div>
     </main>
   );
 }

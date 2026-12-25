@@ -8,7 +8,17 @@ import {
   updateAdminAnnouncement,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { ActionDrawer, StatusBadge } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SELECT,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { PlatformNotification } from '../../server/admin/adminTypes';
 
 export function AdminAnnouncementsPage() {
@@ -54,6 +64,8 @@ export function AdminAnnouncementsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('platform', load, 90);
 
   const handleCreate = async () => {
     if (!form.title.trim() || !form.message.trim()) {
@@ -129,59 +141,39 @@ export function AdminAnnouncementsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-6">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Announcements</h1>
-          <p className="text-sm text-[#5C5A76] mt-0.5">
-            Schedule dismissible global banners or notices across the Learnbit student platform.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
-          </button>
-          {canManage && (
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> New Announcement
+      <AdminPageHeader
+        title="Announcements"
+        description="Schedule dismissible global banners or dialog notices shown live on the student platform."
+        actions={
+          <>
+            <button type="button" onClick={() => void load()} className={ADMIN_BTN_SECONDARY}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {canManage && (
+              <button type="button" onClick={() => setDrawerOpen(true)} className={ADMIN_BTN_ACCENT}>
+                <Plus className="w-3.5 h-3.5" /> New announcement
+              </button>
+            )}
+          </>
+        }
+      />
 
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden">
+      <div className={`${ADMIN_SURFACE} overflow-hidden`}>
         {loading ? (
-          <div className="p-8 text-center text-xs text-[#5C5A76]">Loading announcements…</div>
+          <div className="p-8 text-center text-[13px] text-[#7D7A94]">Loading announcements…</div>
         ) : items.length === 0 ? (
           <div className="p-12 text-center space-y-2">
-            <Megaphone className="w-7 h-7 text-[#6842FA] mx-auto" />
-            <p className="text-sm text-[#5C5A76]">No global banner or dialog announcements configured yet.</p>
+            <Megaphone className="w-6 h-6 text-[#8A87A0] mx-auto" />
+            <p className="text-[13px] text-[#7D7A94]">No global announcements configured yet.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#E4E0F0]">
+          <div className="divide-y divide-[#EFEDF5]">
             {items.map((item) => (
-              <div key={item.notificationId} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div key={item.notificationId} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FAF9FC] transition-colors">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge label={item.status || 'published'} />
@@ -189,13 +181,15 @@ export function AdminAnnouncementsPage() {
                     <StatusBadge label={item.type} tone="neutral" />
                     {item.pinned && <StatusBadge label="pinned" tone="amber" />}
                   </div>
-                  <div className="text-base font-bold text-[#141329]">{item.title}</div>
-                  <p className="text-xs text-[#363450] max-w-2xl">{item.message}</p>
-                  <div className="text-[11px] font-mono text-[#5C5A76] flex flex-wrap gap-3">
-                    {item.publishAt && <span>Starts: {new Date(item.publishAt).toLocaleString('en-IN')}</span>}
-                    {item.expiresAt && <span>Expires: {new Date(item.expiresAt).toLocaleString('en-IN')}</span>}
-                    {item.linkUrl && <span>Link: {item.linkUrl}</span>}
-                  </div>
+                  <div className="text-[15px] font-semibold text-[#141329]">{item.title}</div>
+                  <p className="text-[13px] text-[#4B4863] max-w-2xl leading-relaxed">{item.message}</p>
+                  {(item.publishAt || item.expiresAt || item.linkUrl) && (
+                    <div className="text-[12px] text-[#7D7A94] flex flex-wrap gap-3 tabular-nums">
+                      {item.publishAt && <span>Starts {new Date(item.publishAt).toLocaleString('en-IN')}</span>}
+                      {item.expiresAt && <span>Expires {new Date(item.expiresAt).toLocaleString('en-IN')}</span>}
+                      {item.linkUrl && <span className="font-mono">{item.linkUrl}</span>}
+                    </div>
+                  )}
                 </div>
                 {canManage && (
                   <div className="flex items-center gap-2 shrink-0">
@@ -203,7 +197,7 @@ export function AdminAnnouncementsPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleTogglePin(item)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E4E0F0] hover:bg-[#FFF7DA] text-xs font-semibold text-[#363450] cursor-pointer"
+                      className={ADMIN_BTN_SECONDARY}
                     >
                       <Pin className="w-3.5 h-3.5" /> {item.pinned ? 'Unpin' : 'Pin'}
                     </button>
@@ -212,7 +206,7 @@ export function AdminAnnouncementsPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleArchive(item.notificationId)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E4E0F0] hover:bg-[#F5F2FB] text-xs font-semibold text-[#363450] cursor-pointer"
+                        className={ADMIN_BTN_SECONDARY}
                       >
                         <Archive className="w-3.5 h-3.5" /> Archive
                       </button>
@@ -221,7 +215,7 @@ export function AdminAnnouncementsPage() {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDelete(item.notificationId)}
-                      className="p-1.5 rounded-lg text-[#5C5A76] hover:bg-[#FDECF3] hover:text-[#B91C1C] cursor-pointer"
+                      className="p-2 rounded-lg text-[#7D7A94] hover:bg-[#FEF2F2] hover:text-[#B91C1C] cursor-pointer"
                       aria-label="Delete announcement"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -237,24 +231,15 @@ export function AdminAnnouncementsPage() {
       <ActionDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title="New Global Announcement"
-        subtitle="Displays as a dismissible banner on student-facing screens during the scheduled window."
+        title="New global announcement"
+        subtitle="Displays as a dismissible banner or dialog on student-facing screens."
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="px-4 py-2 rounded-xl border border-[#CBC4E3] text-xs font-semibold text-[#363450] cursor-pointer"
-            >
+            <button type="button" onClick={() => setDrawerOpen(false)} className={ADMIN_BTN_SECONDARY}>
               Cancel
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleCreate()}
-              className="px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer disabled:opacity-50"
-            >
-              {busy ? 'Saving…' : 'Create Announcement'}
+            <button type="button" disabled={busy} onClick={() => void handleCreate()} className={ADMIN_BTN_ACCENT}>
+              {busy ? 'Saving…' : 'Create announcement'}
             </button>
           </>
         }
@@ -262,22 +247,22 @@ export function AdminAnnouncementsPage() {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Display Mode</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Display mode</span>
               <select
                 value={form.displayMode}
                 onChange={(e) => setForm((f) => ({ ...f, displayMode: e.target.value as 'banner' | 'dialog' }))}
-                className="w-full rounded-xl border border-[#CBC4E3] bg-white px-3 py-2 text-xs text-[#141329]"
+                className={`${ADMIN_SELECT} w-full`}
               >
-                <option value="banner">Global Banner</option>
-                <option value="dialog">Dialog Notice</option>
+                <option value="banner">Global banner</option>
+                <option value="dialog">Dialog notice</option>
               </select>
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Status</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Status</span>
               <select
                 value={form.status}
                 onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as 'draft' | 'published' }))}
-                className="w-full rounded-xl border border-[#CBC4E3] bg-white px-3 py-2 text-xs text-[#141329]"
+                className={`${ADMIN_SELECT} w-full`}
               >
                 <option value="published">Published</option>
                 <option value="draft">Draft</option>
@@ -285,58 +270,59 @@ export function AdminAnnouncementsPage() {
             </label>
           </div>
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">Title</span>
+            <span className="text-[12px] font-medium text-[#64617A]">Title</span>
             <input
               type="text"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+              className={ADMIN_INPUT}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">Message</span>
+            <span className="text-[12px] font-medium text-[#64617A]">Message</span>
             <textarea
               rows={3}
               value={form.message}
               onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-              className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+              className={ADMIN_INPUT}
             />
           </label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Publish At (optional)</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Publish at (optional)</span>
               <input
                 type="datetime-local"
                 value={form.publishAt}
                 onChange={(e) => setForm((f) => ({ ...f, publishAt: e.target.value }))}
-                className="w-full rounded-xl border border-[#CBC4E3] px-2.5 py-2 text-xs text-[#141329]"
+                className={ADMIN_INPUT}
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Expires At (optional)</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Expires at (optional)</span>
               <input
                 type="datetime-local"
                 value={form.expiresAt}
                 onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
-                className="w-full rounded-xl border border-[#CBC4E3] px-2.5 py-2 text-xs text-[#141329]"
+                className={ADMIN_INPUT}
               />
             </label>
           </div>
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">Internal Link Path (optional)</span>
+            <span className="text-[12px] font-medium text-[#64617A]">Internal link path (optional)</span>
             <input
               type="text"
               placeholder="/certificates"
               value={form.linkUrl}
               onChange={(e) => setForm((f) => ({ ...f, linkUrl: e.target.value }))}
-              className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-xs text-[#141329]"
+              className={ADMIN_INPUT}
             />
           </label>
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#363450] cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-[13px] text-[#3B3854] cursor-pointer">
             <input
               type="checkbox"
               checked={form.pinned}
               onChange={(e) => setForm((f) => ({ ...f, pinned: e.target.checked }))}
+              className="accent-[#5B38F5]"
             />
             Pin this announcement above others
           </label>

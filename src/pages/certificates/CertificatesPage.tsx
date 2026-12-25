@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../../services/AuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { useAcademyProgress } from '../../learning/hooks/useAcademyProgress';
 import {
   DEFAULT_COURSE_ID,
@@ -107,6 +108,8 @@ export const CertificatesPage: React.FC = () => {
       requestIdRef.current += 1;
     };
   }, [loadAll]);
+
+  useLiveRefresh('certificate billing', loadAll, 90);
 
   const handleSyncLegacyProgress = async () => {
     if (progress.completedLessonKeys.length === 0) {

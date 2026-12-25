@@ -7,6 +7,7 @@ console.log('🔍 Starting production build verification...');
 
 const requiredFiles = [
   'index.html',
+  'app-shell.html',
   'sitemap.xml',
   'robots.txt',
   'google010f1391b082e7a5.html',
@@ -83,6 +84,29 @@ if (fs.existsSync(robotsPath)) {
     hasError = true;
   } else {
     console.log('  ✓ robots.txt sitemap reference verified.');
+  }
+}
+
+// Validate prerendered landing SEO & private SPA shell separation
+const indexHtmlPath = path.join(DIST_DIR, 'index.html');
+const appShellPath = path.join(DIST_DIR, 'app-shell.html');
+if (fs.existsSync(indexHtmlPath)) {
+  const indexHtml = fs.readFileSync(indexHtmlPath, 'utf8');
+  const head = indexHtml.split('</head>')[0] || '';
+  if (head.includes('noindex') || !head.includes('rel="canonical"') || !head.includes('application/ld+json')) {
+    console.error('❌ ERROR: dist/index.html missing SEO tags or still marked noindex.');
+    hasError = true;
+  } else {
+    console.log('  ✓ Prerendered dist/index.html SEO metadata verified.');
+  }
+}
+if (fs.existsSync(appShellPath)) {
+  const shellHtml = fs.readFileSync(appShellPath, 'utf8');
+  if (!shellHtml.includes('noindex')) {
+    console.error('❌ ERROR: dist/app-shell.html should remain noindex for private SPA routes.');
+    hasError = true;
+  } else {
+    console.log('  ✓ Private SPA dist/app-shell.html verified.');
   }
 }
 

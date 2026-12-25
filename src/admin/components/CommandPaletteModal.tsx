@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   FileEdit,
   FileSpreadsheet,
+  IndianRupee,
   KeyRound,
   LayoutDashboard,
   Megaphone,
@@ -45,7 +46,7 @@ export function CommandPaletteModal({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
-  const { hasPermission } = useAdminAuth();
+  const { hasPermission, adminUser } = useAdminAuth();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState('');
@@ -91,6 +92,9 @@ export function CommandPaletteModal({
       { id: 'nav-dash', label: 'Dashboard', subtitle: 'Overview & KPI telemetry', category: 'Overview', to: '/admin/dashboard', icon: LayoutDashboard },
       { id: 'nav-activity', label: 'Activity', subtitle: 'Platform activity feed', category: 'Overview', to: '/admin/activity', icon: Activity },
     ];
+    if (adminUser?.role === 'SUPER_ADMIN' && hasPermission('system.manage')) {
+      nav.push({ id: 'nav-revenue', label: 'Revenue & Razorpay', subtitle: 'Payments, launch quota & coupons', category: 'Overview', to: '/admin/revenue', icon: IndianRupee });
+    }
     if (hasPermission('analytics.read')) {
       nav.push({ id: 'nav-analytics', label: 'Analytics', subtitle: 'IST cohort & platform analytics', category: 'Overview', to: '/admin/analytics', icon: BarChart3 });
     }
@@ -137,7 +141,7 @@ export function CommandPaletteModal({
     }
     nav.push({ id: 'nav-profile', label: 'Profile', subtitle: 'Role permissions & preferences', category: 'System', to: '/admin/profile', icon: UserCircle2 });
     return nav;
-  }, [hasPermission]);
+  }, [adminUser?.role, hasPermission]);
 
   const items = useMemo<PaletteItem[]>(() => {
     const q = query.toLowerCase().trim();

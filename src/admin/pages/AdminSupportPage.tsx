@@ -1,7 +1,7 @@
-import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Lock, RefreshCw, Send, Search } from 'lucide-react';
+import { ArrowLeft, Lock, RefreshCw, Search, Send } from 'lucide-react';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import {
   addAdminTicketInternalNote,
   fetchAdminSupportTicketDetail,
@@ -11,6 +11,16 @@ import {
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { StatusBadge } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_PRIMARY,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SELECT,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { SupportTicket, SupportTicketStatus } from '../../server/admin/adminTypes';
 
 const STATUS_FILTERS: Array<SupportTicketStatus | 'all'> = [
@@ -55,7 +65,7 @@ export function AdminSupportPage() {
     window.setTimeout(() => setToast(null), 4000);
   };
 
-  const loadList = useCallback(async (background=false) => {
+  const loadList = useCallback(async (background = false) => {
     if (!background) setLoadingList(true);
     setError(null);
     try {
@@ -73,7 +83,7 @@ export function AdminSupportPage() {
     void loadList();
   }, [loadList]);
 
-  const loadTicket = useCallback(async (id: string, background=false) => {
+  const loadTicket = useCallback(async (id: string, background = false) => {
     if (!background) setLoadingDetail(true);
     try {
       const res = await fetchAdminSupportTicketDetail(id);
@@ -93,6 +103,7 @@ export function AdminSupportPage() {
     } else {
       setActiveTicket(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticketId, loadTicket, tickets.length]);
 
   useLiveRefresh('support', () => Promise.all([
@@ -123,7 +134,7 @@ export function AdminSupportPage() {
       const res = await addAdminTicketInternalNote(activeTicket.ticketId, internalNoteText.trim());
       setActiveTicket(res.ticket);
       setInternalNoteText('');
-      showToast('success', 'Internal note saved (hidden from learner).');
+      showToast('success', 'Internal note saved.');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to save internal note.');
     } finally {
@@ -137,7 +148,7 @@ export function AdminSupportPage() {
     try {
       const res = await updateAdminTicketStatus(activeTicket.ticketId, next);
       setActiveTicket(res.ticket);
-      showToast('success', `Ticket moved to ${next.replace(/_/g, ' ')}.`);
+      showToast('success', `Ticket moved to ${next.replace(/_/g, ' ').toLowerCase()}.`);
       await loadList();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Failed to update status.');
@@ -149,69 +160,56 @@ export function AdminSupportPage() {
   const mobileShowingThread = Boolean(ticketId);
 
   return (
-    <div className="space-y-4">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-5">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Support Desk</h1>
-          <p className="text-xs text-[#5C5A76] mt-0.5">
-            {summary.open} open · {summary.inReview} in review · {summary.resolved} resolved · {summary.total} total
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadList()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
-      </div>
+      <AdminPageHeader
+        title="Support"
+        description={`${summary.open} open · ${summary.inReview} in review · ${summary.resolved} resolved · ${summary.total} total`}
+        actions={
+          <button type="button" onClick={() => void loadList()} className={ADMIN_BTN_SECONDARY}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        }
+      />
 
       {error && (
-        <div className="p-4 rounded-xl bg-[#FDECF3] border border-[#F5C6D6] text-xs text-[#9F1239]">{error}</div>
+        <div role="alert" className="px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B91C1C]">
+          {error}
+        </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* Ticket Queue List */}
-        <div className={`${mobileShowingThread ? 'hidden lg:block' : 'block'} lg:col-span-4 bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden`}>
-          <div className="p-3 border-b border-[#E4E0F0] space-y-2.5 bg-[#FCFAF6]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Queue */}
+        <div className={`${mobileShowingThread ? 'hidden lg:block' : 'block'} lg:col-span-4 ${ADMIN_SURFACE} overflow-hidden`}>
+          <div className="p-3.5 border-b border-[#EAE8F2] space-y-2.5 bg-[#FAF9FC]">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#5C5A76] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#8A87A0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search tickets…"
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-white border border-[#CBC4E3] text-xs text-[#141329]"
+                placeholder="Search tickets"
+                className={`${ADMIN_INPUT} pl-8 py-1.5`}
               />
             </div>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full rounded-lg bg-white border border-[#CBC4E3] px-2.5 py-1.5 text-xs text-[#141329]"
+              className={`${ADMIN_SELECT} w-full py-1.5`}
+              aria-label="Filter ticket status"
             >
               {STATUS_FILTERS.map((s) => (
-                <option key={s} value={s}>{s === 'all' ? 'All statuses' : s.replace(/_/g, ' ')}</option>
+                <option key={s} value={s}>{s === 'all' ? 'All statuses' : s.replace(/_/g, ' ').toLowerCase()}</option>
               ))}
             </select>
           </div>
-          <div className="divide-y divide-[#E4E0F0] max-h-[620px] overflow-y-auto">
+          <div className="divide-y divide-[#EFEDF5] max-h-[620px] overflow-y-auto">
             {loadingList ? (
-              <div className="p-6 text-center text-xs text-[#5C5A76]">Loading inbox…</div>
+              <div className="p-6 text-center text-[13px] text-[#7D7A94]">Loading inbox…</div>
             ) : tickets.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#5C5A76]">No tickets match this filter.</div>
+              <div className="p-8 text-center text-[13px] text-[#7D7A94]">No tickets match this filter.</div>
             ) : (
               tickets.map((t) => {
                 const isActive = activeTicket?.ticketId === t.ticketId;
@@ -220,16 +218,16 @@ export function AdminSupportPage() {
                     key={t.ticketId}
                     type="button"
                     onClick={() => navigate(`/admin/support/${encodeURIComponent(t.ticketId)}`)}
-                    className={`w-full text-left p-3.5 transition-colors cursor-pointer ${
-                      isActive ? 'bg-[#F1EDFF]/70' : 'hover:bg-[#FCFAF6]'
+                    className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer ${
+                      isActive ? 'bg-[#F5F3FF]' : 'hover:bg-[#FAF9FC]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <StatusBadge label={t.status} />
                       <StatusBadge label={t.priority} tone={t.priority === 'URGENT' || t.priority === 'HIGH' ? 'rose' : 'neutral'} />
                     </div>
-                    <div className="text-sm font-semibold text-[#141329] truncate">{t.subject}</div>
-                    <div className="text-xs text-[#5C5A76] truncate mt-0.5">{t.studentName || t.studentEmail}</div>
+                    <div className="text-[13px] font-semibold text-[#141329] truncate">{t.subject}</div>
+                    <div className="text-[12px] text-[#7D7A94] truncate mt-0.5">{t.studentName || t.studentEmail}</div>
                   </button>
                 );
               })
@@ -237,37 +235,36 @@ export function AdminSupportPage() {
           </div>
         </div>
 
-        {/* Thread Detail */}
-        <div className={`${mobileShowingThread ? 'block' : 'hidden lg:block'} lg:col-span-8 bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden`}>
+        {/* Thread */}
+        <div className={`${mobileShowingThread ? 'block' : 'hidden lg:block'} lg:col-span-8 ${ADMIN_SURFACE} overflow-hidden`}>
           {loadingDetail ? (
-            <div className="p-12 text-center text-xs text-[#5C5A76]">Loading conversation…</div>
+            <div className="p-12 text-center text-[13px] text-[#7D7A94]">Loading conversation…</div>
           ) : !activeTicket ? (
-            <div className="p-12 text-center text-sm text-[#5C5A76]">Select a support ticket from the inbox.</div>
+            <div className="p-12 text-center text-[13px] text-[#7D7A94]">Select a support ticket from the inbox.</div>
           ) : (
-            <div className="divide-y divide-[#E4E0F0]">
-              {/* Header */}
-              <div className="p-5 space-y-3 bg-[#FCFAF6]">
-                <div className="flex items-center justify-between gap-2 lg:hidden">
+            <div className="divide-y divide-[#EAE8F2]">
+              <div className="p-5 space-y-3 bg-[#FAF9FC]">
+                <div className="lg:hidden">
                   <button
                     type="button"
                     onClick={() => navigate('/admin/support')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#522EE0]"
+                    className="inline-flex items-center gap-1 text-[13px] font-medium text-[#4C2DD8] cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" /> Back to inbox
                   </button>
                 </div>
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <StatusBadge label={activeTicket.status} />
                       <StatusBadge label={activeTicket.category} tone="violet" />
                       <StatusBadge label={activeTicket.priority} />
                     </div>
-                    <h2 className="text-lg font-bold text-[#141329]">{activeTicket.subject}</h2>
-                    <div className="text-xs text-[#5C5A76] mt-0.5">
+                    <h2 className="text-[17px] font-semibold text-[#141329]">{activeTicket.subject}</h2>
+                    <div className="text-[12px] text-[#64617A] mt-0.5">
                       <Link
                         to={`/admin/users/${encodeURIComponent(activeTicket.uid)}`}
-                        className="font-semibold text-[#522EE0] hover:underline"
+                        className="font-medium text-[#4C2DD8] hover:underline"
                       >
                         {activeTicket.studentName || activeTicket.studentEmail}
                       </Link>{' '}
@@ -279,36 +276,37 @@ export function AdminSupportPage() {
                       disabled={busy}
                       value={activeTicket.status}
                       onChange={(e) => void handleStatusChange(e.target.value as SupportTicketStatus)}
-                      className="rounded-xl bg-white border border-[#CBC4E3] px-3 py-1.5 text-xs font-semibold text-[#141329]"
+                      className={ADMIN_SELECT}
+                      aria-label="Update ticket status"
                     >
                       {STATUS_FILTERS.filter((s) => s !== 'all').map((s) => (
-                        <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+                        <option key={s} value={s}>{s.replace(/_/g, ' ').toLowerCase()}</option>
                       ))}
                     </select>
                   )}
                 </div>
               </div>
 
-              {/* Public Thread */}
+              {/* Conversation */}
               <div className="p-5 space-y-3 max-h-[380px] overflow-y-auto">
                 {activeTicket.messages.map((m) => {
                   const isAdmin = m.senderRole === 'admin';
                   return (
                     <div
                       key={m.messageId}
-                      className={`p-3.5 rounded-2xl border max-w-[90%] ${
+                      className={`p-3.5 rounded-xl border max-w-[90%] ${
                         isAdmin
-                          ? 'ml-auto bg-[#F1EDFF] border-[#CBC4E3]'
-                          : 'mr-auto bg-[#FCFAF6] border-[#E4E0F0]'
+                          ? 'ml-auto bg-[#F5F3FF] border-[#DDD6FE]'
+                          : 'mr-auto bg-[#FAF9FC] border-[#EAE8F2]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-3 text-[11px] mb-1">
-                        <span className="font-bold text-[#141329]">
-                          {m.senderName} ({isAdmin ? 'Learnbit Team' : 'Learner'})
+                      <div className="flex items-center justify-between gap-3 text-[12px] mb-1">
+                        <span className="font-semibold text-[#141329]">
+                          {m.senderName} <span className="font-normal text-[#7D7A94]">· {isAdmin ? 'Team' : 'Learner'}</span>
                         </span>
-                        <span className="font-mono text-[#5C5A76]">{new Date(m.createdAt).toLocaleString('en-IN')}</span>
+                        <span className="text-[#8A87A0] tabular-nums">{new Date(m.createdAt).toLocaleString('en-IN')}</span>
                       </div>
-                      <p className="text-sm text-[#363450] whitespace-pre-wrap">{m.message}</p>
+                      <p className="text-[13px] text-[#3B3854] whitespace-pre-wrap leading-relaxed">{m.message}</p>
                     </div>
                   );
                 })}
@@ -323,7 +321,7 @@ export function AdminSupportPage() {
                         key={i}
                         type="button"
                         onClick={() => setReplyText(tpl)}
-                        className="px-2.5 py-1 rounded-lg bg-[#F5F2FB] hover:bg-[#EDE8FC] border border-[#E4E0F0] text-[11px] font-medium text-[#363450] cursor-pointer"
+                        className="px-2.5 py-1 rounded-md bg-[#F5F3FA] hover:bg-[#ECE8F6] text-[12px] font-medium text-[#4B4863] cursor-pointer"
                       >
                         Template {i + 1}
                       </button>
@@ -335,39 +333,39 @@ export function AdminSupportPage() {
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       placeholder="Reply to learner (visible to learner)…"
-                      className="flex-1 rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+                      className={`${ADMIN_INPUT} flex-1`}
                     />
                     <button
                       type="button"
                       disabled={busy || !replyText.trim()}
                       onClick={() => void handleReply()}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer disabled:opacity-50 shrink-0"
+                      className={`${ADMIN_BTN_ACCENT} sm:self-end`}
                     >
-                      <Send className="w-3.5 h-3.5" /> Send Reply
+                      <Send className="w-3.5 h-3.5" /> Send reply
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Internal Notes Panel */}
-              <div className="p-4 bg-[#FFF7DA]/40 space-y-3">
+              {/* Internal Notes */}
+              <div className="p-4 bg-[#FFFBEB]/60 space-y-3">
                 <button
                   type="button"
                   onClick={() => setShowInternalPanel((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7C3A06] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#B45309] cursor-pointer"
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  Internal Notes Only ({activeTicket.internalNotes?.length || 0}) — Never visible to student
+                  Internal notes ({activeTicket.internalNotes?.length || 0}) — staff only
                 </button>
                 {showInternalPanel && (
                   <div className="space-y-2.5">
                     {(activeTicket.internalNotes || []).map((n) => (
-                      <div key={n.noteId} className="p-3 rounded-xl bg-white border border-[#F3D999] text-xs">
+                      <div key={n.noteId} className="p-3 rounded-lg bg-white border border-[#FDE68A] text-[12px]">
                         <div className="flex justify-between gap-2 mb-1">
-                          <span className="font-semibold text-[#7C3A06]">{n.authorName}</span>
-                          <span className="font-mono text-[#5C5A76]">{new Date(n.createdAt).toLocaleString('en-IN')}</span>
+                          <span className="font-semibold text-[#92400E]">{n.authorName}</span>
+                          <span className="text-[#8A87A0] tabular-nums">{new Date(n.createdAt).toLocaleString('en-IN')}</span>
                         </div>
-                        <p className="text-[#363450] whitespace-pre-wrap">{n.note}</p>
+                        <p className="text-[#3B3854] whitespace-pre-wrap">{n.note}</p>
                       </div>
                     ))}
                     {canReply && (
@@ -376,16 +374,16 @@ export function AdminSupportPage() {
                           type="text"
                           value={internalNoteText}
                           onChange={(e) => setInternalNoteText(e.target.value)}
-                          placeholder="Add internal staff-only note…"
-                          className="flex-1 rounded-xl bg-white border border-[#F3D999] px-3 py-2 text-xs text-[#141329]"
+                          placeholder="Add staff-only note…"
+                          className={`${ADMIN_INPUT} flex-1 border-[#FDE68A]`}
                         />
                         <button
                           type="button"
                           disabled={busy || !internalNoteText.trim()}
                           onClick={() => void handleAddInternalNote()}
-                          className="px-3.5 py-2 rounded-xl bg-[#7C3A06] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          className={ADMIN_BTN_PRIMARY}
                         >
-                          Save Note
+                          Save note
                         </button>
                       </div>
                     )}

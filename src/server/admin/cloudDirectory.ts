@@ -242,7 +242,7 @@ async function mintServiceAccountAccessToken(sa: ParsedServiceAccount): Promise<
   };
 }
 
-async function resolveAccessToken(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+export async function resolveAccessToken(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   if (!cloudEnabled(env)) {
     throw new CloudDirectoryError('not_configured', 'Firebase Admin service credentials are not configured.');
   }
@@ -775,14 +775,14 @@ export async function signalChange(
     lastSignalDiagnostic = { status: 'not_configured', at: new Date().toISOString() };
     return;
   }
-  const isProdContext =
-    process.env.CONTEXT === 'production' ||
-    (process.env.NODE_ENV === 'production' &&
-      process.env.CONTEXT !== 'deploy-preview' &&
-      process.env.CONTEXT !== 'branch-deploy' &&
-      !process.env.NODE_TEST_CONTEXT);
+  const isAllowedContext =
+    !process.env.NODE_TEST_CONTEXT &&
+    (process.env.CONTEXT === 'production' ||
+      process.env.NODE_ENV === 'production' ||
+      process.env.LEARNBIT_ENABLE_LIVE_SIGNALS === 'true' ||
+      cloudEnabled());
 
-  if (!useCustomRequest && !isProdContext) {
+  if (!useCustomRequest && !isAllowedContext) {
     return;
   }
 

@@ -66,7 +66,7 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'overview',
-    label: 'OVERVIEW',
+    label: 'Overview',
     items: [
       { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'dashboard.read' },
       { to: '/admin/revenue', label: 'Revenue', icon: IndianRupee, permission: 'system.manage' },
@@ -76,7 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'people',
-    label: 'PEOPLE',
+    label: 'People',
     items: [
       { to: '/admin/users', label: 'Users', icon: Users, permission: 'users.read' },
       { to: '/admin/recovery', label: 'Account Recovery', icon: KeyRound, permission: 'support.read', badgeKey: 'pendingRecoveryRequests' },
@@ -85,17 +85,17 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'academics',
-    label: 'ACADEMICS',
+    label: 'Academics',
     items: [
       { to: '/admin/certificates', label: 'Certificates', icon: Award, permission: 'certificates.read' },
-      { to: '/admin/corrections', label: 'Correction Requests', icon: FileEdit, permission: 'certificates.read', badgeKey: 'pendingCorrections' },
+      { to: '/admin/corrections', label: 'Corrections', icon: FileEdit, permission: 'certificates.read', badgeKey: 'pendingCorrections' },
       { to: '/admin/examinations', label: 'Examinations', icon: ClipboardCheck, permission: 'examinations.read' },
       { to: '/admin/content', label: 'Learning Content', icon: BookOpen, permission: 'content.read' },
     ],
   },
   {
     id: 'communication',
-    label: 'COMMUNICATION',
+    label: 'Communication',
     items: [
       { to: '/admin/support', label: 'Support', icon: MessageSquare, permission: 'support.read', badgeKey: 'openSupportTickets' },
       { to: '/admin/notifications', label: 'Notifications', icon: Send, permission: 'notifications.read' },
@@ -104,7 +104,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'operations',
-    label: 'OPERATIONS',
+    label: 'Operations',
     items: [
       { to: '/admin/ai', label: 'Bitty AI', icon: Sparkles, permission: 'system.read' },
       { to: '/admin/python', label: 'Python Runtime', icon: Terminal, permission: 'system.read' },
@@ -113,7 +113,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'system',
-    label: 'SYSTEM',
+    label: 'System',
     items: [
       { to: '/admin/platform', label: 'Platform Controls', icon: SlidersHorizontal, permission: 'system.read' },
       { to: '/admin/security', label: 'Security', icon: ShieldAlert, permission: 'audit.read' },
@@ -220,7 +220,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  useLiveRefresh('certificate support users account', loadNotifications, 90);
+  useLiveRefresh('certificate support users account billing', loadNotifications, 90);
 
   useEffect(() => {
     void loadNotifications();
@@ -302,7 +302,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => toggleGroup(group.id)}
-                className="w-full flex items-center justify-between px-3 mb-1.5 text-[10px] font-mono font-semibold tracking-wider text-[#5C5A76] hover:text-[#141329] cursor-pointer"
+                className="w-full flex items-center justify-between px-2.5 mb-1 text-[11px] font-medium text-[#7D7A94] hover:text-[#141329] cursor-pointer"
               >
                 <span>{group.label}</span>
                 {isMobile ? null : isGroupClosed ? (
@@ -324,21 +324,21 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
                       onClick={() => isMobile && setMobileDrawerOpen(false)}
                       title={collapsed && !isMobile ? item.label : undefined}
                       className={({ isActive }) =>
-                        `flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-colors ${
+                        `flex items-center gap-2.5 px-2.5 py-[7px] rounded-lg text-[13px] transition-colors ${
                           collapsed && !isMobile ? 'justify-center' : ''
                         } ${
                           isActive
-                            ? 'bg-[#F1EDFF] text-[#522EE0] border border-[#CBC4E3]'
-                            : 'text-[#363450] hover:bg-[#F5F2FB] hover:text-[#141329] border border-transparent'
+                            ? 'bg-[#F1EEFF] text-[#4C2DD8] font-semibold'
+                            : 'text-[#45425C] font-medium hover:bg-[#F5F4F8] hover:text-[#141329]'
                         }`
                       }
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="w-[15px] h-[15px] shrink-0" />
                       {(!collapsed || isMobile) && (
                         <>
                           <span className="truncate flex-1">{item.label}</span>
                           {badge > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-[#6842FA] text-white text-[10px] font-mono font-semibold leading-none">
+                            <span className="px-1.5 py-0.5 rounded-md bg-[#5B38F5] text-white text-[10px] font-medium tabular-nums leading-none">
                               {badge > 99 ? '99+' : badge}
                             </span>
                           )}
@@ -356,29 +356,26 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-[#FCFAF6] text-[#141329] flex flex-col lg:flex-row overflow-x-clip">
+    <div className="min-h-screen bg-[#F7F6FB] text-[#141329] flex flex-col lg:flex-row overflow-x-clip">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen bg-white border-r border-[#E4E0F0] transition-[width] duration-200 shrink-0 z-30 ${
-          collapsed ? 'w-[76px]' : 'w-[258px]'
+        className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen bg-white border-r border-[#E6E4EE] transition-[width] duration-200 shrink-0 z-30 ${
+          collapsed ? 'w-[72px]' : 'w-[244px]'
         }`}
         aria-label="Admin navigation"
       >
-        <div className="h-16 px-4 border-b border-[#E4E0F0] flex items-center justify-between gap-2">
+        <div className="h-14 px-4 border-b border-[#E6E4EE] flex items-center justify-between gap-2">
           <Link
             to="/admin/dashboard"
             className={`flex items-center gap-2.5 min-w-0 ${collapsed ? 'justify-center w-full' : ''}`}
           >
-            <BittyMascot expression="happy" size={28} />
+            <BittyMascot expression="happy" size={26} />
             {!collapsed && (
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-[15px] tracking-tight text-[#141329]">Learnbit</span>
-                  <span className="text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-[#F1EDFF] text-[#522EE0] border border-[#CBC4E3]">
-                    Admin
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#5C5A76] truncate">Operations Console</p>
+              <div className="min-w-0 leading-tight">
+                <span className="block font-semibold text-[14px] tracking-tight text-[#141329] truncate">
+                  Learnbit
+                </span>
+                <span className="block text-[11px] text-[#7D7A94] truncate">Admin Console</span>
               </div>
             )}
           </Link>
@@ -388,7 +385,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
               onClick={handleToggleCollapse}
               title="Collapse sidebar"
               aria-label="Collapse sidebar"
-              className="p-1.5 rounded-lg text-[#5C5A76] hover:text-[#141329] hover:bg-[#F5F2FB] transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[#7D7A94] hover:text-[#141329] hover:bg-[#F5F4F8] transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -435,35 +432,35 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur border-b border-[#E4E0F0] px-4 sm:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-20 h-14 bg-white/95 backdrop-blur border-b border-[#E6E4EE] px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 -ml-2 rounded-xl text-[#363450] hover:bg-[#F5F2FB] cursor-pointer"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-[#45425C] hover:bg-[#F5F4F8] cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
-              <Link to="/admin/dashboard" className="text-[#5C5A76] hover:text-[#141329] hidden sm:inline">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] min-w-0">
+              <Link to="/admin/dashboard" className="text-[#7D7A94] hover:text-[#141329] hidden sm:inline">
                 Admin
               </Link>
-              <span className="text-[#CBC4E3] hidden sm:inline">/</span>
+              <span className="text-[#CBC7DB] hidden sm:inline">/</span>
               <span className="font-semibold text-[#141329] truncate">{currentBreadcrumb}</span>
             </nav>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#F5F2FB] hover:bg-[#E4E0F0]/70 border border-[#E4E0F0] text-[#5C5A76] text-xs font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#F5F4F8] hover:bg-[#ECEAF3] text-[#64617A] text-[12px] font-medium transition-colors cursor-pointer"
               aria-label="Open quick search"
             >
-              <Search className="w-3.5 h-3.5 text-[#522EE0]" />
-              <span className="hidden md:inline">Search…</span>
-              <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E4E0F0] text-[#5C5A76]">
+              <Search className="w-3.5 h-3.5 text-[#5B38F5]" />
+              <span className="hidden md:inline">Search</span>
+              <kbd className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-white text-[#7D7A94] border border-[#E6E4EE]">
                 ⌘K
               </kbd>
             </button>
@@ -567,7 +564,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6 pb-24 lg:pb-8 min-w-0">
+        <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 min-w-0">
           {children}
         </main>
       </div>

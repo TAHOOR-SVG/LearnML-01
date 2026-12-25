@@ -42,7 +42,6 @@ import {
 import {
   FileBlobBackend,
   MemoryBlobBackend,
-  NetlifyBlobsBackend,
   StorageUnavailableError,
   hasExplicitNetlifyBlobsEnv,
   isProductionDurableRequired,
@@ -51,6 +50,7 @@ import {
   type LegacyPersistedShapeV1,
   type StoragePersistenceMode,
 } from './blobAdapter';
+import { createProductionDurableBackend } from './firestoreBlobBackend';
 
 export interface StoredCertificate {
   certificateId: string;
@@ -228,7 +228,7 @@ function selectDefaultBackend(options?: {
   }
 
   if (prodRequired || hasExplicitNetlifyBlobsEnv()) {
-    return new NetlifyBlobsBackend({ storeName: resolveBlobStoreName() });
+    return createProductionDurableBackend();
   }
 
   return new FileBlobBackend(DEFAULT_DEV_STORE_FILE, 'learnbit-cert-dev');
@@ -1781,6 +1781,111 @@ export class CertificationStore {
     const cert = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId));
     if (!cert || cert.isSample) return null;
     return cert;
+  }
+
+  /**
+   * Scans all durable cert/* and cert-owner/* records and safely repairs missing
+   * user-certs/{uid} indexes, verify/{verificationId} lookups, and owner locks.
+   * Strictly UID-bound: never mints new credentials and never matches by name/email.
+   */
+  async reconcileAllHistoricalCertificates(): Promise<{
+    scannedCerts: number;
+    scannedOwnerLocks: number;
+    repairedUserIndexes: number;
+    repairedVerifyLinks: number;
+    repairedOwnerLocks: number;
+    affectedUids: string[];
+  }> {
+    const [certKeys, ownerKeys] = await Promise.all([
+      this.backend.list('cert/').catch(() => [] as string[]),
+      this.backend.list('cert-owner/').catch(() => [] as string[]),
+    ]);
+
+    let repairedUserIndexes = 0;
+    let repairedVerifyLinks = 0;
+    let repairedOwnerLocks = 0;
+    const affectedUids = new Set<string>();
+    const certsByUid = new Map<string, StoredCertificate[]>();
+
+    // First recover any owner lock whose cert/* or user-certs/* write was interrupted
+    for (const oKey of ownerKeys) {
+      const owner = await this.backend.getJSON<Partial<CertOwnerLockRecord>>(oKey).catch(() => null);
+      if (!owner || !owner.uid || !owner.initialCertificate) continue;
+      const courseId = owner.courseId || ML_FOUNDATIONS_COURSE_ID;
+      const cleanId = owner.initialCertificate.certificateId?.trim().toUpperCase();
+      if (!cleanId) continue;
+      const existingCert = await this.backend.getJSON<StoredCertificate>(this.certKey(cleanId)).catch(() => null);
+      if (!existingCert) {
+        await this.reconcileOwnerLock(owner as CertOwnerLockRecord, owner.uid, courseId);
+        repairedOwnerLocks += 1;
+        affectedUids.add(owner.uid);
+      }
+    }
+
+    // Re-list cert/ in case owner lock recovery wrote new cert records
+    const allCertKeys = Array.from(
+      new Set([...certKeys, ...(await this.backend.list('cert/').catch(() => [] as string[]))]),
+    );
+    for (const key of allCertKeys) {
+      const cert = await this.backend.getJSON<StoredCertificate>(key).catch(() => null);
+      if (!cert || cert.isSample || !cert.uid || !cert.certificateId) continue;
+      const list = certsByUid.get(cert.uid) || [];
+      list.push(cert);
+      certsByUid.set(cert.uid, list);
+
+      // Ensure verify/{verificationId} lookup exists
+      if (cert.verificationId) {
+        const vKey = this.verifyKey(cert.verificationId);
+        const existingVerify = await this.backend.getJSON<Record<string, unknown>>(vKey).catch(() => null);
+        if (!existingVerify) {
+          await this.backend.setJSON(vKey, {
+            certificateId: cert.certificateId,
+            verificationId: cert.verificationId,
+            uid: cert.uid,
+            courseId: cert.courseId,
+            status: cert.status,
+          });
+          repairedVerifyLinks += 1;
+          affectedUids.add(cert.uid);
+        }
+      }
+    }
+
+    // Ensure every certificate holder's user-certs/{uid} index contains all owned certificate IDs
+    for (const [uid, owned] of certsByUid.entries()) {
+      const indexKey = this.userCertsKey(uid);
+      const current = await this.backend.getJSON<UserCertsIndex>(indexKey).catch(() => null);
+      const existingIds = new Set(current?.certificateIds || []);
+      let missing = false;
+      for (const c of owned) {
+        if (!existingIds.has(c.certificateId)) {
+          existingIds.add(c.certificateId);
+          missing = true;
+        }
+      }
+      if (missing) {
+        await this.updateWithCas<UserCertsIndex, void>(indexKey, (latest) => {
+          const merged = new Set(latest?.certificateIds || []);
+          for (const c of owned) merged.add(c.certificateId);
+          return {
+            next: { uid, certificateIds: Array.from(merged), updatedAt: new Date().toISOString() },
+            value: undefined,
+            changed: true,
+          };
+        });
+        repairedUserIndexes += 1;
+        affectedUids.add(uid);
+      }
+    }
+
+    return {
+      scannedCerts: allCertKeys.length,
+      scannedOwnerLocks: ownerKeys.length,
+      repairedUserIndexes,
+      repairedVerifyLinks,
+      repairedOwnerLocks,
+      affectedUids: Array.from(affectedUids),
+    };
   }
 
   async updateScoreVisibility(uid: string, certificateId: string, showScorePublicly: boolean) {

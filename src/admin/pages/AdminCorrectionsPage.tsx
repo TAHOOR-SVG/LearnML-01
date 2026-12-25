@@ -1,7 +1,7 @@
-import { useLiveRefresh } from '../../services/liveRefresh';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, MessageSquare, RefreshCw, XCircle } from 'lucide-react';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import {
   approveAdminCorrection,
   fetchAdminCorrections,
@@ -10,6 +10,15 @@ import {
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { ConfirmActionModal, StatusBadge, StatusTimeline } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_DANGER,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { AdminCorrectionRequestItem } from '../../server/admin/adminTypes';
 
 const STATUS_TABS = ['all', 'pending', 'information_required', 'approved', 'rejected', 'withdrawn'] as const;
@@ -36,7 +45,7 @@ export function AdminCorrectionsPage() {
     window.setTimeout(() => setToast(null), 4500);
   };
 
-  const load = useCallback(async (background=false) => {
+  const load = useCallback(async (background = false) => {
     if (!background) setLoading(true);
     setError(null);
     try {
@@ -96,67 +105,59 @@ export function AdminCorrectionsPage() {
   const actionable = (s: string) => ['pending', 'in_review', 'information_required', 'failed_retryable'].includes(s);
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-6">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Name Corrections</h1>
-          <p className="text-sm text-[#5C5A76] mt-0.5">
-            Compare requested names side by side. Approvals atomically supersede the old credential while preserving the original achievement date.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
-      </div>
-
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setStatusFilter(tab)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap cursor-pointer ${
-              statusFilter === tab
-                ? 'bg-[#6842FA] text-white'
-                : 'bg-white text-[#363450] border border-[#E4E0F0] hover:bg-[#F5F2FB]'
-            }`}
-          >
-            {tab.replace(/_/g, ' ')}
+      <AdminPageHeader
+        title="Corrections"
+        description="Review certificate name correction requests. Approvals atomically supersede the previous credential while preserving the original achievement date."
+        actions={
+          <button type="button" onClick={() => void load()} className={ADMIN_BTN_SECONDARY}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
           </button>
-        ))}
+        }
+      />
+
+      <div className="border-b border-[#E6E4EE] overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-5 min-w-max">
+          {STATUS_TABS.map((tab) => {
+            const active = statusFilter === tab;
+            const label = tab.replace(/_/g, ' ');
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`pb-2.5 text-[13px] font-medium capitalize border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'border-[#5B38F5] text-[#141329]'
+                    : 'border-transparent text-[#64617A] hover:text-[#141329]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-[#FDECF3] border border-[#F5C6D6] text-xs text-[#9F1239]">{error}</div>
+        <div role="alert" className="px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B91C1C]">
+          {error}
+        </div>
       )}
 
       {loading ? (
-        <div className="h-64 rounded-2xl bg-white border border-[#E4E0F0] animate-pulse" />
+        <div className={`${ADMIN_SURFACE} h-64 animate-pulse bg-[#FAF9FC]`} />
       ) : requests.length === 0 ? (
-        <div className="bg-white border border-[#E4E0F0] rounded-2xl p-12 text-center text-sm text-[#5C5A76]">
+        <div className={`${ADMIN_SURFACE} p-12 text-center text-[13px] text-[#7D7A94]`}>
           No correction requests found in this view.
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Request List */}
-          <div className="lg:col-span-5 bg-white border border-[#E4E0F0] rounded-2xl divide-y divide-[#E4E0F0] overflow-hidden self-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* List */}
+          <div className={`lg:col-span-5 ${ADMIN_SURFACE} divide-y divide-[#EFEDF5] overflow-hidden`}>
             {requests.map((r) => {
               const isSelected = selected?.requestId === r.requestId;
               return (
@@ -164,70 +165,73 @@ export function AdminCorrectionsPage() {
                   key={r.requestId}
                   type="button"
                   onClick={() => navigate(`/admin/corrections/${encodeURIComponent(r.requestId)}`)}
-                  className={`w-full text-left p-4 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[#F1EDFF]/70' : 'hover:bg-[#FCFAF6]'
+                  className={`w-full text-left px-4 py-3.5 transition-colors cursor-pointer ${
+                    isSelected ? 'bg-[#F5F3FF]' : 'hover:bg-[#FAF9FC]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-mono text-[#5C5A76] truncate">{r.certificateId}</span>
+                    <span className="text-[12px] font-mono text-[#7D7A94] truncate">{r.certificateId}</span>
                     <StatusBadge label={r.status} />
                   </div>
-                  <div className="text-sm font-semibold text-[#141329] truncate">{r.requestedName}</div>
-                  <div className="text-xs text-[#5C5A76] truncate">Was: {r.currentName}</div>
+                  <div className="text-[13px] font-semibold text-[#141329] truncate">{r.requestedName}</div>
+                  <div className="text-[12px] text-[#7D7A94] truncate">Was: {r.currentName}</div>
                 </button>
               );
             })}
           </div>
 
           {/* Detail Inspector */}
-          <div className="lg:col-span-7 bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-5">
+          <div className={`lg:col-span-7 ${ADMIN_SURFACE} p-6 space-y-5`}>
             {!selected ? (
-              <p className="text-sm text-[#5C5A76]">Select a request to inspect details.</p>
+              <p className="text-[13px] text-[#7D7A94]">Select a request to inspect details.</p>
             ) : (
               <>
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="text-xs font-mono text-[#5C5A76]">Request {selected.requestId}</div>
+                    <div className="text-[12px] font-mono text-[#7D7A94]">{selected.requestId}</div>
                     <Link
                       to={`/admin/certificates/${encodeURIComponent(selected.certificateId)}`}
-                      className="text-sm font-bold text-[#522EE0] hover:underline"
+                      className="text-[15px] font-semibold text-[#4C2DD8] hover:underline"
                     >
-                      Certificate {selected.certificateId}
+                      {selected.certificateId}
                     </Link>
                   </div>
                   <StatusBadge label={selected.status} />
                 </div>
 
-                {/* Side-by-side Name Comparison */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-4 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0]">
-                    <div className="text-[10px] font-mono uppercase text-[#5C5A76]">Current Printed Name</div>
-                    <div className="text-base font-bold text-[#5C5A76] mt-1">{selected.currentName}</div>
+                  <div className="p-4 rounded-xl bg-[#FAF9FC] border border-[#EAE8F2]">
+                    <div className="text-[12px] text-[#7D7A94]">Current printed name</div>
+                    <div className="text-[15px] font-medium text-[#4B4863] mt-1">{selected.currentName}</div>
                   </div>
-                  <div className="p-4 rounded-xl bg-[#F3FCDD] border border-[#C9E9A8]">
-                    <div className="text-[10px] font-mono uppercase text-[#087F5B]">Requested Name</div>
-                    <div className="text-base font-bold text-[#141329] mt-1">{selected.requestedName}</div>
+                  <div className="p-4 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0]">
+                    <div className="text-[12px] text-[#047857]">Requested name</div>
+                    <div className="text-[15px] font-semibold text-[#141329] mt-1">{selected.requestedName}</div>
                   </div>
                 </div>
 
-                <div className="space-y-2 text-sm">
-                  <div className="text-xs font-semibold text-[#5C5A76]">Learner Reason</div>
-                  <p className="p-3.5 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0] text-[#363450]">{selected.reason}</p>
+                <div className="space-y-1.5">
+                  <div className="text-[12px] font-medium text-[#64617A]">Learner reason</div>
+                  <p className="p-3.5 rounded-xl bg-[#FAF9FC] border border-[#EAE8F2] text-[13px] text-[#3B3854] leading-relaxed">
+                    {selected.reason}
+                  </p>
                 </div>
 
                 {selected.studentReply && (
-                  <div className="space-y-1 text-sm">
-                    <div className="text-xs font-semibold text-[#087F5B]">Latest Student Reply</div>
-                    <p className="p-3.5 rounded-xl bg-[#F3FCDD] border border-[#C9E9A8] text-[#141329]">{selected.studentReply}</p>
+                  <div className="space-y-1.5">
+                    <div className="text-[12px] font-medium text-[#047857]">Latest student reply</div>
+                    <p className="p-3.5 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[13px] text-[#141329] leading-relaxed">
+                      {selected.studentReply}
+                    </p>
                   </div>
                 )}
 
                 {selected.newCertificateId && (
-                  <div className="p-3.5 rounded-xl bg-[#F1EDFF] border border-[#CBC4E3] text-xs text-[#363450]">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-[#F5F3FF] border border-[#DDD6FE] text-[13px] text-[#3B3854]">
                     Replacement issued:{' '}
                     <Link
                       to={`/admin/certificates/${encodeURIComponent(selected.newCertificateId)}`}
-                      className="font-mono font-bold text-[#522EE0] hover:underline"
+                      className="font-mono font-semibold text-[#4C2DD8] hover:underline"
                     >
                       {selected.newCertificateId}
                     </Link>
@@ -235,33 +239,33 @@ export function AdminCorrectionsPage() {
                 )}
 
                 {canReview && actionable(selected.status) && (
-                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E4E0F0]">
+                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#EAE8F2]">
                     <button
                       type="button"
                       onClick={() => { setActiveReq(selected); setModalMode('approve'); setModalText(''); }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer"
+                      className={ADMIN_BTN_ACCENT}
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve & Reissue
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve &amp; reissue
                     </button>
                     <button
                       type="button"
                       onClick={() => { setActiveReq(selected); setModalMode('info'); setModalText(''); }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#FFF7DA] border border-[#F3D999] text-xs font-semibold text-[#7C3A06] cursor-pointer"
+                      className={ADMIN_BTN_SECONDARY}
                     >
-                      <MessageSquare className="w-3.5 h-3.5" /> Request Info
+                      <MessageSquare className="w-3.5 h-3.5" /> Request info
                     </button>
                     <button
                       type="button"
                       onClick={() => { setActiveReq(selected); setModalMode('reject'); setModalText(''); }}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FDECF3] hover:bg-[#FAD6E4] border border-[#F5C6D6] text-xs font-semibold text-[#B91C1C] cursor-pointer"
+                      className={ADMIN_BTN_DANGER}
                     >
                       <XCircle className="w-3.5 h-3.5" /> Reject
                     </button>
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-[#E4E0F0] space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[#5C5A76]">Timeline</h3>
+                <div className="pt-3 border-t border-[#EAE8F2] space-y-3">
+                  <h3 className="text-[12px] font-medium text-[#64617A]">Activity timeline</h3>
                   <StatusTimeline entries={selected.timeline || []} />
                 </div>
               </>
@@ -275,31 +279,31 @@ export function AdminCorrectionsPage() {
         onClose={() => setModalMode(null)}
         title={
           modalMode === 'approve'
-            ? 'Approve & Reissue Certificate'
+            ? 'Approve & reissue certificate'
             : modalMode === 'info'
-              ? 'Request Additional Information'
-              : 'Reject Correction Request'
+              ? 'Request additional information'
+              : 'Reject correction request'
         }
         description={
           modalMode === 'approve'
             ? `Issues a replacement certificate for "${activeReq?.requestedName}", marks ${activeReq?.certificateId} superseded, and preserves the original achievement date.`
             : undefined
         }
-        confirmLabel={modalMode === 'approve' ? 'Approve & Reissue' : modalMode === 'info' ? 'Send Request' : 'Reject'}
+        confirmLabel={modalMode === 'approve' ? 'Approve & reissue' : modalMode === 'info' ? 'Send request' : 'Reject'}
         danger={modalMode === 'reject'}
         loading={busy}
         onConfirm={() => void handleConfirmModal()}
       >
         {modalMode !== 'approve' && (
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">
+            <span className="text-[12px] font-medium text-[#4B4863]">
               {modalMode === 'info' ? 'Message to learner' : 'Rejection reason (sent to learner)'}
             </span>
             <textarea
               rows={3}
               value={modalText}
               onChange={(e) => setModalText(e.target.value)}
-              className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+              className={ADMIN_INPUT}
             />
           </label>
         )}

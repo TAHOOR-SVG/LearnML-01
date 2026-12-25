@@ -447,7 +447,9 @@ export interface AdminAuditEvent {
     | 'CONTENT_OVERRIDE_ARCHIVED'
     | 'ADMIN_MEMBER_ADDED'
     | 'ADMIN_MEMBER_UPDATED'
-    | 'ADMIN_MEMBER_REVOKED';
+    | 'ADMIN_MEMBER_REVOKED'
+    | 'STORAGE_MIGRATION_EXECUTED'
+    | 'CERTIFICATES_RECONCILED';
   targetType:
     | 'user'
     | 'system'

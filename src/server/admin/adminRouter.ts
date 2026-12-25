@@ -16,7 +16,18 @@ import {
 import { defaultPasswordResetSender, type PasswordResetSender } from './recoveryService';
 import { defaultCertStore, type CertificationStore } from '../certStore';
 import { defaultQuotaStore, type QuotaStore } from '../quotaStore';
-import { isStorageUnavailableError } from '../blobAdapter';
+import {
+  NetlifyBlobsBackend,
+  hasExplicitNetlifyBlobsEnv,
+  isStorageUnavailableError,
+  resolveBlobStoreName,
+} from '../blobAdapter';
+import { cloudEnabled } from './cloudDirectory';
+import {
+  DualReadMigrationBackend,
+  FirestoreBlobBackend,
+  migrateLegacyToFirestore,
+} from '../firestoreBlobBackend';
 import { ML_FOUNDATIONS_COURSE_ID, resolvePublicSiteUrl } from '../exam/programs';
 import { generateCertificatePdfBuffer } from '../exam/certificatePdf';
 import {
@@ -749,6 +760,98 @@ export function createAdminRouter(
     },
   );
 
+  router.get(
+    '/system/storage-status',
+    requirePerm('system.read', adminStore),
+    async (_req: Request, res: Response) => {
+      try {
+        const adminBackend = adminStore.getBackend();
+        const certBackend = certStore.getBackend();
+        return res.json({
+          adminMode: adminBackend.mode,
+          adminStoreName: adminBackend.storeName,
+          certMode: certBackend.mode,
+          certStoreName: certBackend.storeName,
+          dualReadBridgeActive:
+            adminBackend instanceof DualReadMigrationBackend ||
+            certBackend instanceof DualReadMigrationBackend,
+          firestoreConfigured: cloudEnabled(),
+          netlifyBlobsConfigured: hasExplicitNetlifyBlobsEnv(),
+          legacyStoreName: process.env.LEARNBIT_LEGACY_BLOBS_STORE?.trim() || resolveBlobStoreName(),
+        });
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Unable to inspect storage status.', 'storage_status_failed');
+      }
+    },
+  );
+
+  router.post(
+    '/system/migrate-storage',
+    requirePerm('system.manage', adminStore),
+    async (req: Request, res: Response) => {
+      const actor = (req as AdminAuthedRequest).adminPrincipal;
+      if (actor?.membership.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+          error: 'Super Admin access is required to run storage migration.',
+          code: 'forbidden',
+        });
+      }
+      try {
+        const dryRun = req.body?.dryRun !== false;
+        const prefix = typeof req.body?.prefix === 'string' ? req.body.prefix.trim().slice(0, 64) : undefined;
+        const limit =
+          typeof req.body?.limit === 'number' && Number.isFinite(req.body.limit)
+            ? Math.max(1, Math.min(2000, Math.floor(req.body.limit)))
+            : 500;
+        if (!cloudEnabled()) {
+          return res.status(400).json({
+            error: 'Configure FIREBASE_SERVICE_ACCOUNT_JSON before migrating records to Firestore.',
+            code: 'firestore_not_configured',
+          });
+        }
+        if (!hasExplicitNetlifyBlobsEnv()) {
+          return res.status(400).json({
+            error: 'Legacy Netlify Blobs environment credentials are not available in this runtime.',
+            code: 'blobs_not_configured',
+          });
+        }
+        const adminBackend = adminStore.getBackend();
+        const primary =
+          adminBackend instanceof DualReadMigrationBackend
+            ? adminBackend.primary
+            : adminBackend instanceof FirestoreBlobBackend
+              ? adminBackend
+              : new FirestoreBlobBackend();
+        const legacy = new NetlifyBlobsBackend({
+          storeName: process.env.LEARNBIT_LEGACY_BLOBS_STORE?.trim() || resolveBlobStoreName(),
+        });
+        const report = await migrateLegacyToFirestore(primary, legacy, { dryRun, prefix, limit });
+        if (!dryRun) {
+          void adminStore.logAuditEvent({
+            timestamp: new Date().toISOString(),
+            actorUid: actor.membership.uid,
+            actorEmail: actor.email || '',
+            actorRole: actor.membership.role,
+            action: 'STORAGE_MIGRATION_EXECUTED',
+            targetType: 'system',
+            targetId: primary.storeName,
+            outcome: report.failed === 0 ? 'SUCCESS' : 'ERROR',
+            metadata: {
+              scanned: report.scanned,
+              migrated: report.migrated,
+              skippedExisting: report.skippedExisting,
+              failed: report.failed,
+              prefix: report.prefix,
+            },
+          });
+        }
+        return res.json(report);
+      } catch (err) {
+        return sendAdminRouteError(res, err, 500, 'Storage migration failed.', 'migration_failed');
+      }
+    },
+  );
+
   // ------------------------------------------------------------------
   // PLATFORM SETTINGS (Protected by granular permissions)
   // ------------------------------------------------------------------
@@ -1121,6 +1224,60 @@ export function createAdminRouter(
         return res.json(result);
       } catch (err) {
         return sendAdminRouteError(res, err, 500, 'Failed to load certificates.', 'certs_load_error');
+      }
+    },
+  );
+
+  router.post(
+    '/certificates/reconcile',
+    requirePerm('system.manage', adminStore),
+    async (req: Request, res: Response) => {
+      try {
+        const actor = getActorMeta(req);
+        if (actor.role !== 'SUPER_ADMIN') {
+          return res.status(403).json({
+            error: 'Only Super Admin can run historical certificate reconciliation.',
+            code: 'forbidden',
+          });
+        }
+        const report = await certStore.reconcileAllHistoricalCertificates();
+        await adminStore.logAuditEvent({
+          timestamp: new Date().toISOString(),
+          actorUid: actor.uid,
+          actorEmail: actor.email || '',
+          actorRole: actor.role as AdminRole,
+          action: 'CERTIFICATES_RECONCILED',
+          targetType: 'certificate',
+          targetId: 'all',
+          outcome: 'SUCCESS',
+          metadata: {
+            scannedCerts: report.scannedCerts,
+            scannedOwnerLocks: report.scannedOwnerLocks,
+            repairedUserIndexes: report.repairedUserIndexes,
+            repairedVerifyLinks: report.repairedVerifyLinks,
+            repairedOwnerLocks: report.repairedOwnerLocks,
+            affectedUsers: report.affectedUids.length,
+          },
+        });
+        // Trigger real-time refresh for admin & affected students
+        if (report.affectedUids.length > 0) {
+          await adminStore.signalStaff('certificate').catch(() => undefined);
+          try {
+            const { signalChange } = await import('./cloudDirectory');
+            await signalChange(report.affectedUids, 'certificate', false);
+          } catch {
+            // Non-blocking live signal
+          }
+        }
+        return res.json({ ok: true, ...report });
+      } catch (err) {
+        return sendAdminRouteError(
+          res,
+          err,
+          500,
+          err instanceof Error ? err.message : 'Certificate reconciliation failed.',
+          'certs_reconcile_error',
+        );
       }
     },
   );

@@ -41,6 +41,7 @@ import {
   updateAdminUserProfile,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import {
   ActionDrawer,
   ConfirmActionModal,
@@ -190,6 +191,8 @@ export function AdminUserDetailPage() {
   useEffect(() => {
     void loadDetail();
   }, [loadDetail]);
+
+  useLiveRefresh('users account certificate examination support billing', loadDetail, 90);
 
   const copyText = (val: string, key: string) => {
     void navigator.clipboard?.writeText(val);

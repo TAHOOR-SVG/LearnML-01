@@ -6,20 +6,30 @@ import {
   updateAdminPlatformSettings,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
-import { ConfirmActionModal, StatusBadge } from '../components/AdminActionPrimitives';
+import { useLiveRefresh } from '../../services/liveRefresh';
+import { ConfirmActionModal } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SELECT,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { PlatformSettings } from '../../server/admin/adminTypes';
 
 const TOGGLE_DEFS: Array<{ key: keyof PlatformSettings; label: string; description: string }> = [
-  { key: 'allowRegistrations', label: 'Student Registrations', description: 'Allow new learners to sign up for accounts.' },
-  { key: 'allowExaminations', label: 'Certification Examinations', description: 'Allow learners to start new formal exam attempts.' },
-  { key: 'allowCertIssuance', label: 'Certificate Issuance', description: 'Allow newly passed learners to generate certificates.' },
-  { key: 'allowCorrections', label: 'Name Correction Requests', description: 'Allow learners to submit certificate name corrections.' },
-  { key: 'allowSupportRequests', label: 'Support Ticket Creation', description: 'Allow learners to open new help desk tickets.' },
-  { key: 'allowAiTutor', label: 'Ask Bitty AI Tutor', description: 'Enable Ask Bitty conversational tutoring endpoints.' },
-  { key: 'allowPracticeGeneration', label: 'Practice Quiz Generation', description: 'Enable AI-assisted practice quiz generation.' },
-  { key: 'allowMockInterviews', label: 'Mock Interviews', description: 'Enable interactive mock interview sessions.' },
-  { key: 'allowPythonWorkspace', label: 'Python Workspace', description: 'Enable the in-browser Pyodide coding workspace.' },
-  { key: 'allowContentOverrides', label: 'Curriculum Content Overrides', description: 'Serve published admin lesson overrides to learners.' },
+  { key: 'allowRegistrations', label: 'Student registrations', description: 'Allow new learners to sign up for accounts.' },
+  { key: 'allowExaminations', label: 'Certification examinations', description: 'Allow learners to start new formal exam attempts.' },
+  { key: 'allowCertIssuance', label: 'Certificate issuance', description: 'Allow newly passed learners to generate certificates.' },
+  { key: 'allowCorrections', label: 'Name correction requests', description: 'Allow learners to submit certificate name corrections.' },
+  { key: 'allowSupportRequests', label: 'Support ticket creation', description: 'Allow learners to open new help desk tickets.' },
+  { key: 'allowAiTutor', label: 'Ask Bitty AI tutor', description: 'Enable Ask Bitty conversational tutoring endpoints.' },
+  { key: 'allowPracticeGeneration', label: 'Practice quiz generation', description: 'Enable AI-assisted practice quiz generation.' },
+  { key: 'allowMockInterviews', label: 'Mock interviews', description: 'Enable interactive mock interview sessions.' },
+  { key: 'allowPythonWorkspace', label: 'Python workspace', description: 'Enable the in-browser Pyodide coding workspace.' },
+  { key: 'allowContentOverrides', label: 'Curriculum content overrides', description: 'Serve published admin lesson overrides to learners.' },
 ];
 
 export function AdminPlatformControlsPage() {
@@ -52,6 +62,8 @@ export function AdminPlatformControlsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('platform', load, 120);
 
   const handleSave = async () => {
     if (!settings) return;
@@ -97,122 +109,108 @@ export function AdminPlatformControlsPage() {
   };
 
   if (loading || !settings) {
-    return <div className="h-64 rounded-2xl bg-white border border-[#E4E0F0] animate-pulse" />;
+    return <div className={`${ADMIN_SURFACE} h-64 animate-pulse bg-[#FAF9FC]`} />;
   }
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-6">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Platform Controls</h1>
-            <StatusBadge label={`v${settings.version ?? 1}`} tone="violet" />
-          </div>
-          <p className="text-sm text-[#5C5A76] mt-0.5">
-            Runtime feature controls and maintenance banner. Public certificate verification and existing PDF downloads stay online even during maintenance.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" /> Refresh
-          </button>
-          {canEdit && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleSave()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" /> {busy ? 'Saving…' : 'Save Changes'}
+      <AdminPageHeader
+        title="Platform controls"
+        description={`Runtime feature switches and maintenance banner (v${settings.version ?? 1}). Certificate verification and existing PDF downloads stay online during maintenance.`}
+        actions={
+          <>
+            <button type="button" onClick={() => void load()} className={ADMIN_BTN_SECONDARY}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
-          )}
-        </div>
-      </div>
+            {canEdit && (
+              <button type="button" disabled={busy} onClick={() => void handleSave()} className={ADMIN_BTN_ACCENT}>
+                <Save className="w-3.5 h-3.5" /> {busy ? 'Saving…' : 'Save changes'}
+              </button>
+            )}
+          </>
+        }
+      />
 
-      {/* Maintenance Mode Card */}
-      <div className={`rounded-2xl border p-6 space-y-4 ${settings.maintenanceMode ? 'bg-[#FFF7DA] border-[#F3D999]' : 'bg-white border-[#E4E0F0]'}`}>
+      {/* Maintenance Mode */}
+      <section
+        className={`rounded-xl border p-5 space-y-4 ${
+          settings.maintenanceMode ? 'bg-[#FFFBEB] border-[#FDE68A]' : 'bg-white border-[#E6E4EE]'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className={`w-5 h-5 ${settings.maintenanceMode ? 'text-[#7C3A06]' : 'text-[#522EE0]'}`} />
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className={`w-4 h-4 mt-0.5 ${settings.maintenanceMode ? 'text-[#B45309]' : 'text-[#5B38F5]'}`} />
             <div>
-              <h2 className="text-sm font-bold text-[#141329]">Maintenance Mode</h2>
-              <p className="text-xs text-[#5C5A76]">Blocks new write-heavy operations while preserving verification and admin access.</p>
+              <h2 className="text-[14px] font-semibold text-[#141329]">Maintenance mode</h2>
+              <p className="text-[12px] text-[#64617A] mt-0.5">
+                Pauses write-heavy operations while keeping verification and admin access online.
+              </p>
             </div>
           </div>
-          <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#141329]">
+          <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] font-medium text-[#141329]">
             <input
               type="checkbox"
               disabled={!canEdit}
               checked={settings.maintenanceMode}
               onChange={(e) => setSettings((s) => (s ? { ...s, maintenanceMode: e.target.checked } : s))}
-              className="w-4 h-4 accent-[#6842FA]"
+              className="w-4 h-4 accent-[#5B38F5]"
             />
             {settings.maintenanceMode ? 'Enabled' : 'Disabled'}
           </label>
         </div>
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#363450]">Maintenance Banner Message</span>
+          <span className="text-[12px] font-medium text-[#64617A]">Banner message</span>
           <input
             type="text"
             disabled={!canEdit}
             value={settings.maintenanceMessage}
             onChange={(e) => setSettings((s) => (s ? { ...s, maintenanceMessage: e.target.value } : s))}
-            className="w-full rounded-xl bg-white border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+            className={ADMIN_INPUT}
           />
         </label>
-      </div>
+      </section>
 
-      {/* Feature Toggles Grid */}
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-4">
-        <h2 className="text-sm font-bold text-[#141329]">Feature Availability Controls</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {TOGGLE_DEFS.map((t) => {
+      {/* Feature Availability */}
+      <section className={`${ADMIN_SURFACE} overflow-hidden`}>
+        <div className="px-5 py-3.5 border-b border-[#EAE8F2] bg-[#FAF9FC]">
+          <h2 className="text-[14px] font-semibold text-[#141329]">Feature availability</h2>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#EFEDF5]">
+          {TOGGLE_DEFS.map((t, idx) => {
             const val = settings[t.key];
             const checked = val === undefined ? true : Boolean(val);
             return (
               <label
                 key={t.key}
-                className="flex items-start justify-between gap-3 p-4 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0] cursor-pointer"
+                className={`flex items-start justify-between gap-4 px-5 py-4 hover:bg-[#FAF9FC] transition-colors cursor-pointer ${
+                  idx >= 2 ? 'md:border-t md:border-[#EFEDF5]' : ''
+                }`}
               >
                 <div>
-                  <div className="text-sm font-semibold text-[#141329]">{t.label}</div>
-                  <div className="text-xs text-[#5C5A76] mt-0.5">{t.description}</div>
+                  <div className="text-[13px] font-medium text-[#141329]">{t.label}</div>
+                  <div className="text-[12px] text-[#7D7A94] mt-0.5">{t.description}</div>
                 </div>
                 <input
                   type="checkbox"
                   disabled={!canEdit}
                   checked={checked}
                   onChange={(e) => setSettings((s) => (s ? { ...s, [t.key]: e.target.checked } : s))}
-                  className="mt-1 w-4 h-4 accent-[#6842FA] shrink-0"
+                  className="mt-1 w-4 h-4 accent-[#5B38F5] shrink-0"
                 />
               </label>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* Quick Global Banner */}
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-4">
+      {/* Status Banner */}
+      <section className={`${ADMIN_SURFACE} p-5 space-y-4`}>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-[#141329]">Platform Status Banner</h2>
-          <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#141329] cursor-pointer">
+          <h2 className="text-[14px] font-semibold text-[#141329]">Platform status banner</h2>
+          <label className="inline-flex items-center gap-2 text-[13px] font-medium text-[#141329] cursor-pointer">
             <input
               type="checkbox"
               disabled={!canEdit}
@@ -220,14 +218,14 @@ export function AdminPlatformControlsPage() {
               onChange={(e) =>
                 setSettings((s) => (s ? { ...s, announcement: { ...s.announcement, active: e.target.checked } } : s))
               }
-              className="w-4 h-4 accent-[#6842FA]"
+              className="w-4 h-4 accent-[#5B38F5]"
             />
             Active
           </label>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <label className="md:col-span-2 block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">Message</span>
+            <span className="text-[12px] font-medium text-[#64617A]">Message</span>
             <input
               type="text"
               disabled={!canEdit}
@@ -235,11 +233,11 @@ export function AdminPlatformControlsPage() {
               onChange={(e) =>
                 setSettings((s) => (s ? { ...s, announcement: { ...s.announcement, message: e.target.value } } : s))
               }
-              className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+              className={ADMIN_INPUT}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-semibold text-[#363450]">Severity</span>
+            <span className="text-[12px] font-medium text-[#64617A]">Severity</span>
             <select
               disabled={!canEdit}
               value={settings.announcement.level}
@@ -250,7 +248,7 @@ export function AdminPlatformControlsPage() {
                     : s,
                 )
               }
-              className="w-full rounded-xl border border-[#CBC4E3] bg-white px-3 py-2 text-sm text-[#141329]"
+              className={`${ADMIN_SELECT} w-full`}
             >
               <option value="info">Info</option>
               <option value="warning">Warning</option>
@@ -258,45 +256,45 @@ export function AdminPlatformControlsPage() {
             </select>
           </label>
         </div>
-      </div>
+      </section>
 
-      {/* Version History & Rollback */}
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-3">
-        <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#141329]">
-          <History className="w-4 h-4 text-[#522EE0]" /> Configuration Version History
+      {/* Version History */}
+      <section className={`${ADMIN_SURFACE} overflow-hidden`}>
+        <div className="px-5 py-3.5 border-b border-[#EAE8F2] bg-[#FAF9FC] flex items-center gap-2 text-[14px] font-semibold text-[#141329]">
+          <History className="w-4 h-4 text-[#5B38F5]" /> Version history
         </div>
         {!settings.history || settings.history.length === 0 ? (
-          <p className="text-xs text-[#5C5A76]">Previous configuration snapshots will appear here after your next update.</p>
+          <p className="p-5 text-[13px] text-[#7D7A94]">Previous snapshots will appear here after your next save.</p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-[#EFEDF5]">
             {[...settings.history].reverse().map((h) => (
-              <div key={h.version} className="p-3 rounded-xl bg-[#FCFAF6] border border-[#E4E0F0] flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div>
-                  <span className="font-mono font-bold text-[#141329]">v{h.version}</span>
-                  <span className="mx-2 text-[#5C5A76]">·</span>
-                  <span className="font-mono text-[#5C5A76]">{new Date(h.updatedAt).toLocaleString('en-IN')}</span>
+              <div key={h.version} className="px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                <div className="tabular-nums">
+                  <span className="font-semibold text-[#141329]">v{h.version}</span>
+                  <span className="mx-2 text-[#A4A1B8]">·</span>
+                  <span className="text-[#64617A]">{new Date(h.updatedAt).toLocaleString('en-IN')}</span>
                 </div>
                 {canEdit && (
                   <button
                     type="button"
                     onClick={() => setRestoreVersion(h.version)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-[#F1EDFF] border border-[#CBC4E3] text-[#522EE0] font-semibold cursor-pointer"
+                    className={ADMIN_BTN_SECONDARY}
                   >
-                    <RotateCcw className="w-3 h-3" /> Rollback
+                    <RotateCcw className="w-3.5 h-3.5" /> Rollback
                   </button>
                 )}
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       <ConfirmActionModal
         open={restoreVersion !== null}
         onClose={() => setRestoreVersion(null)}
-        title={`Restore Configuration v${restoreVersion}?`}
+        title={`Restore configuration v${restoreVersion}?`}
         description="Creates a new audited version using the selected snapshot's feature toggles and banner settings."
-        confirmLabel="Restore Snapshot"
+        confirmLabel="Restore snapshot"
         loading={busy}
         onConfirm={() => void handleRestore()}
       />

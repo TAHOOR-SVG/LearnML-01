@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchAdminAuditLogs } from '../services/adminApi';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import type { AdminAuditEvent } from '../../server/admin/adminTypes';
 
 export function AdminAuditPage() {
@@ -56,6 +57,8 @@ export function AdminAuditPage() {
   useEffect(() => {
     void loadAudit();
   }, [loadAudit]);
+
+  useLiveRefresh('users account certificate support examination billing platform system', loadAudit, 120);
 
   return (
     <div className="space-y-5">

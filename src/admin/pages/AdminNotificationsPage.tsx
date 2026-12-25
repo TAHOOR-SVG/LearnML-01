@@ -6,7 +6,18 @@ import {
   fetchAdminAnnouncements,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { StatusBadge } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SELECT,
+  ADMIN_SUBTLE_SURFACE,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { PlatformNotification } from '../../server/admin/adminTypes';
 
 export function AdminNotificationsPage() {
@@ -48,6 +59,8 @@ export function AdminNotificationsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('notification platform', load, 90);
 
   const handleSend = async () => {
     if (!form.title.trim() || !form.message.trim()) {
@@ -96,60 +109,44 @@ export function AdminNotificationsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-6">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Notifications</h1>
-          <p className="text-sm text-[#5C5A76] mt-0.5">
-            Compose targeted learner inbox notifications with live preview. Links are validated server-side as internal paths.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> Refresh
-        </button>
-      </div>
+      <AdminPageHeader
+        title="Notifications"
+        description="Send real-time inbox notifications to all learners, certified learners, or an individual UID."
+        actions={
+          <button type="button" onClick={() => void load()} className={ADMIN_BTN_SECONDARY}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        }
+      />
 
       {canSend && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-4">
-            <h2 className="text-sm font-bold text-[#141329]">Send Inbox Notification</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className={`lg:col-span-7 ${ADMIN_SURFACE} p-6 space-y-4`}>
+            <h2 className="text-[14px] font-semibold text-[#141329]">Compose notification</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#363450]">Audience</span>
+                <span className="text-[12px] font-medium text-[#64617A]">Audience</span>
                 <select
                   value={form.targetAudience}
                   onChange={(e) => setForm((f) => ({ ...f, targetAudience: e.target.value as typeof f.targetAudience }))}
-                  className="w-full rounded-xl border border-[#CBC4E3] bg-white px-3 py-2 text-xs text-[#141329]"
+                  className={`${ADMIN_SELECT} w-full`}
                 >
-                  <option value="ALL">All Learners</option>
-                  <option value="ACTIVE">Active Learners</option>
-                  <option value="CERTIFIED">Certified Learners</option>
-                  <option value="USER">Specific User UID</option>
+                  <option value="ALL">All learners</option>
+                  <option value="ACTIVE">Active learners</option>
+                  <option value="CERTIFIED">Certified learners</option>
+                  <option value="USER">Specific user UID</option>
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#363450]">Type</span>
+                <span className="text-[12px] font-medium text-[#64617A]">Type</span>
                 <select
                   value={form.type}
                   onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as PlatformNotification['type'] }))}
-                  className="w-full rounded-xl border border-[#CBC4E3] bg-white px-3 py-2 text-xs text-[#141329]"
+                  className={`${ADMIN_SELECT} w-full`}
                 >
                   <option value="INFO">Info</option>
                   <option value="IMPORTANT">Important</option>
@@ -161,53 +158,53 @@ export function AdminNotificationsPage() {
             </div>
             {form.targetAudience === 'USER' && (
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#363450]">Target Firebase UID</span>
+                <span className="text-[12px] font-medium text-[#64617A]">Target Firebase UID</span>
                 <input
                   type="text"
                   value={form.targetUid}
                   onChange={(e) => setForm((f) => ({ ...f, targetUid: e.target.value }))}
-                  className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-xs font-mono text-[#141329]"
+                  className={`${ADMIN_INPUT} font-mono`}
                 />
               </label>
             )}
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Title</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Title</span>
               <input
                 type="text"
                 value={form.title}
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-                placeholder="e.g., New Python Lab Added"
-                className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+                placeholder="e.g., New Python lab added"
+                className={ADMIN_INPUT}
               />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs font-semibold text-[#363450]">Message</span>
+              <span className="text-[12px] font-medium text-[#64617A]">Message</span>
               <textarea
                 rows={3}
                 value={form.message}
                 onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
-                className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+                className={ADMIN_INPUT}
               />
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#363450]">Internal Link URL (optional)</span>
+                <span className="text-[12px] font-medium text-[#64617A]">Internal link (optional)</span>
                 <input
                   type="text"
                   value={form.linkUrl}
                   onChange={(e) => setForm((f) => ({ ...f, linkUrl: e.target.value }))}
                   placeholder="/learn"
-                  className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-xs text-[#141329]"
+                  className={ADMIN_INPUT}
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-semibold text-[#363450]">Link Text (optional)</span>
+                <span className="text-[12px] font-medium text-[#64617A]">Link label (optional)</span>
                 <input
                   type="text"
                   value={form.linkText}
                   onChange={(e) => setForm((f) => ({ ...f, linkText: e.target.value }))}
                   placeholder="Explore now"
-                  className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-xs text-[#141329]"
+                  className={ADMIN_INPUT}
                 />
               </label>
             </div>
@@ -215,25 +212,26 @@ export function AdminNotificationsPage() {
               type="button"
               disabled={busy}
               onClick={() => void handleSend()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#C1FA48] hover:bg-[#B4F236] border border-[#89C217] text-xs font-semibold text-[#141329] cursor-pointer disabled:opacity-50"
+              className={ADMIN_BTN_ACCENT}
             >
-              <Send className="w-3.5 h-3.5" /> {busy ? 'Sending…' : 'Send Notification'}
+              <Send className="w-3.5 h-3.5" /> {busy ? 'Sending…' : 'Send notification'}
             </button>
           </div>
 
-          {/* Live Preview */}
-          <div className="lg:col-span-5 bg-[#FCFAF6] border border-[#E4E0F0] rounded-2xl p-6 space-y-3 self-start">
-            <div className="text-xs font-mono uppercase text-[#5C5A76]">Learner Inbox Preview</div>
-            <div className="bg-white border border-[#CBC4E3] rounded-2xl p-4 space-y-2">
+          <div className={`lg:col-span-5 ${ADMIN_SUBTLE_SURFACE} p-6 space-y-3`}>
+            <div className="text-[12px] font-medium text-[#64617A]">Learner preview</div>
+            <div className={`${ADMIN_SURFACE} p-4 space-y-2`}>
               <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-[#6842FA]" />
+                <Bell className="w-4 h-4 text-[#5B38F5]" />
                 <StatusBadge label={form.type} tone="violet" />
-                <span className="text-[10px] font-mono text-[#5C5A76] ml-auto">{form.targetAudience}</span>
+                <span className="text-[11px] text-[#7D7A94] ml-auto capitalize">{form.targetAudience.toLowerCase()}</span>
               </div>
-              <div className="text-sm font-bold text-[#141329]">{form.title || 'Notification Title'}</div>
-              <p className="text-xs text-[#363450] leading-relaxed">{form.message || 'Your message preview will appear here.'}</p>
+              <div className="text-[14px] font-semibold text-[#141329]">{form.title || 'Notification title'}</div>
+              <p className="text-[13px] text-[#4B4863] leading-relaxed">
+                {form.message || 'Your message preview will appear here.'}
+              </p>
               {form.linkUrl && (
-                <span className="inline-block text-xs font-semibold text-[#522EE0]">
+                <span className="inline-block text-[13px] font-medium text-[#4C2DD8]">
                   {form.linkText || 'Open link'} →
                 </span>
               )}
@@ -242,38 +240,37 @@ export function AdminNotificationsPage() {
         </div>
       )}
 
-      {/* Sent History */}
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#E4E0F0] bg-[#FCFAF6] text-xs font-bold text-[#141329]">
-          Sent Inbox Notifications ({items.length})
+      <div className={`${ADMIN_SURFACE} overflow-hidden`}>
+        <div className="px-5 py-3.5 border-b border-[#EAE8F2] bg-[#FAF9FC] text-[13px] font-semibold text-[#141329]">
+          Sent history ({items.length})
         </div>
         {loading ? (
-          <div className="p-8 text-center text-xs text-[#5C5A76]">Loading…</div>
+          <div className="p-8 text-center text-[13px] text-[#7D7A94]">Loading…</div>
         ) : items.length === 0 ? (
-          <div className="p-10 text-center text-sm text-[#5C5A76]">No inbox notifications sent yet.</div>
+          <div className="p-10 text-center text-[13px] text-[#7D7A94]">No inbox notifications sent yet.</div>
         ) : (
-          <div className="divide-y divide-[#E4E0F0]">
+          <div className="divide-y divide-[#EFEDF5]">
             {items.map((n) => (
-              <div key={n.notificationId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div key={n.notificationId} className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF9FC] transition-colors">
                 <div className="space-y-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusBadge label={n.type} tone="violet" />
                     <StatusBadge label={n.targetAudience} tone="neutral" />
-                    {n.targetUid && <span className="text-[10px] font-mono text-[#5C5A76]">{n.targetUid}</span>}
+                    {n.targetUid && <span className="text-[11px] font-mono text-[#7D7A94]">{n.targetUid}</span>}
                   </div>
-                  <div className="text-sm font-semibold text-[#141329]">{n.title}</div>
-                  <p className="text-xs text-[#5C5A76] line-clamp-2">{n.message}</p>
+                  <div className="text-[13px] font-semibold text-[#141329]">{n.title}</div>
+                  <p className="text-[12px] text-[#64617A] line-clamp-2">{n.message}</p>
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-[11px] font-mono text-[#5C5A76]">
-                    {new Date(n.createdAt).toLocaleDateString('en-IN')}
+                  <span className="text-[12px] text-[#7D7A94] tabular-nums">
+                    {new Date(n.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </span>
                   {canSend && (
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => void handleDelete(n.notificationId)}
-                      className="p-1.5 rounded-lg text-[#5C5A76] hover:bg-[#FDECF3] hover:text-[#B91C1C] cursor-pointer"
+                      className="p-1.5 rounded-lg text-[#7D7A94] hover:bg-[#FEF2F2] hover:text-[#B91C1C] cursor-pointer"
                       aria-label="Delete notification"
                     >
                       <Trash2 className="w-4 h-4" />

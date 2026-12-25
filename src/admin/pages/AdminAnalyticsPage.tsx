@@ -10,12 +10,21 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Info, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import {
   fetchAdminAnalytics,
   type AdminAnalyticsPreset,
   type AdminAnalyticsResponse,
 } from '../services/adminApi';
+import {
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SELECT,
+  ADMIN_SURFACE,
+  AdminMetricStrip,
+  AdminPageHeader,
+} from '../components/AdminPageShell';
+import { useLiveRefresh } from '../../services/liveRefresh';
 
 type ViewTab =
   | 'overview'
@@ -30,7 +39,7 @@ type ViewTab =
 
 const TABS: Array<{ id: ViewTab; label: string }> = [
   { id: 'overview', label: 'Overview' },
-  { id: 'growth', label: 'User Growth' },
+  { id: 'growth', label: 'Growth' },
   { id: 'engagement', label: 'Engagement' },
   { id: 'learning', label: 'Learning' },
   { id: 'examinations', label: 'Examinations' },
@@ -51,15 +60,14 @@ const RANGE_OPTIONS: Array<{ value: AdminAnalyticsPreset; label: string }> = [
   { value: 'custom', label: 'Custom range' },
 ];
 
-function KpiCard({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
-  return (
-    <div className="bg-white border border-[#E4E0F0] rounded-2xl p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5C5A76]">{label}</p>
-      <p className="mt-1.5 text-2xl font-bold text-[#141329] tabular-nums">{value}</p>
-      {hint && <p className="mt-1 text-[11px] text-[#5C5A76]">{hint}</p>}
-    </div>
-  );
-}
+const TOOLTIP_STYLE = {
+  backgroundColor: '#FFFFFF',
+  border: '1px solid #E6E4EE',
+  borderRadius: '10px',
+  boxShadow: '0 4px 12px rgba(20, 19, 41, 0.06)',
+  fontSize: '12px',
+  color: '#141329',
+};
 
 export function AdminAnalyticsPage() {
   const [range, setRange] = useState<AdminAnalyticsPreset>('30d');
@@ -88,253 +96,351 @@ export function AdminAnalyticsPage() {
     void load();
   }, [load, range, customStart, customEnd]);
 
+  useLiveRefresh(
+    'users account certificate support examination billing',
+    () => {
+      if (range === 'custom' && (!customStart || !customEnd)) return;
+      void load();
+    },
+    120,
+  );
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[#141329] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#6842FA]" />
-            Analytics Centre
-          </h1>
-          <p className="text-xs text-[#5C5A76] mt-0.5">
-            Privacy-preserving operational metrics computed on Asia/Kolkata (IST) boundaries.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Analytics"
+        description="Operational metrics computed on Asia/Kolkata (IST) boundaries from authoritative server records."
+        actions={
+          <>
+            <select
+              value={range}
+              onChange={(e) => setRange(e.target.value as AdminAnalyticsPreset)}
+              className={ADMIN_SELECT}
+              aria-label="Date range"
+            >
+              {RANGE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {range === 'custom' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  value={customStart}
+                  onChange={(e) => setCustomStart(e.target.value)}
+                  className={`${ADMIN_INPUT} w-auto`}
+                  aria-label="Start date"
+                />
+                <input
+                  type="date"
+                  value={customEnd}
+                  onChange={(e) => setCustomEnd(e.target.value)}
+                  className={`${ADMIN_INPUT} w-auto`}
+                  aria-label="End date"
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              className={ADMIN_BTN_SECONDARY}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={range}
-            onChange={(e) => setRange(e.target.value as AdminAnalyticsPreset)}
-            className="h-9 px-3 rounded-xl border border-[#CBC4E3] bg-white text-xs font-medium text-[#141329]"
-          >
-            {RANGE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          {range === 'custom' && (
-            <>
-              <input
-                type="date"
-                value={customStart}
-                onChange={(e) => setCustomStart(e.target.value)}
-                className="h-9 px-2.5 rounded-xl border border-[#CBC4E3] bg-white text-xs text-[#141329]"
-              />
-              <input
-                type="date"
-                value={customEnd}
-                onChange={(e) => setCustomEnd(e.target.value)}
-                className="h-9 px-2.5 rounded-xl border border-[#CBC4E3] bg-white text-xs text-[#141329]"
-              />
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="h-9 px-3 rounded-xl border border-[#E4E0F0] bg-white text-xs font-semibold text-[#141329] hover:bg-[#F5F2FB] inline-flex items-center gap-1.5"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
+      {/* Underline Tab Bar */}
+      <div className="border-b border-[#E6E4EE] overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-5 min-w-max">
+          {TABS.map((t) => {
+            const active = tab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`pb-2.5 text-[13px] font-medium border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'border-[#5B38F5] text-[#141329]'
+                    : 'border-transparent text-[#64617A] hover:text-[#141329]'
+                }`}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
-      </div>
-
-      {/* View tabs */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
-              tab === t.id
-                ? 'bg-[#6842FA] text-white border-[#6842FA]'
-                : 'bg-white text-[#363450] border-[#E4E0F0] hover:bg-[#F5F2FB]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
       </div>
 
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">{error}</div>
+        <div role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-[13px] text-[#B91C1C]">
+          {error}
+        </div>
       )}
 
       {loading && !data ? (
-        <div className="bg-white border border-[#E4E0F0] rounded-2xl p-10 text-center text-sm text-[#5C5A76]">
-          Loading analytics…
+        <div className="space-y-4">
+          <AdminMetricStrip
+            loading
+            items={[
+              { label: 'Registered accounts', value: '—' },
+              { label: 'New in range', value: '—' },
+              { label: 'Valid certificates', value: '—' },
+              { label: 'Open support', value: '—' },
+            ]}
+          />
+          <div className={`${ADMIN_SURFACE} h-72 animate-pulse bg-[#FAF9FC]`} />
         </div>
       ) : data ? (
         <>
-          <div className="bg-[#F5F2FB] border border-[#E4E0F0] rounded-xl px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#363450]">
-            <span className="inline-flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-[#6842FA]" />
-              Window: <strong>{data.range.startDateIst}</strong> to <strong>{data.range.endDateIst}</strong> ({data.range.timezone}) · Source: authoritative server stores
-            </span>
-            <span className="text-[#5C5A76]">Updated {new Date(data.dataCoverage.generatedAt).toLocaleTimeString('en-IN')}</span>
-          </div>
-
           {tab === 'overview' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Registered Accounts" value={data.overview.registeredAccounts} hint={`${data.overview.verifiedPercent ?? 0}% verified`} />
-                <KpiCard label="New in Range" value={data.overview.newRegistrationsInRange} hint="IST period" />
-                <KpiCard label="Valid Certificates" value={data.overview.certificatesIssuedTotal} hint={`${data.overview.uniqueCertificateHolders} unique holders`} />
-                <KpiCard label="Open Support" value={data.overview.openSupportTickets} hint={`${data.overview.pendingCorrections} pending corrections`} />
-              </div>
-              <div className="bg-white border border-[#E4E0F0] rounded-2xl p-5">
-                <h2 className="text-sm font-bold text-[#141329] mb-3">Registrations, Exams & Certificates Trend</h2>
-                <div className="h-64 w-full">
+            <div className="space-y-5">
+              <AdminMetricStrip
+                items={[
+                  {
+                    label: 'Registered accounts',
+                    value: data.overview.registeredAccounts,
+                    hint: `${data.overview.verifiedPercent ?? 0}% verified`,
+                  },
+                  {
+                    label: 'New in range',
+                    value: data.overview.newRegistrationsInRange,
+                    hint: `${data.range.startDateIst} to ${data.range.endDateIst}`,
+                  },
+                  {
+                    label: 'Valid certificates',
+                    value: data.overview.certificatesIssuedTotal,
+                    hint: `${data.overview.uniqueCertificateHolders} unique holders`,
+                    tone: 'accent',
+                  },
+                  {
+                    label: 'Open support',
+                    value: data.overview.openSupportTickets,
+                    hint: `${data.overview.pendingCorrections} pending corrections`,
+                    tone: data.overview.openSupportTickets > 0 ? 'warning' : 'default',
+                  },
+                ]}
+              />
+
+              <section className={`${ADMIN_SURFACE} p-5`}>
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-[#141329]">Registrations, exams &amp; certificates</h2>
+                    <p className="text-[12px] text-[#7D7A94] mt-0.5">Daily activity across the selected IST window</p>
+                  </div>
+                  <div className="flex items-center gap-4 text-[12px] text-[#64617A]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-0.5 rounded bg-[#5B38F5]" /> Registrations
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-0.5 rounded bg-[#141329]" /> Exams
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-0.5 rounded bg-[#059669]" /> Certificates
+                    </span>
+                  </div>
+                </div>
+                <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={data.growth.series}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E0F0" />
-                      <XAxis dataKey="dateIst" tick={{ fontSize: 10, fill: '#5C5A76' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#5C5A76' }} />
-                      <Tooltip />
-                      <Line type="monotone" dataKey="registrations" name="Registrations" stroke="#6842FA" strokeWidth={2} dot={false} />
+                    <LineChart data={data.growth.series} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEDF5" vertical={false} />
+                      <XAxis dataKey="dateIst" tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Line type="monotone" dataKey="registrations" name="Registrations" stroke="#5B38F5" strokeWidth={2} dot={false} />
                       <Line type="monotone" dataKey="exams" name="Exams" stroke="#141329" strokeWidth={2} dot={false} />
-                      <Line type="monotone" dataKey="certificates" name="Certificates" stroke="#65A30D" strokeWidth={2} dot={false} />
+                      <Line type="monotone" dataKey="certificates" name="Certificates" stroke="#059669" strokeWidth={2} dot={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </section>
             </div>
           )}
 
           {tab === 'growth' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 bg-white border border-[#E4E0F0] rounded-2xl p-5">
-                <h2 className="text-sm font-bold text-[#141329] mb-3">Daily Registration Trend</h2>
-                <div className="h-64 w-full">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <section className={`lg:col-span-2 ${ADMIN_SURFACE} p-5`}>
+                <h2 className="text-[14px] font-semibold text-[#141329] mb-4">Daily new accounts</h2>
+                <div className="h-72 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.growth.series}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E0F0" />
-                      <XAxis dataKey="dateIst" tick={{ fontSize: 10, fill: '#5C5A76' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: '#5C5A76' }} />
-                      <Tooltip />
-                      <Bar dataKey="registrations" name="New Accounts" fill="#6842FA" radius={[6, 6, 0, 0]} />
+                    <BarChart data={data.growth.series} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEDF5" vertical={false} />
+                      <XAxis dataKey="dateIst" tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Bar dataKey="registrations" name="New accounts" fill="#5B38F5" radius={[5, 5, 0, 0]} maxBarSize={32} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
-              <div className="bg-white border border-[#E4E0F0] rounded-2xl p-5 space-y-3">
-                <h2 className="text-sm font-bold text-[#141329]">Auth Providers</h2>
+              </section>
+              <section className={`${ADMIN_SURFACE} p-5`}>
+                <h2 className="text-[14px] font-semibold text-[#141329] mb-3">Sign-in providers</h2>
                 {Object.entries(data.growth.providerDistribution).length === 0 ? (
-                  <p className="text-xs text-[#5C5A76]">No provider distribution data yet.</p>
+                  <p className="text-[13px] text-[#7D7A94]">No provider distribution recorded yet.</p>
                 ) : (
-                  Object.entries(data.growth.providerDistribution).map(([prov, count]) => (
-                    <div key={prov} className="flex items-center justify-between text-xs border-b border-[#E4E0F0] pb-2">
-                      <span className="text-[#363450] capitalize">{prov}</span>
-                      <span className="font-mono font-semibold text-[#141329]">{count}</span>
-                    </div>
-                  ))
+                  <div className="divide-y divide-[#EFEDF5]">
+                    {Object.entries(data.growth.providerDistribution).map(([prov, count]) => (
+                      <div key={prov} className="flex items-center justify-between py-2.5 text-[13px]">
+                        <span className="text-[#4B4863] capitalize">{prov}</span>
+                        <span className="font-semibold text-[#141329] tabular-nums">{count}</span>
+                      </div>
+                    ))}
+                  </div>
                 )}
-              </div>
+              </section>
             </div>
           )}
 
           {(tab === 'engagement' || tab === 'learning') && (
-            <div className="bg-white border border-[#E4E0F0] rounded-2xl p-6 space-y-3">
-              <h2 className="text-sm font-bold text-[#141329]">
-                {tab === 'engagement' ? 'Retention & Returning Learners' : 'Curriculum & Lesson Engagement'}
-              </h2>
-              <p className="text-xs text-[#363450] leading-relaxed">{data.dataCoverage.retentionNote}</p>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
-                <KpiCard label="Verified Learners" value={data.overview.verifiedAccounts} />
-                <KpiCard label="Exam Candidates" value={data.examinations.uniqueCandidates} />
-                <KpiCard label="Certified Learners" value={data.overview.uniqueCertificateHolders} />
-              </div>
+            <div className="space-y-5">
+              <AdminMetricStrip
+                items={[
+                  { label: 'Verified learners', value: data.overview.verifiedAccounts },
+                  { label: 'Exam candidates', value: data.examinations.uniqueCandidates },
+                  { label: 'Certified learners', value: data.overview.uniqueCertificateHolders, tone: 'success' },
+                ]}
+              />
+              <section className={`${ADMIN_SURFACE} p-5`}>
+                <h2 className="text-[14px] font-semibold text-[#141329]">
+                  {tab === 'engagement' ? 'Retention & returning learners' : 'Curriculum & lesson engagement'}
+                </h2>
+                <p className="text-[13px] text-[#64617A] mt-1.5 leading-relaxed max-w-3xl">
+                  {data.dataCoverage.retentionNote}
+                </p>
+              </section>
             </div>
           )}
 
           {tab === 'examinations' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Unique Candidates" value={data.examinations.uniqueCandidates} />
-                <KpiCard label="Total Attempts" value={data.examinations.totalAttempts} />
-                <KpiCard label="Pass Rate" value={data.examinations.passRatePercent !== null ? `${data.examinations.passRatePercent}%` : '—'} />
-                <KpiCard label="Avg Score" value={data.examinations.averageScorePercent !== null ? `${data.examinations.averageScorePercent}%` : '—'} />
-              </div>
-              <div className="bg-white border border-[#E4E0F0] rounded-2xl p-5">
-                <h2 className="text-sm font-bold text-[#141329] mb-3">Score Distribution</h2>
-                <div className="h-60 w-full">
+            <div className="space-y-5">
+              <AdminMetricStrip
+                items={[
+                  { label: 'Unique candidates', value: data.examinations.uniqueCandidates },
+                  { label: 'Total attempts', value: data.examinations.totalAttempts },
+                  {
+                    label: 'Pass rate',
+                    value: data.examinations.passRatePercent !== null ? `${data.examinations.passRatePercent}%` : '—',
+                    tone: 'success',
+                  },
+                  {
+                    label: 'Average score',
+                    value: data.examinations.averageScorePercent !== null ? `${data.examinations.averageScorePercent}%` : '—',
+                  },
+                ]}
+              />
+              <section className={`${ADMIN_SURFACE} p-5`}>
+                <h2 className="text-[14px] font-semibold text-[#141329] mb-4">Score distribution</h2>
+                <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.examinations.scoreDistribution}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E0F0" />
-                      <XAxis dataKey="band" tick={{ fontSize: 11, fill: '#5C5A76' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#5C5A76' }} />
-                      <Tooltip />
-                      <Bar dataKey="count" name="Attempts" fill="#6842FA" radius={[6, 6, 0, 0]} />
+                    <BarChart data={data.examinations.scoreDistribution} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEDF5" vertical={false} />
+                      <XAxis dataKey="band" tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#7D7A94' }} tickLine={false} axisLine={false} />
+                      <Tooltip contentStyle={TOOLTIP_STYLE} />
+                      <Bar dataKey="count" name="Attempts" fill="#5B38F5" radius={[5, 5, 0, 0]} maxBarSize={42} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </div>
+              </section>
             </div>
           )}
 
           {tab === 'certificates' && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <KpiCard label="Valid Credentials" value={data.certificates.valid} hint="Unique active certs" />
-              <KpiCard label="Reissued" value={data.certificates.reissued} hint="Corrections/replacements" />
-              <KpiCard label="Superseded" value={data.certificates.superseded} hint="Not counted as extra achievements" />
-              <KpiCard label="Revoked" value={data.certificates.revoked} />
-              <KpiCard label="Correction Total" value={data.certificates.correctionTotal} />
-              <KpiCard label="Approved" value={data.certificates.correctionApproved} />
-              <KpiCard label="Rejected" value={data.certificates.correctionRejected} />
-              <KpiCard label="Pending Review" value={data.certificates.correctionPending} />
+            <div className="space-y-5">
+              <AdminMetricStrip
+                items={[
+                  { label: 'Valid credentials', value: data.certificates.valid, hint: 'Unique active certs', tone: 'success' },
+                  { label: 'Reissued', value: data.certificates.reissued, hint: 'Corrections & replacements' },
+                  { label: 'Superseded', value: data.certificates.superseded, hint: 'Not double-counted' },
+                  { label: 'Revoked', value: data.certificates.revoked, tone: data.certificates.revoked > 0 ? 'danger' : 'default' },
+                ]}
+              />
+              <AdminMetricStrip
+                items={[
+                  { label: 'Correction requests', value: data.certificates.correctionTotal },
+                  { label: 'Approved', value: data.certificates.correctionApproved, tone: 'success' },
+                  { label: 'Rejected', value: data.certificates.correctionRejected },
+                  { label: 'Pending review', value: data.certificates.correctionPending, tone: data.certificates.correctionPending > 0 ? 'warning' : 'default' },
+                ]}
+              />
             </div>
           )}
 
           {tab === 'support' && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Total Tickets" value={data.support.totalTickets} />
-                <KpiCard label="Open / Active" value={data.support.open + data.support.inProgress + data.support.waiting} />
-                <KpiCard label="Resolved" value={data.support.resolved} />
-                <KpiCard label="Avg Satisfaction" value={data.support.avgSatisfaction !== null ? `${data.support.avgSatisfaction} / 5` : '—'} hint={`${data.support.ratingCount} ratings`} />
-              </div>
-              <div className="bg-white border border-[#E4E0F0] rounded-2xl p-5 space-y-2">
-                <h2 className="text-sm font-bold text-[#141329]">Category Breakdown</h2>
+            <div className="space-y-5">
+              <AdminMetricStrip
+                items={[
+                  { label: 'Total tickets', value: data.support.totalTickets },
+                  { label: 'Open / active', value: data.support.open + data.support.inProgress + data.support.waiting, tone: 'warning' },
+                  { label: 'Resolved', value: data.support.resolved, tone: 'success' },
+                  {
+                    label: 'Avg satisfaction',
+                    value: data.support.avgSatisfaction !== null ? `${data.support.avgSatisfaction} / 5` : '—',
+                    hint: `${data.support.ratingCount} ratings`,
+                  },
+                ]}
+              />
+              <section className={`${ADMIN_SURFACE} p-5`}>
+                <h2 className="text-[14px] font-semibold text-[#141329] mb-3">Tickets by category</h2>
                 {Object.entries(data.support.categories).length === 0 ? (
-                  <p className="text-xs text-[#5C5A76]">No support tickets recorded yet.</p>
+                  <p className="text-[13px] text-[#7D7A94]">No support tickets recorded yet.</p>
                 ) : (
-                  Object.entries(data.support.categories).map(([cat, count]) => (
-                    <div key={cat} className="flex items-center justify-between text-xs border-b border-[#E4E0F0] py-2">
-                      <span className="text-[#363450]">{cat.replace(/_/g, ' ')}</span>
-                      <span className="font-mono font-semibold text-[#141329]">{count}</span>
-                    </div>
-                  ))
+                  <div className="divide-y divide-[#EFEDF5]">
+                    {Object.entries(data.support.categories).map(([cat, count]) => (
+                      <div key={cat} className="flex items-center justify-between py-2.5 text-[13px]">
+                        <span className="text-[#4B4863] capitalize">{cat.replace(/_/g, ' ').toLowerCase()}</span>
+                        <span className="font-semibold text-[#141329] tabular-nums">{count}</span>
+                      </div>
+                    ))}
+                  </div>
                 )}
-              </div>
+              </section>
             </div>
           )}
 
           {tab === 'ai' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Requests (Range)" value={data.ai.totals.totalRequests} />
-                <KpiCard label="Successful" value={data.ai.totals.successCount} />
-                <KpiCard label="Rate Limited" value={data.ai.totals.rateLimitedCount} />
-                <KpiCard label="Avg Latency" value={data.ai.totals.avgLatencyMs !== null ? `${data.ai.totals.avgLatencyMs} ms` : '—'} />
-              </div>
-              <p className="text-xs text-[#5C5A76]">{data.ai.privacyNote}</p>
+              <AdminMetricStrip
+                items={[
+                  { label: 'Requests in range', value: data.ai.totals.totalRequests },
+                  { label: 'Successful', value: data.ai.totals.successCount, tone: 'success' },
+                  { label: 'Rate limited', value: data.ai.totals.rateLimitedCount, tone: data.ai.totals.rateLimitedCount > 0 ? 'warning' : 'default' },
+                  { label: 'Avg latency', value: data.ai.totals.avgLatencyMs !== null ? `${data.ai.totals.avgLatencyMs} ms` : '—' },
+                ]}
+              />
+              <p className="text-[12px] text-[#7D7A94]">{data.ai.privacyNote}</p>
             </div>
           )}
 
           {tab === 'reliability' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <KpiCard label="Python Executions" value={data.reliability.totals.execAttempts} />
-                <KpiCard label="Student Coding Errors" value={data.reliability.totals.execStudentErrors} hint="Normal learning errors" />
-                <KpiCard label="Platform Failures" value={data.reliability.totals.execPlatformErrors + data.reliability.totals.initFailure + data.reliability.totals.packageFailures} hint="Init / CDN / package" />
-                <KpiCard label="Timeouts" value={data.reliability.totals.execTimeouts} />
-              </div>
-              <p className="text-xs text-[#5C5A76]">{data.reliability.privacyNote}</p>
+              <AdminMetricStrip
+                items={[
+                  { label: 'Python executions', value: data.reliability.totals.execAttempts },
+                  { label: 'Student code errors', value: data.reliability.totals.execStudentErrors, hint: 'Expected learning errors' },
+                  {
+                    label: 'Platform failures',
+                    value: data.reliability.totals.execPlatformErrors + data.reliability.totals.initFailure + data.reliability.totals.packageFailures,
+                    hint: 'Init, CDN, or package',
+                    tone: 'warning',
+                  },
+                  { label: 'Timeouts', value: data.reliability.totals.execTimeouts },
+                ]}
+              />
+              <p className="text-[12px] text-[#7D7A94]">{data.reliability.privacyNote}</p>
             </div>
           )}
+
+          <p className="text-[12px] text-[#8A87A0]">
+            Window {data.range.startDateIst} to {data.range.endDateIst} ({data.range.timezone}) · Updated{' '}
+            {new Date(data.dataCoverage.generatedAt).toLocaleTimeString('en-IN')}
+          </p>
         </>
       ) : null}
     </div>

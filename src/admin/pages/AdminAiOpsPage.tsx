@@ -12,6 +12,7 @@ import {
 import { Link } from 'react-router-dom';
 import { fetchAdminAiOps, type AdminAiOpsOverview } from '../services/adminApi';
 import { StatusBadge } from '../components/AdminActionPrimitives';
+import { useLiveRefresh } from '../../services/liveRefresh';
 
 export function AdminAiOpsPage() {
   const [data, setData] = useState<AdminAiOpsOverview | null>(null);
@@ -34,6 +35,8 @@ export function AdminAiOpsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('platform system', load, 120);
 
   return (
     <div className="space-y-5">

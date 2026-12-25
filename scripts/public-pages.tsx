@@ -54,7 +54,10 @@ for(const [path,Page] of Object.entries(routes)){
   const dir='dist'+path;
   mkdirSync(dir,{recursive:true});
   writeFileSync(dir+'/index.html',html);
-  urls.push('<url><loc>'+url+'</loc></url>');
+  const lastmod=new Date().toISOString().slice(0,10);
+  const priority=path==='/'?'1.0':path.startsWith('/machine-learning')||path.startsWith('/python')||path.startsWith('/ai-')?'0.9':'0.6';
+  const changefreq=priority==='1.0'?'weekly':'monthly';
+  urls.push(`<url><loc>${url}</loc><lastmod>${lastmod}</lastmod><changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`);
 }
 writeFileSync('dist/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+urls.join('\n')+'\n</urlset>\n');
 console.log('Validated',urls.length,'public pages for',origin);

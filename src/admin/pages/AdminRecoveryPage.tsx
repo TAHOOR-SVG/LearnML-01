@@ -7,7 +7,17 @@ import {
   sendAdminPasswordReset,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { ConfirmActionModal, StatusBadge } from '../components/AdminActionPrimitives';
+import {
+  ADMIN_BTN_ACCENT,
+  ADMIN_BTN_DANGER,
+  ADMIN_BTN_SECONDARY,
+  ADMIN_INPUT,
+  ADMIN_SURFACE,
+  AdminPageHeader,
+  AdminToast,
+} from '../components/AdminPageShell';
 import type { AccountRecoveryRequest } from '../../server/admin/adminTypes';
 
 const STATUS_TABS = ['all', 'pending', 'resolved', 'dismissed'] as const;
@@ -52,6 +62,8 @@ export function AdminRecoveryPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('account support users', load, 60);
 
   const handleSendReset = async () => {
     if (!resetTarget) return;
@@ -105,103 +117,86 @@ export function AdminRecoveryPage() {
   };
 
   return (
-    <div className="space-y-5">
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold ${
-            toast.kind === 'success'
-              ? 'bg-[#F3FCDD] text-[#087F5B] border-[#C9E9A8]'
-              : 'bg-[#FDECF3] text-[#B91C1C] border-[#F5C6D6]'
-          }`}
-        >
-          {toast.message}
-        </div>
-      )}
+    <div className="space-y-6">
+      <AdminToast toast={toast} />
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#141329]">Account Recovery</h1>
-          <p className="text-sm text-[#5C5A76] mt-0.5">
-            Review learner access requests and trigger audited server-side reset emails. Raw links and codes are never exposed.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-[#F5F2FB] border border-[#E4E0F0] text-xs font-semibold text-[#363450] cursor-pointer self-start"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh
-        </button>
-      </div>
-
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab}
-            type="button"
-            onClick={() => setStatusFilter(tab)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold capitalize whitespace-nowrap cursor-pointer ${
-              statusFilter === tab
-                ? 'bg-[#6842FA] text-white'
-                : 'bg-white text-[#363450] border border-[#E4E0F0] hover:bg-[#F5F2FB]'
-            }`}
-          >
-            {tab}
+      <AdminPageHeader
+        title="Account recovery"
+        description="Review learner access requests and trigger audited server-side password reset emails. Raw links and codes are never exposed."
+        actions={
+          <button type="button" onClick={() => void load()} className={ADMIN_BTN_SECONDARY}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
           </button>
-        ))}
+        }
+      />
+
+      <div className="border-b border-[#E6E4EE] overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-5 min-w-max">
+          {STATUS_TABS.map((tab) => {
+            const active = statusFilter === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={`pb-2.5 text-[13px] font-medium capitalize border-b-2 transition-colors cursor-pointer ${
+                  active
+                    ? 'border-[#5B38F5] text-[#141329]'
+                    : 'border-transparent text-[#64617A] hover:text-[#141329]'
+                }`}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-[#FDECF3] border border-[#F5C6D6] text-xs text-[#9F1239]">{error}</div>
+        <div role="alert" className="px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[13px] text-[#B91C1C]">
+          {error}
+        </div>
       )}
 
-      <div className="bg-white border border-[#E4E0F0] rounded-2xl overflow-hidden">
+      <div className={`${ADMIN_SURFACE} overflow-hidden`}>
         {loading ? (
-          <div className="p-8 space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 rounded-xl bg-[#F5F2FB] animate-pulse" />
-            ))}
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((i) => <div key={i} className="h-16 rounded-lg bg-[#F5F3FA] animate-pulse" />)}
           </div>
         ) : requests.length === 0 ? (
-          <div className="p-12 text-center text-sm text-[#5C5A76]">
-            No recovery requests in <span className="font-semibold">{statusFilter}</span> status.
+          <div className="p-12 text-center text-[13px] text-[#7D7A94]">
+            No recovery requests in {statusFilter} status.
           </div>
         ) : (
-          <div className="divide-y divide-[#E4E0F0]">
+          <div className="divide-y divide-[#EFEDF5]">
             {requests.map((r) => (
-              <div key={r.requestId} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div key={r.requestId} className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#FAF9FC] transition-colors">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-[#141329] break-all">{r.email}</span>
+                    <span className="text-[14px] font-semibold text-[#141329] break-all">{r.email}</span>
                     <StatusBadge label={r.status} />
                     {r.category && <StatusBadge label={r.category} tone="violet" />}
                     {r.lastResetStatus && <StatusBadge label={r.lastResetStatus} />}
                   </div>
-                  <div className="text-xs text-[#5C5A76]">
-                    {r.fullName && <span className="font-medium text-[#363450]">{r.fullName} · </span>}
+                  <div className="text-[12px] text-[#64617A] tabular-nums">
+                    {r.fullName && <span className="font-medium text-[#3B3854]">{r.fullName} · </span>}
                     {r.institution && <span>{r.institution} · </span>}
-                    <span className="font-mono">{new Date(r.createdAt).toLocaleString('en-IN')}</span>
+                    <span>{new Date(r.createdAt).toLocaleString('en-IN')}</span>
                   </div>
-                  <p className="text-xs text-[#363450] leading-relaxed max-w-2xl">{r.description}</p>
+                  <p className="text-[13px] text-[#4B4863] leading-relaxed max-w-2xl">{r.description}</p>
                   {r.resolutionNote && (
-                    <p className="text-[11px] font-mono text-[#5C5A76]">Note: {r.resolutionNote}</p>
+                    <p className="text-[12px] text-[#7D7A94]">Note: {r.resolutionNote}</p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {canSendReset && r.status === 'pending' && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setResetTarget(r);
-                        setResetReason('');
-                        setResetStatus(null);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F1EDFF] hover:bg-[#E7E0FF] border border-[#CBC4E3] text-xs font-semibold text-[#522EE0] cursor-pointer"
+                      onClick={() => { setResetTarget(r); setResetReason(''); setResetStatus(null); }}
+                      className={ADMIN_BTN_ACCENT}
                     >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      Send Reset
+                      <KeyRound className="w-3.5 h-3.5" /> Send reset
                     </button>
                   )}
                   {canResolve && r.status === 'pending' && (
@@ -210,21 +205,16 @@ export function AdminRecoveryPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => void handleResolve(r.requestId)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F3FCDD] hover:bg-[#E6F9C3] border border-[#C9E9A8] text-xs font-semibold text-[#087F5B] cursor-pointer disabled:opacity-50"
+                        className={ADMIN_BTN_SECONDARY}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        Mark Resolved
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Resolve
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setDismissTarget(r);
-                          setDismissNote('');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#FDECF3] border border-[#E4E0F0] text-xs font-semibold text-[#5C5A76] hover:text-[#B91C1C] cursor-pointer"
+                        onClick={() => { setDismissTarget(r); setDismissNote(''); }}
+                        className={ADMIN_BTN_DANGER}
                       >
-                        <XCircle className="w-3.5 h-3.5" />
-                        Dismiss
+                        <XCircle className="w-3.5 h-3.5" /> Dismiss
                       </button>
                     </>
                   )}
@@ -238,26 +228,26 @@ export function AdminRecoveryPage() {
       <ConfirmActionModal
         open={Boolean(resetTarget)}
         onClose={() => setResetTarget(null)}
-        title="Dispatch Reset Email"
-        description={`Triggers an audited Firebase reset email for ${resetTarget?.email}. Reset status is reported accurately from the server.`}
-        confirmLabel="Send Reset Email"
+        title="Dispatch reset email"
+        description={`Triggers an audited Firebase reset email for ${resetTarget?.email}.`}
+        confirmLabel="Send reset email"
         loading={busy}
         onConfirm={() => void handleSendReset()}
       >
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#363450]">Administrative Reason (required)</span>
+          <span className="text-[12px] font-medium text-[#4B4863]">Administrative reason (required)</span>
           <textarea
             rows={2}
             value={resetReason}
             onChange={(e) => setResetReason(e.target.value)}
             placeholder="e.g., Verified learner recovery inquiry"
-            className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+            className={ADMIN_INPUT}
           />
         </label>
         {resetStatus && (
-          <div className="p-3 rounded-xl bg-[#F5F2FB] border border-[#CBC4E3] space-y-1.5 text-xs">
+          <div className="p-3 rounded-lg bg-[#FAF9FC] border border-[#EAE8F2] space-y-1.5 text-[12px]">
             <StatusBadge label={resetStatus.status} />
-            <p className="text-[#363450]">{resetStatus.message}</p>
+            <p className="text-[#4B4863]">{resetStatus.message}</p>
           </div>
         )}
       </ConfirmActionModal>
@@ -265,21 +255,21 @@ export function AdminRecoveryPage() {
       <ConfirmActionModal
         open={Boolean(dismissTarget)}
         onClose={() => setDismissTarget(null)}
-        title="Dismiss Recovery Request"
+        title="Dismiss recovery request"
         description={`Dismiss request from ${dismissTarget?.email} with an optional internal note.`}
-        confirmLabel="Dismiss Request"
+        confirmLabel="Dismiss request"
         danger
         loading={busy}
         onConfirm={() => void handleDismiss()}
       >
         <label className="block space-y-1">
-          <span className="text-xs font-semibold text-[#363450]">Dismissal Note (optional)</span>
+          <span className="text-[12px] font-medium text-[#4B4863]">Dismissal note (optional)</span>
           <input
             type="text"
             value={dismissNote}
             onChange={(e) => setDismissNote(e.target.value)}
             placeholder="e.g., Duplicate request"
-            className="w-full rounded-xl border border-[#CBC4E3] px-3 py-2 text-sm text-[#141329]"
+            className={ADMIN_INPUT}
           />
         </label>
       </ConfirmActionModal>

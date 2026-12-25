@@ -510,6 +510,14 @@
     "/adminOperationLocks/{lockId}": {
       "schema": { "$ref": "#/entities/AdminActivityEvent" },
       "description": "Server-only compare-and-set concurrency locks"
+    },
+    "/learnbitStore/{docId}": {
+      "schema": { "$ref": "#/entities/AdminActivityEvent" },
+      "description": "Server-only durable key/value storage for certificates, exams, billing, and admin records (strictly denied to all client SDK access)"
+    },
+    "/learnbitStore/{docId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/AdminActivityEvent" },
+      "description": "Server-only overflow chunks for learnbitStore records exceeding 750 KB"
     }
   }
 }

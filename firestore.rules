@@ -490,6 +490,15 @@ service cloud.firestore {
     match /adminOperationLocks/{lockId} {
       allow read, write: if false;
     }
+
+    // Durable server-side key/value store (certificates, exams, billing, admin state).
+    // Strictly server-only via authorized backend APIs / service account REST calls.
+    match /learnbitStore/{docId} {
+      allow read, write: if false;
+      match /chunks/{chunkId} {
+        allow read, write: if false;
+      }
+    }
   }
 }
 

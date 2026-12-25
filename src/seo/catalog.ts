@@ -72,7 +72,7 @@ export function metadata(raw: string) {
   });
   const image = origin+'/og-image.png';
   return {title,url, json:JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c'),
-    tags:{description,robots:'index, follow, max-image-preview:large','og:title':title,'og:description':description,
+    tags:{description,author:'Tahoor Mulla',robots:'index, follow, max-image-preview:large','og:locale':'en_IN','og:title':title,'og:description':description,
       'og:type':'website','og:url':url,'og:site_name':'Learnbit','og:image':image,'og:image:alt':'Learnbit — Master it, bit by bit.',
       'twitter:card':'summary_large_image','twitter:title':title,'twitter:description':description,'twitter:image':image}};
 }

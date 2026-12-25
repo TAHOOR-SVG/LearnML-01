@@ -8,6 +8,7 @@ import {
   saveAdminContentOverride,
 } from '../services/adminApi';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLiveRefresh } from '../../services/liveRefresh';
 import { StatusBadge } from '../components/AdminActionPrimitives';
 import type { LessonContentOverride } from '../../server/admin/adminTypes';
 
@@ -52,6 +53,8 @@ export function AdminContentPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useLiveRefresh('platform content', load, 120);
 
   const activeModule = CURRICULUM_MODULES_META.find((m) => m.id === selectedModuleId) || CURRICULUM_MODULES_META[0];
   const activeLesson = activeModule?.lessonSummaries.find((l) => l.id === selectedLessonId) || activeModule?.lessonSummaries[0];

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { BlobBackend } from '../blobAdapter';
+import { isDurableStorageMode, type BlobBackend } from '../blobAdapter';
 import type { CertificationStore } from '../certStore';
 import type { AdminStore } from './adminStore';
 import type { AdminAuditEvent } from './adminTypes';
@@ -878,13 +878,13 @@ export class AdminPhase03Store {
         lastSeenAt: roleChanges[0]?.timestamp || new Date().toISOString(),
       });
     }
-    if (this.adminStore.getPersistenceMode() !== 'netlify_blobs' && process.env.NODE_ENV === 'production') {
+    if (!isDurableStorageMode(this.adminStore.getPersistenceMode()) && process.env.NODE_ENV === 'production') {
       rawAlerts.push({
         alertId: 'alert_storage_mode',
         severity: 'critical',
         category: 'infrastructure',
-        title: 'Durable Netlify Blobs storage not active',
-        description: 'Current server runtime is not connected to durable Netlify Blobs persistence.',
+        title: 'Durable production storage not active',
+        description: 'Current server runtime is not connected to durable Firestore or Netlify Blobs persistence.',
         eventCount: 1,
         lastSeenAt: new Date().toISOString(),
       });
