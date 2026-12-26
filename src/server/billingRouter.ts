@@ -94,17 +94,23 @@ export function mountBilling(
     try {
       const uid = res.locals.account.uid;
       const email = res.locals.account.email || '';
+      const emailVerified = Boolean(res.locals.account.emailVerified);
       let l = await billing.read();
       if (l.mode === 'launch' && (await billing.reap(l))) l = await billing.read();
 
-      // Active reconciliation on redirect or manual refresh when webhook delivery may lag.
+      // Active reconciliation on redirect, manual refresh, recent unpaid quote, or first check after site migration.
+      const hasRecentQuote = l.quotes.some((q) => q.uid === uid && q.at > Date.now() - 30 * 60_000);
+      const needsHistoricalRecoveryCheck =
+        emailVerified && Boolean(email) && l.mode === 'paid' && !l.quotes.some((q) => q.uid === uid);
       if (
-        req.query.sync === '1' &&
+        (req.query.sync === '1' || hasRecentQuote || needsHistoricalRecoveryCheck) &&
         configured().lookup &&
         offer(l, uid).access === 'checkout' &&
-        store.checkRouteRateLimit('billing_sync', uid, 6)
+        store.checkRouteRateLimit('billing_sync', uid, 20)
       ) {
-        const unlocked = await billing.reconcileUserPayments(uid, email);
+        const unlocked = await billing.reconcileUserPayments(uid, email, undefined, undefined, {
+          allowVerifiedEmailRecovery: emailVerified,
+        });
         if (unlocked) {
           l = await billing.read();
           await staff.signalStaff('billing');
@@ -144,9 +150,11 @@ export function mountBilling(
     try {
       const uid = res.locals.account.uid;
       const email = res.locals.account.email || '';
-      if (!store.checkRouteRateLimit('lookup', uid, 6))
+      const emailVerified = Boolean(res.locals.account.emailVerified);
+      if (!store.checkRouteRateLimit('lookup', uid, 15))
         throw new BillingError('Please wait a minute before verifying again.', 429);
-      if (!(await billing.read()).quotes.some((q) => q.uid === uid))
+      const hasLocalQuote = (await billing.read()).quotes.some((q) => q.uid === uid);
+      if (!hasLocalQuote && (!emailVerified || !email))
         throw new BillingError('No payment reference found for this account.');
 
       let p = await fetchPayment(String(req.body?.id ?? '').trim());
@@ -164,7 +172,12 @@ export function mountBilling(
             'Your payment is authorized and waiting for bank capture confirmation. Please do not pay again — recheck in a minute.',
         });
       }
-      if (!(await billing.record(p, uid, email)))
+      let matchedUid = hasLocalQuote ? await billing.record(p, uid, email) : undefined;
+      if (!matchedUid && emailVerified && email) {
+        const recovered = await billing.recoverVerifiedPayment(p, uid, email);
+        if (recovered) matchedUid = uid;
+      }
+      if (!matchedUid)
         throw new BillingError(
           'Payment not confirmed for this account. Verify the receipt matches your email/reference or contact support.',
           409,
@@ -264,13 +277,49 @@ export async function manageBilling(
   try {
     const billing = new Billing(store);
     let inspectedPayment: Record<string, unknown> | undefined;
+    let gatewaySyncResult: Awaited<ReturnType<Billing['syncFromGatewayHistory']>> | undefined;
 
     if (req.method === 'POST') {
       const action = String(req.body?.action || '');
       const reason = String(req.body?.reason ?? '').trim();
       const targetUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
 
-      if (action === 'inspectPayment') {
+      if (action === 'syncRazorpay') {
+        if (!configured().lookup) {
+          throw new BillingError(
+            'Razorpay API credentials (Key ID & Secret) are required to sync payment history.',
+            503,
+          );
+        }
+        const emailCounts = new Map<string, number>();
+        const rawEmailToUid = new Map<string, string>();
+        if (staff) {
+          const directory = await staff
+            .getUsers({ page: 1, limit: 500, includeAuth: false })
+            .catch(() => ({ users: [] as Array<{ uid: string; email?: string }> }));
+          for (const u of directory.users || []) {
+            const em = (u?.email || '').trim().toLowerCase();
+            if (!u?.uid || !em) continue;
+            emailCounts.set(em, (emailCounts.get(em) || 0) + 1);
+            rawEmailToUid.set(em, u.uid);
+          }
+        }
+        const uniqueEmailToUid = new Map<string, string>();
+        for (const [em, uidVal] of rawEmailToUid.entries()) {
+          if (emailCounts.get(em) === 1) uniqueEmailToUid.set(em, uidVal);
+        }
+        gatewaySyncResult = await billing.syncFromGatewayHistory(actor, uniqueEmailToUid);
+        if (gatewaySyncResult.linkedCount > 0) {
+          await notifyBillingAction(
+            staff,
+            actor,
+            actorEmail,
+            `syncRazorpay:${gatewaySyncResult.linkedCount}`,
+            undefined,
+            `Synced ${gatewaySyncResult.linkedCount} captured payments from Razorpay`,
+          );
+        }
+      } else if (action === 'inspectPayment') {
         const paymentId = String(req.body?.id ?? '').trim();
         const payment = await fetchPayment(paymentId);
         const ledger = await billing.read();
@@ -406,6 +455,7 @@ export async function manageBilling(
       connection: configured(),
       summary: offer(l, ''),
       ...(inspectedPayment ? { inspectedPayment } : {}),
+      ...(gatewaySyncResult ? { gatewaySyncResult } : {}),
     });
   } catch (e) {
     reject(res, e);

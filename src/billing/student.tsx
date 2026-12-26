@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowUpRight, CheckCircle2, Gift, ReceiptText, ShieldCheck, RefreshCw, X } from 'lucide-react';
 import { fetchWithAuthRetry } from '../services/authFetch';
 import { useLiveRefresh } from '../services/liveRefresh';
@@ -7,6 +7,10 @@ import { useAuth } from '../services/AuthContext';
 import { CertificatePreviewCard } from '../pages/certificates/CertificatePreviewCard';
 import type { offer, publicHistory } from '../server/billing';
 import './style.css';
+
+const CHECKOUT_PENDING_KEY = 'lb_checkout_pending';
+const CHECKOUT_PENDING_TTL_MS = 30 * 60_000;
+const FINAL_EXAM_PATH = '/certificates/final-exam/ml-foundations-and-applications';
 
 type Status = ReturnType<typeof offer> & { history: ReturnType<typeof publicHistory>; lookup: boolean };
 export const cash = (amount: number) =>
@@ -18,7 +22,38 @@ export const when = (at: number) =>
     timeStyle: 'short',
   });
 
-function extractRedirectPaymentParams(): { paymentId: string; hasReturnSignal: boolean } {
+function markCheckoutPending(ref: string) {
+  try {
+    sessionStorage.setItem(CHECKOUT_PENDING_KEY, JSON.stringify({ at: Date.now(), ref }));
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
+export function hasRecentCheckoutPending(): boolean {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_PENDING_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { at?: number };
+    if (typeof parsed?.at === 'number' && Date.now() - parsed.at < CHECKOUT_PENDING_TTL_MS) {
+      return true;
+    }
+    sessionStorage.removeItem(CHECKOUT_PENDING_KEY);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function clearCheckoutPending() {
+  try {
+    sessionStorage.removeItem(CHECKOUT_PENDING_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function extractRedirectPaymentParams(): { paymentId: string; hasReturnSignal: boolean } {
   if (typeof window === 'undefined') return { paymentId: '', hasReturnSignal: false };
   const params = new URLSearchParams(window.location.search);
   const paymentId = (
@@ -51,6 +86,7 @@ function stripPaymentParamsFromUrl() {
     'razorpay_signature',
     'learnbit_reference',
     'paid',
+    'return',
   ];
   let changed = false;
   for (const k of keys) {
@@ -79,12 +115,13 @@ async function request<T>(path: string, body?: object): Promise<T> {
   return data;
 }
 
-function useOffer(enabled = true) {
+export function useOffer(enabled = true) {
   const { user } = useAuth();
   const [data, set] = useState<Status>();
   const [error, fail] = useState('');
   const [confirming, setConfirming] = useState(false);
   const seq = useRef(0);
+  const lastFocusSyncRef = useRef(0);
 
   const refresh = useCallback(
     async (sync = false) => {
@@ -105,12 +142,14 @@ function useOffer(enabled = true) {
     [enabled, user?.uid],
   );
 
-  // Auto-detect Razorpay return params on mount and reconcile immediately.
+  // Auto-detect Razorpay return params or pending checkout session marker on mount and reconcile immediately.
   useEffect(() => {
     if (!enabled) return;
     set(undefined);
     let cancelled = false;
     const { paymentId, hasReturnSignal } = extractRedirectPaymentParams();
+    const pendingCheckout = hasRecentCheckoutPending();
+    const shouldSyncImmediately = hasReturnSignal || pendingCheckout;
 
     const bootstrap = async () => {
       if (paymentId && /^pay_[A-Za-z0-9]{5,50}$/.test(paymentId)) {
@@ -135,11 +174,11 @@ function useOffer(enabled = true) {
         } finally {
           stripPaymentParamsFromUrl();
         }
-      } else if (hasReturnSignal) {
+      } else if (shouldSyncImmediately) {
         setConfirming(true);
-        stripPaymentParamsFromUrl();
+        if (hasReturnSignal) stripPaymentParamsFromUrl();
       }
-      await refresh(hasReturnSignal);
+      await refresh(shouldSyncImmediately);
       if (!cancelled) setConfirming(false);
     };
 
@@ -150,28 +189,46 @@ function useOffer(enabled = true) {
     };
   }, [enabled, refresh]);
 
-  // Active short-lived poll while user has a recent unpaid checkout (<15m) so webhook latency never blocks exam unlock.
+  // Active poll + focus sync while user has a recent unpaid checkout (<30m) so webhook latency never blocks exam unlock.
   const hasRecentPendingQuote =
-    data?.access === 'checkout' && data.history.some((q) => q.at > Date.now() - 900000);
+    data?.access === 'checkout' &&
+    (hasRecentCheckoutPending() || data.history.some((q) => q.at > Date.now() - 1800_000));
 
   useEffect(() => {
     if (!enabled || !hasRecentPendingQuote) return;
     let ticks = 0;
     const timer = window.setInterval(() => {
       ticks += 1;
-      if (ticks > 12) {
+      if (ticks > 30) {
         window.clearInterval(timer);
         return;
       }
-      void refresh(ticks % 2 === 1);
-    }, 5000);
-    return () => window.clearInterval(timer);
+      void refresh(true);
+    }, 4000);
+
+    const onReturnFocus = () => {
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current < 2500) return;
+      lastFocusSyncRef.current = now;
+      void refresh(true);
+    };
+    window.addEventListener('focus', onReturnFocus);
+    window.addEventListener('pageshow', onReturnFocus);
+    document.addEventListener('visibilitychange', onReturnFocus);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onReturnFocus);
+      window.removeEventListener('pageshow', onReturnFocus);
+      document.removeEventListener('visibilitychange', onReturnFocus);
+    };
   }, [enabled, hasRecentPendingQuote, refresh]);
 
   useLiveRefresh(
     'billing',
     () => refresh(false),
-    enabled ? (hasRecentPendingQuote ? 20 : data?.mode === 'open' ? 180 : 60) : 0,
+    enabled ? (hasRecentPendingQuote ? 15 : data?.mode === 'open' ? 180 : 60) : 0,
   );
   return { data, error, confirming, refresh };
 }
@@ -198,7 +255,23 @@ function label(d: Status) {
 }
 
 export function OfferStrip({ existing = false }: { existing?: boolean }) {
-  const { data, error, refresh } = useOffer(!existing);
+  const navigate = useNavigate();
+  const [returnFlow] = useState(
+    () => extractRedirectPaymentParams().hasReturnSignal || hasRecentCheckoutPending(),
+  );
+  const { data, error, confirming, refresh } = useOffer(!existing);
+
+  useEffect(() => {
+    if (existing || !returnFlow || !data) return;
+    if (data.access === 'paid' || data.access === 'grant') {
+      clearCheckoutPending();
+      const timer = window.setTimeout(() => {
+        navigate(FINAL_EXAM_PATH, { replace: true });
+      }, 900);
+      return () => window.clearTimeout(timer);
+    }
+  }, [data, existing, navigate, returnFlow]);
+
   return (
     <div className="lb-pay lb-strip">
       <Gift size={21} />
@@ -207,6 +280,8 @@ export function OfferStrip({ existing = false }: { existing?: boolean }) {
           'Your certificate is ready'
         ) : error ? (
           <button onClick={() => void refresh(true)}>Check access again</button>
+        ) : confirming ? (
+          'Confirming your payment with Razorpay…'
         ) : data ? (
           label(data)
         ) : (
@@ -243,6 +318,7 @@ export function AssessmentButton({
     [total, setTotal] = useState<number>(),
     [busy, setBusy] = useState(false),
     [problem, setProblem] = useState('');
+  const wasBlockedRef = useRef(false);
   const blocked = data?.access === 'checkout' || data?.access === 'waiting' || data?.access === 'suspended';
   const amount = total ?? data?.price ?? 0;
   const activeCode = code.trim().length > 0;
@@ -251,16 +327,39 @@ export function AssessmentButton({
 
   useEffect(() => setTotal(undefined), [data?.price]);
 
+  // If access unlocks automatically (via live sync / Razorpay reconcile) while checkout dialog was open, close dialog & start assessment.
+  useEffect(() => {
+    if (!data) return;
+    if (blocked) {
+      wasBlockedRef.current = true;
+      return;
+    }
+    if (wasBlockedRef.current && (data.access === 'paid' || data.access === 'grant')) {
+      wasBlockedRef.current = false;
+      clearCheckoutPending();
+      if (dialog.current?.open) {
+        dialog.current.close();
+      }
+      if (!disabled && !starting) {
+        void start();
+      }
+    }
+  }, [blocked, data, disabled, start, starting]);
+
   const checkout = async (apply = false) => {
     setBusy(true);
     setProblem('');
     try {
-      const q = await request<{ amount: number; url: string }>('checkout', {
+      const q = await request<{ amount: number; ref?: string; url: string }>('checkout', {
         code,
         expected: apply ? undefined : amount,
       });
-      if (apply) setTotal(q.amount);
-      else window.location.assign(q.url);
+      if (apply) {
+        setTotal(q.amount);
+      } else {
+        if (q.ref) markCheckoutPending(q.ref);
+        window.location.assign(q.url);
+      }
     } catch (e) {
       setProblem((e as Error).message);
       setTotal(undefined);
@@ -285,16 +384,18 @@ export function AssessmentButton({
         }
         if (res.ok) {
           setReceiptId('');
+          clearCheckoutPending();
           await refresh(false);
           return;
         }
       }
       const updated = await refresh(true);
       if (updated && updated.access !== 'checkout' && updated.access !== 'waiting') {
+        clearCheckoutPending();
         setProblem('');
       } else {
         setProblem(
-          'Payment not confirmed yet. If your account was debited, do not pay again — wait a minute or paste your pay_… receipt ID.',
+          'Payment not confirmed yet. If your account was debited, do not pay again — wait a moment or paste your pay_… receipt ID.',
         );
       }
     } catch (e) {
@@ -313,6 +414,7 @@ export function AssessmentButton({
       dialog.current?.showModal();
       return;
     }
+    clearCheckoutPending();
     await start();
     void refresh(false);
   };
@@ -334,7 +436,7 @@ export function AssessmentButton({
               : !demo && !data
                 ? 'Checking…'
                 : blocked
-                  ? 'Review access'
+                  ? 'Pay / Unlock Assessment'
                   : 'Start Assessment'}
       </button>
       {error && <small role="alert">{error}</small>}
@@ -349,7 +451,14 @@ export function AssessmentButton({
           <>
             <h2 id="lb-title">{label(data)}</h2>
             {!blocked ? (
-              <button className="lb-cta" onClick={() => dialog.current?.close()}>
+              <button
+                className="lb-cta"
+                disabled={disabled || starting}
+                onClick={async () => {
+                  dialog.current?.close();
+                  if (!disabled && !starting) await start();
+                }}
+              >
                 Continue to assessment
               </button>
             ) : data.access === 'suspended' ? (
@@ -433,7 +542,7 @@ export function AssessmentButton({
                           disabled={busy}
                           onClick={recheckPaid}
                         >
-                          <RefreshCw size={14} />
+                          <RefreshCw size={14} className={busy ? 'animate-spin' : ''} />
                           {busy ? 'Checking…' : 'I already paid — check & unlock exam'}
                         </button>
                         <label className="block pt-1">
@@ -479,10 +588,29 @@ export function AssessmentButton({
 }
 
 export function Payments() {
+  const navigate = useNavigate();
+  const [returnFlow] = useState(
+    () => extractRedirectPaymentParams().hasReturnSignal || hasRecentCheckoutPending(),
+  );
+  const [autoRedirectCancelled, setAutoRedirectCancelled] = useState(false);
   const { data, error, confirming, refresh } = useOffer();
   const [id, set] = useState(''),
     [msg, say] = useState(''),
     [busy, spin] = useState(false);
+
+  const unlocked = data?.access === 'paid' || data?.access === 'grant' || data?.access === 'open' || data?.access === 'free' || data?.access === 'reserved';
+  const canAutoLaunchExam = Boolean(
+    returnFlow && !autoRedirectCancelled && (data?.access === 'paid' || data?.access === 'grant'),
+  );
+
+  useEffect(() => {
+    if (!canAutoLaunchExam) return;
+    clearCheckoutPending();
+    const timer = window.setTimeout(() => {
+      navigate(FINAL_EXAM_PATH, { replace: true });
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [canAutoLaunchExam, navigate]);
 
   const check = async () => {
     spin(true);
@@ -495,8 +623,9 @@ export function Payments() {
       if (res.pendingCapture && res.message) {
         say(res.message);
       } else {
-        say('Payment verified! Your exam access is updated below.');
+        say('Payment verified! Opening your Final Assessment…');
         set('');
+        clearCheckoutPending();
       }
     } catch (e) {
       say((e as Error).message);
@@ -507,7 +636,8 @@ export function Payments() {
   };
 
   const recentPending =
-    data?.access === 'checkout' && data.history.some((q) => !q.payments.length && q.at > Date.now() - 900000);
+    data?.access === 'checkout' &&
+    (hasRecentCheckoutPending() || data.history.some((q) => !q.payments.length && q.at > Date.now() - 1800_000));
 
   return (
     <main className="lb-pay max-w-3xl mx-auto py-8 px-4 space-y-4">
@@ -526,26 +656,49 @@ export function Payments() {
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
-      {(confirming || recentPending) && data?.access !== 'paid' && (
+      {(confirming || recentPending) && data?.access === 'checkout' && (
         <div className="lb-strip" role="status">
           <RefreshCw size={18} className="animate-spin shrink-0" />
           <span>
-            Checking with Razorpay for your payment confirmation. Please do not pay again — this page updates automatically.
+            Verifying your Razorpay payment automatically… Once confirmed, your Final Assessment opens automatically. Please do not pay again.
           </span>
+        </div>
+      )}
+      {canAutoLaunchExam && (
+        <div
+          className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 flex flex-wrap items-center justify-between gap-3 text-emerald-950"
+          role="status"
+        >
+          <div className="flex items-center gap-2.5 text-sm font-semibold">
+            <CheckCircle2 size={20} className="text-emerald-700 shrink-0" />
+            <span>Payment verified! Opening your Final Assessment now…</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link className="lb-cta" to={FINAL_EXAM_PATH}>
+              Open Exam Now →
+            </Link>
+            <button
+              type="button"
+              className="lb-secondary"
+              onClick={() => setAutoRedirectCancelled(true)}
+            >
+              Stay here
+            </button>
+          </div>
         </div>
       )}
       {data ? (
         <>
           <div className="lb-strip">
-            {data.access === 'checkout' || data.access === 'waiting' ? (
+            {data.access === 'checkout' || data.access === 'waiting' || data.access === 'suspended' ? (
               <ReceiptText size={20} />
             ) : (
               <CheckCircle2 size={20} />
             )}
             {label(data)}
           </div>
-          {data.access === 'paid' && (
-            <Link className="lb-cta" to="/certificates/final-exam/ml-foundations-and-applications">
+          {unlocked && !canAutoLaunchExam && (
+            <Link className="lb-cta" to={FINAL_EXAM_PATH}>
               Start Final Assessment Now →
             </Link>
           )}

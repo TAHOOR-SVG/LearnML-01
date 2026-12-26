@@ -332,3 +332,161 @@ test('Manual payment grant, suspend/restore access, force-link Razorpay receipt,
   });
   assert.equal(offer(await b.read(), 'other_student').access, 'free');
 });
+
+test('Coupons add, apply at checkout, and remove cleanly', async () => {
+  const { b } = fixture();
+  await b.configure('operator', { ...settings, mode: 'paid' });
+
+  await b.configure('operator', {
+    version: 1,
+    action: 'coupon',
+    code: 'SAVE30',
+    discount: 3000,
+    reason: 'Created promo coupon SAVE30',
+  });
+  assert.equal((await b.read()).coupons.length, 1);
+  const quoted = await b.quote('learner_x', 'save30', 6900);
+  assert.equal(quoted.amount, 6900);
+
+  await b.configure('operator', {
+    version: 2,
+    action: 'deleteCoupon',
+    code: 'SAVE30',
+    reason: 'Removed promo coupon SAVE30',
+  });
+  assert.equal((await b.read()).coupons.length, 0);
+  await assert.rejects(b.quote('learner_x', 'SAVE30', 6900), /not available/);
+});
+
+test('Auto reconciliation unlocks learner via email or description reference without admin', async () => {
+  const prevKey = process.env.LEARNBIT_RAZORPAY_KEY_ID;
+  const prevSec = process.env.LEARNBIT_RAZORPAY_KEY_SECRET;
+  process.env.LEARNBIT_RAZORPAY_KEY_ID = 'rzp_test_dummy';
+  process.env.LEARNBIT_RAZORPAY_KEY_SECRET = 'rzp_test_secret_dummy';
+  try {
+    const { b } = fixture();
+    await b.configure('operator', { ...settings, mode: 'paid' });
+    const q = await b.quote('auto_user', '', 9900);
+    assert.equal(offer(await b.read(), 'auto_user').access, 'checkout');
+
+    const unlocked = await b.reconcileUserPayments(
+      'auto_user',
+      'auto_user@example.com',
+      async () => [
+        {
+          id: 'pay_AutoUnlock123',
+          amount: 9900,
+          currency: 'INR',
+          email: 'AUTO_USER@example.com',
+          description: `Certification ${q.ref}`,
+          status: 'authorized',
+          captured: false,
+        },
+      ],
+      async (p) => ({ ...p, status: 'captured', captured: true }),
+    );
+    assert.equal(unlocked, true);
+    assert.equal(offer(await b.read(), 'auto_user').access, 'paid');
+  } finally {
+    if (prevKey === undefined) delete process.env.LEARNBIT_RAZORPAY_KEY_ID;
+    else process.env.LEARNBIT_RAZORPAY_KEY_ID = prevKey;
+    if (prevSec === undefined) delete process.env.LEARNBIT_RAZORPAY_KEY_SECRET;
+    else process.env.LEARNBIT_RAZORPAY_KEY_SECRET = prevSec;
+  }
+});
+
+test('Verified-email learner recovers historical Razorpay payment even without a prior local quote', async () => {
+  const prevKey = process.env.LEARNBIT_RAZORPAY_KEY_ID;
+  const prevSec = process.env.LEARNBIT_RAZORPAY_KEY_SECRET;
+  process.env.LEARNBIT_RAZORPAY_KEY_ID = 'rzp_test_dummy';
+  process.env.LEARNBIT_RAZORPAY_KEY_SECRET = 'rzp_test_secret_dummy';
+  try {
+    const { b } = fixture();
+    await b.configure('operator', { ...settings, mode: 'paid' });
+
+    const samplePayments = [
+      {
+        id: 'pay_OldSiteOtherPage',
+        payment_page_id: 'pl_OtherSite',
+        amount: 9900,
+        currency: 'INR',
+        email: 'returning@example.com',
+        status: 'captured',
+        captured: true,
+      },
+      {
+        id: 'pay_OldSiteValid',
+        payment_page_id: 'pl_DemoTest',
+        amount: 9900,
+        currency: 'INR',
+        email: 'returning@example.com',
+        status: 'captured',
+        captured: true,
+        created_at: Math.floor(Date.now() / 1000) - 86400,
+      },
+    ];
+
+    // Without allowVerifiedEmailRecovery, no quote means no automatic match
+    const withoutFlag = await b.reconcileUserPayments(
+      'old_uid',
+      'returning@example.com',
+      async () => samplePayments,
+    );
+    assert.equal(withoutFlag, false);
+
+    // With verified email flag, payment on this page is recovered safely
+    const recovered = await b.reconcileUserPayments(
+      'old_uid',
+      'returning@example.com',
+      async () => samplePayments,
+      undefined,
+      { allowVerifiedEmailRecovery: true },
+    );
+    assert.equal(recovered, true);
+    assert.equal(offer(await b.read(), 'old_uid').access, 'paid');
+
+    // A second account cannot claim the same receipt ID
+    const claimedAgain = await b.recoverVerifiedPayment(samplePayments[1], 'second_uid', 'returning@example.com');
+    assert.equal(claimedAgain, false);
+    assert.equal(offer(await b.read(), 'second_uid').access, 'checkout');
+  } finally {
+    if (prevKey === undefined) delete process.env.LEARNBIT_RAZORPAY_KEY_ID;
+    else process.env.LEARNBIT_RAZORPAY_KEY_ID = prevKey;
+    if (prevSec === undefined) delete process.env.LEARNBIT_RAZORPAY_KEY_SECRET;
+    else process.env.LEARNBIT_RAZORPAY_KEY_SECRET = prevSec;
+  }
+});
+
+test('Admin bulk Razorpay sync auto-links known user emails and reports unmatched historical receipts', async () => {
+  const { b } = fixture();
+  await b.configure('operator', { ...settings, mode: 'paid' });
+  const emailToUid = new Map<string, string>([['known@example.com', 'uid_known']]);
+
+  const res = await b.syncFromGatewayHistory('operator', emailToUid, async () => [
+    {
+      id: 'pay_KnownOld01',
+      payment_page_id: 'pl_DemoTest',
+      amount: 9900,
+      currency: 'INR',
+      email: 'known@example.com',
+      status: 'captured',
+      captured: true,
+    },
+    {
+      id: 'pay_NotLoggedIn02',
+      payment_page_id: 'pl_DemoTest',
+      amount: 9900,
+      currency: 'INR',
+      email: 'offline_user@example.com',
+      status: 'captured',
+      captured: true,
+    },
+  ]);
+
+  assert.equal(res.linkedCount, 1);
+  assert.deepEqual(res.linkedUids, ['uid_known']);
+  assert.equal(res.unmatchedPayments.length, 1);
+  assert.equal(res.unmatchedPayments[0].id, 'pay_NotLoggedIn02');
+  assert.equal(offer(await b.read(), 'uid_known').access, 'paid');
+});
+

@@ -1,4 +1,4 @@
-import {Billing,BillingError} from './billing';
+import { Billing, BillingError, configured } from './billing';
 import express, { type Request, type Response, type Router } from 'express';
 import {
   sendAuthFailureResponse,
@@ -233,17 +233,43 @@ export function createExamRouter(
       const honourPledgeAccepted = Boolean(req.body?.honourPledgeAccepted);
       const confirmedName =
         typeof req.body?.confirmedName === 'string' ? req.body.confirmedName : undefined;
-      const { attempt, resumed } = await store.startExamAttempt(
-        principal.uid,
-        principal.emailVerified,
-        courseId,
-        honourPledgeAccepted,
-        Date.now(),
-        confirmedName,
-      );
-      res.status(resumed ? 200 : 201).json({
-        resumed,
-        exam: toActiveExamPayload(attempt),
+      let started: Awaited<ReturnType<CertificationStore['startExamAttempt']>>;
+      try {
+        started = await store.startExamAttempt(
+          principal.uid,
+          principal.emailVerified,
+          courseId,
+          honourPledgeAccepted,
+          Date.now(),
+          confirmedName,
+        );
+      } catch (err) {
+        if (err instanceof BillingError && err.status === 402 && configured().lookup) {
+          const unlocked = await new Billing(store)
+            .reconcileUserPayments(principal.uid, principal.email || '', undefined, undefined, {
+              allowVerifiedEmailRecovery: Boolean(principal.emailVerified),
+            })
+            .catch(() => false);
+          if (unlocked) {
+            await adminStore.signalStaff('billing').catch(() => {});
+            started = await store.startExamAttempt(
+              principal.uid,
+              principal.emailVerified,
+              courseId,
+              honourPledgeAccepted,
+              Date.now(),
+              confirmedName,
+            );
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+      res.status(started.resumed ? 200 : 201).json({
+        resumed: started.resumed,
+        exam: toActiveExamPayload(started.attempt),
       });
     } catch (err) {
       sendRouteError(res, err, 403, 'Cannot start examination.', 'cannot_start');

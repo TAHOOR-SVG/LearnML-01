@@ -4412,14 +4412,21 @@ export class AdminStore {
 
   async getActiveAnnouncements(nowMs = Date.now()): Promise<PlatformNotification[]> {
     const all = await this.getAllNotifications();
-    return all.filter((n) => {
-      if (n.targetAudience !== 'ALL') return false;
-      if (n.displayMode !== 'banner' && n.displayMode !== 'dialog' && !n.pinned) return false;
-      if (n.status && n.status !== 'published') return false;
-      if (n.publishAt && Date.parse(n.publishAt) > nowMs) return false;
-      if (n.expiresAt && Date.parse(n.expiresAt) <= nowMs) return false;
-      return true;
-    });
+    return all
+      .filter((n) => {
+        if (n.targetAudience !== 'ALL') return false;
+        if (n.displayMode !== 'banner' && n.displayMode !== 'dialog' && !n.pinned) return false;
+        if (n.status && n.status !== 'published') return false;
+        if (n.publishAt && Date.parse(n.publishAt) > nowMs) return false;
+        if (n.expiresAt && Date.parse(n.expiresAt) <= nowMs) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1;
+        const aTime = Date.parse(a.updatedAt || a.createdAt) || 0;
+        const bTime = Date.parse(b.updatedAt || b.createdAt) || 0;
+        return bTime - aTime;
+      });
   }
 
   async getAllNotifications(): Promise<PlatformNotification[]> {
@@ -4437,6 +4444,7 @@ export class AdminStore {
     let notifications = Array.isArray(list.notifications) ? list.notifications : [];
     notifications = notifications.filter((n) => n.notificationId !== notificationId);
     await this.backend.setJSON(this.notificationsKey(), { notifications });
+    await this.cloud.signalChange([], 'platform', true);
   }
 
   async getUserNotifications(

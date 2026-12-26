@@ -357,7 +357,7 @@ test('Razorpay HTTP: auto-capture authorized payment, redirect reconciliation, a
           { status: 200, headers: { 'Content-Type': 'application/json' } },
         );
       }
-      if (u.startsWith('https://api.razorpay.com/v1/payments?count=25')) {
+      if (u.startsWith('https://api.razorpay.com/v1/payments?count=')) {
         return new Response(
           JSON.stringify({
             items: [
@@ -368,6 +368,15 @@ test('Razorpay HTTP: auto-capture authorized payment, redirect reconciliation, a
                 status: 'captured',
                 captured: true,
                 email: 'bob@example.com',
+                notes: {},
+              },
+              {
+                id: 'pay_DirectStart3',
+                amount: 9900,
+                currency: 'INR',
+                status: 'captured',
+                captured: true,
+                email: 'charlie@example.com',
                 notes: {},
               },
             ],
@@ -420,6 +429,13 @@ test('Razorpay HTTP: auto-capture authorized payment, redirect reconciliation, a
     assert.equal(bobStatus.access, 'paid');
     assert.equal(
       (await call('/api/exam/start', 'bob', { courseId: course, honourPledgeAccepted: true })).status,
+      201,
+    );
+
+    // Charlie pays and hits /api/exam/start directly without calling /status -> auto-reconciles & starts 201!
+    await call('/api/billing/checkout', 'charlie', { expected: 9900 });
+    assert.equal(
+      (await call('/api/exam/start', 'charlie', { courseId: course, honourPledgeAccepted: true })).status,
       201,
     );
   } finally {

@@ -196,11 +196,21 @@ export type GatewayPayment = {
   amount: number;
   currency: string;
   email?: string;
+  description?: string;
   notes?: Record<string, string>;
   status: string;
   captured?: boolean;
   amount_refunded?: number;
+  created_at?: number;
 };
+
+function extractLbRef(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (validRef.test(trimmed)) return trimmed;
+  const embedded = /\b(lb[a-f0-9]{32})\b/i.exec(trimmed);
+  return embedded ? embedded[1].toLowerCase() : '';
+}
 
 function referenceOf(p: GatewayPayment) {
   const entries = Object.entries(p?.notes || {}).map(
@@ -209,16 +219,15 @@ function referenceOf(p: GatewayPayment) {
   const preferredKeys = ['learnbit_reference', 'learnbit_ref', 'reference', 'order_ref'];
   for (const keyName of preferredKeys) {
     const pair = entries.find(([k]) => k === keyName);
-    if (typeof pair?.[1] === 'string' && validRef.test(pair[1].trim())) {
-      return pair[1].trim();
-    }
+    const ref = extractLbRef(pair?.[1]);
+    if (ref) return ref;
   }
-  // Also tolerate a valid lb<32-hex> reference stored under any custom Razorpay note field
   for (const [, v] of entries) {
-    if (typeof v === 'string' && validRef.test(v.trim())) {
-      return v.trim();
-    }
+    const ref = extractLbRef(v);
+    if (ref) return ref;
   }
+  const fromDesc = extractLbRef(p?.description);
+  if (fromDesc) return fromDesc;
   return '';
 }
 
@@ -780,21 +789,214 @@ export class Billing {
   }
 
   /**
+   * Recovers a captured INR payment from Razorpay for a verified-email learner who paid
+   * before this site's ledger existed (e.g., migrating after site deletion).
+   */
+  async recoverVerifiedPayment(p: GatewayPayment, uid: string, verifiedEmail: string): Promise<boolean> {
+    if (!validId.test(p?.id || '') || !validUid.test(uid)) return false;
+    const normEmail = verifiedEmail.trim().toLowerCase();
+    const payEmail = (p.email || '').trim().toLowerCase();
+    if (!normEmail || !payEmail || normEmail !== payEmail) return false;
+    if (p.currency !== 'INR' || !Number.isSafeInteger(p.amount) || p.amount < 100) return false;
+    const captured = (p.status === 'captured' && p.captured === true) || p.status === 'refunded';
+    if (!captured) return false;
+    const refunded =
+      p.status === 'refunded'
+        ? p.amount
+        : Number.isSafeInteger(p.amount_refunded)
+          ? p.amount_refunded!
+          : 0;
+    if (refunded >= p.amount) return false;
+
+    const recovered = await this.change((l) => {
+      if (l.page && !pageMatches(l.page, p.payment_page_id)) return false;
+      const existing = l.receipts.find((r) => r.id === p.id);
+      if (existing) {
+        const owner = l.quotes.find((q) => q.ref === existing.ref);
+        return Boolean(owner && owner.uid === uid);
+      }
+      const refFromNote = referenceOf(p);
+      let q = validRef.test(refFromNote) ? l.quotes.find((x) => x.ref === refFromNote) : undefined;
+      if (q && q.uid !== uid) return false;
+      if (!q) {
+        const ref = validRef.test(refFromNote) ? refFromNote : 'lb' + randomBytes(16).toString('hex');
+        const createdMs =
+          typeof p.created_at === 'number' && Number.isFinite(p.created_at) && p.created_at > 0
+            ? p.created_at * 1000
+            : Date.now();
+        q = {
+          ref,
+          uid,
+          amount: p.amount,
+          at: createdMs,
+          code: 'RECOVERED',
+          page: l.page || 'razorpay_recovery',
+        };
+        l.quotes.push(q);
+      }
+      l.receipts.push({
+        ref: q.ref,
+        id: p.id,
+        amount: p.amount,
+        at:
+          typeof p.created_at === 'number' && Number.isFinite(p.created_at) && p.created_at > 0
+            ? p.created_at * 1000
+            : Date.now(),
+        status: 'captured',
+        refunded: Math.min(p.amount, Math.max(0, refunded)),
+        source: 'razorpay_lookup',
+        note: 'Recovered via verified email match from Razorpay',
+      });
+      return true;
+    });
+    if (recovered) await signalChange([uid], 'billing').catch(() => {});
+    return Boolean(recovered);
+  }
+
+  /**
+   * Bulk-reconciles recent Razorpay payments against known Learnbit users (Super Admin sync tool).
+   * Never drops unmatched payments — returns them so Admin can manually link once the learner signs in.
+   */
+  async syncFromGatewayHistory(
+    actor: string,
+    emailToUid: Map<string, string>,
+    listFn: () => Promise<GatewayPayment[]> = () => listRecentPayments(100),
+  ): Promise<{
+    scanned: number;
+    linkedCount: number;
+    linkedUids: string[];
+    unmatchedPayments: Array<{
+      id: string;
+      amount: number;
+      refunded: number;
+      email: string;
+      at: number;
+      reference: string;
+    }>;
+  }> {
+    const payments = await listFn().catch(() => [] as GatewayPayment[]);
+    const linkedUids: string[] = [];
+    const unmatchedPayments: Array<{
+      id: string;
+      amount: number;
+      refunded: number;
+      email: string;
+      at: number;
+      reference: string;
+    }> = [];
+
+    await this.change((l) => {
+      for (const p of payments) {
+        if (!p || !validId.test(p.id) || p.currency !== 'INR' || !Number.isSafeInteger(p.amount) || p.amount < 100) {
+          continue;
+        }
+        const captured = (p.status === 'captured' && p.captured === true) || p.status === 'refunded';
+        if (!captured) continue;
+        if (l.page && !pageMatches(l.page, p.payment_page_id)) continue;
+
+        const refunded =
+          p.status === 'refunded'
+            ? p.amount
+            : Number.isSafeInteger(p.amount_refunded)
+              ? p.amount_refunded!
+              : 0;
+        const already = l.receipts.find((r) => r.id === p.id);
+        if (already) continue;
+
+        const refFromNote = referenceOf(p);
+        const existingQuote = validRef.test(refFromNote)
+          ? l.quotes.find((q) => q.ref === refFromNote)
+          : undefined;
+        const payEmail = (p.email || '').trim().toLowerCase();
+        const targetUid = existingQuote?.uid || (payEmail ? emailToUid.get(payEmail) : undefined);
+
+        const atMs =
+          typeof p.created_at === 'number' && Number.isFinite(p.created_at) && p.created_at > 0
+            ? p.created_at * 1000
+            : Date.now();
+
+        if (targetUid && validUid.test(targetUid)) {
+          let q = existingQuote;
+          if (!q) {
+            const ref = validRef.test(refFromNote) ? refFromNote : 'lb' + randomBytes(16).toString('hex');
+            q = {
+              ref,
+              uid: targetUid,
+              amount: p.amount,
+              at: atMs,
+              code: 'RECOVERED',
+              page: l.page || 'razorpay_sync',
+            };
+            l.quotes.push(q);
+          }
+          l.receipts.push({
+            ref: q.ref,
+            id: p.id,
+            amount: p.amount,
+            at: atMs,
+            status: 'captured',
+            refunded: Math.min(p.amount, Math.max(0, refunded)),
+            source: 'razorpay_lookup',
+            note: 'Imported via Admin Razorpay History Sync',
+          });
+          linkedUids.push(targetUid);
+        } else if (refunded < p.amount) {
+          unmatchedPayments.push({
+            id: p.id,
+            amount: p.amount,
+            refunded,
+            email: p.email || '',
+            at: atMs,
+            reference: refFromNote,
+          });
+        }
+      }
+      if (linkedUids.length > 0) {
+        l.version++;
+        l.audit.unshift({
+          actor,
+          action: `syncRazorpay · linked ${linkedUids.length}`,
+          reason: 'Bulk sync of captured Razorpay history',
+          at: Date.now(),
+        });
+        if (l.audit.length > MAX_AUDIT_ENTRIES) {
+          l.audit = l.audit.slice(0, MAX_AUDIT_ENTRIES);
+        }
+      }
+    });
+
+    if (linkedUids.length > 0) {
+      await signalChange(linkedUids, 'billing', true).catch(() => {});
+    }
+
+    return {
+      scanned: payments.length,
+      linkedCount: linkedUids.length,
+      linkedUids: Array.from(new Set(linkedUids)),
+      unmatchedPayments,
+    };
+  }
+
+  /**
    * Server-side reconciliation for a learner returning from Razorpay when webhook delivery
-   * is delayed, missed, or redirected without query parameters.
+   * is delayed, missed, redirected without query parameters, or migrating from a deleted site.
    */
   async reconcileUserPayments(
     uid: string,
     verifiedEmail?: string,
     listFn: () => Promise<GatewayPayment[]> = listRecentPayments,
     captureFn: (p: GatewayPayment) => Promise<GatewayPayment> = capturePayment,
+    options?: { allowVerifiedEmailRecovery?: boolean },
   ): Promise<boolean> {
     if (!configured().lookup) return false;
     const ledger = await this.read();
     if (offer(ledger, uid).access !== 'checkout') return false;
     const recentCutoff = Date.now() - 7 * 24 * 3600_000;
     const hasOpenQuote = ledger.quotes.some((q) => q.uid === uid && q.at >= recentCutoff);
-    if (!hasOpenQuote) return false;
+    const canRecoverByVerifiedEmail = Boolean(
+      options?.allowVerifiedEmailRecovery && verifiedEmail && verifiedEmail.trim().length > 3,
+    );
+    if (!hasOpenQuote && !canRecoverByVerifiedEmail) return false;
 
     const payments = await listFn().catch(() => [] as GatewayPayment[]);
     let unlocked = false;
@@ -805,8 +1007,17 @@ export class Billing {
         candidate = await captureFn(candidate).catch(() => candidate);
       }
       if ((candidate.status === 'captured' && candidate.captured === true) || candidate.status === 'failed') {
-        const matchedUid = await this.record(candidate, uid, verifiedEmail);
+        const matchedUid = hasOpenQuote ? await this.record(candidate, uid, verifiedEmail) : undefined;
         if (matchedUid === uid && candidate.status === 'captured') {
+          unlocked = true;
+          break;
+        }
+        if (
+          canRecoverByVerifiedEmail &&
+          verifiedEmail &&
+          candidate.status === 'captured' &&
+          (await this.recoverVerifiedPayment(candidate, uid, verifiedEmail))
+        ) {
           unlocked = true;
           break;
         }
@@ -858,9 +1069,10 @@ export async function capturePayment(p: GatewayPayment): Promise<GatewayPayment>
   return entity?.id === p.id ? entity : p;
 }
 
-export async function listRecentPayments(): Promise<GatewayPayment[]> {
+export async function listRecentPayments(count = 50): Promise<GatewayPayment[]> {
   if (!configured().lookup) return [];
-  const response = await fetch('https://api.razorpay.com/v1/payments?count=25', {
+  const bounded = Math.max(10, Math.min(100, Math.floor(count)));
+  const response = await fetch(`https://api.razorpay.com/v1/payments?count=${bounded}`, {
     headers: { Authorization: razorpayAuthHeader() },
     signal: AbortSignal.timeout(5000),
     redirect: 'error',

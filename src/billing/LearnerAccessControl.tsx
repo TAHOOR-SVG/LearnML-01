@@ -215,9 +215,10 @@ export function LearnerAccessControl({
   const runAction = async (
     payload: Record<string, unknown>,
     successMsg: string,
-    opts?: { skipReason?: boolean; onSuccess?: (res: { inspectedPayment?: InspectedRazorpayPayment }) => void },
+    opts?: { skipReason?: boolean; defaultReason?: string; onSuccess?: (res: { inspectedPayment?: InspectedRazorpayPayment }) => void },
   ) => {
-    if (!opts?.skipReason && reason.trim().length < 5) {
+    const resolvedReason = reason.trim() || opts?.defaultReason || `Admin action (${String(payload.action || 'update')}) on ${activeUid}`;
+    if (!opts?.skipReason && resolvedReason.length < 5) {
       emit('error', 'Enter an audit reason (minimum 5 characters) before applying this action.');
       return;
     }
@@ -227,7 +228,7 @@ export function LearnerAccessControl({
         method: 'POST',
         body: JSON.stringify({
           version: summary?.version,
-          reason: reason.trim(),
+          reason: resolvedReason.slice(0, 200),
           uid: activeUid,
           ...payload,
         }),
@@ -248,13 +249,10 @@ export function LearnerAccessControl({
 
   const handleResetCooldown = async () => {
     if (!activeUid) return;
-    if (reason.trim().length < 5) {
-      emit('error', 'Enter an audit reason (minimum 5 characters) to reset exam cooldown.');
-      return;
-    }
+    const resolvedReason = reason.trim() || `Admin cleared exam cooldown for ${activeUid}`;
     setBusy(true);
     try {
-      await resetAdminExamCooldown(activeUid, COURSE_ID, reason.trim());
+      await resetAdminExamCooldown(activeUid, COURSE_ID, resolvedReason);
       setReason('');
       emit('success', 'Exam cooldown cleared for this learner.');
       await loadSummary(activeUid);
@@ -469,7 +467,7 @@ export function LearnerAccessControl({
           {/* Shared Audit Reason */}
           <label className="block space-y-1.5">
             <span className="text-[12px] font-medium text-[#45425C]">
-              Reason / verification note (required for all changes, logged to audit trail)
+              Reason / verification note <span className="text-[#8A87A0] font-normal">(optional — auto-logged to audit trail)</span>
             </span>
             <input
               placeholder="e.g. Verified ₹99 Razorpay screenshot on WhatsApp / UPI UTR matched"
